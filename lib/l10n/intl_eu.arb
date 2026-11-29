@@ -81,6 +81,8 @@
     "translationStyleDuotone": "Bi tonu",
     "translationStyleOutsideBubble": "Burbuilatik kanpo",
     "translationStyleBackground": "Atzeko planoaren koadroa",
+    "translationStyleGlow": "Dirdira-efektua",
+    "translationStylePlain": "Bereizketarik gabe",
     "batchTranslation": "Batch itzulpena",
     "translationMergeWait": "Bateratu itxaron",
     "translationMaxMessages": "Lote bakoitzeko gehienezko mezuak",
@@ -1515,7 +1517,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Txataren babeskopia",
+    "chatBackup": "Gakoen babeskopia zifratua",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

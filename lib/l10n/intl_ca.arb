@@ -1516,7 +1516,7 @@
         "type": "String",
         "placeholder": {}
     },
-    "chatBackup": "Còpia de seguretat del xat",
+    "chatBackup": "Còpia xifrada de claus",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

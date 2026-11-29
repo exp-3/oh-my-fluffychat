@@ -444,7 +444,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Copia de respaldo del chat",
+    "chatBackup": "Copia cifrada de claves",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

@@ -692,7 +692,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Backup de chat",
+    "chatBackup": "Backup criptat al cheilor",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

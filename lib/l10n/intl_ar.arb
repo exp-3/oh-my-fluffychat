@@ -77,7 +77,7 @@
     "translationStyleSecondary": "ثانوي",
     "translationStyleTertiary": "التعليم العالي",
     "translationStyleMuted": "كتم الصوت",
-    "translationStyleDivider": "مقسم",
+    "translationStyleDivider": "خط فاصل",
     "translationStyleDuotone": "ثنائي اللون",
     "translationStyleOutsideBubble": "خارج الفقاعة",
     "translationStyleBackground": "مربع الخلفية",
@@ -1498,7 +1498,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "النسخ الاحتياطي للمحادثات",
+    "chatBackup": "نسخ احتياطي مشفر للمفاتيح",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

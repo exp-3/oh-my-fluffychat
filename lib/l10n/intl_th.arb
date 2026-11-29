@@ -945,6 +945,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "chatBackup": "สำรองคีย์แบบเข้ารหัส",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

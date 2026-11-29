@@ -76,12 +76,12 @@
     "translationStyleSecondary": "次要",
     "translationStyleTertiary": "第三色",
     "translationStyleMuted": "低亮度",
-    "translationStyleDivider": "分隔線",
-    "translationStyleDuotone": "雙色調",
-    "translationStyleOutsideBubble": "氣泡外",
-    "translationStyleBackground": "背景框",
-    "translationStyleGlow": "發光字",
-    "translationStylePlain": "無區別",
+    "translationStyleDivider": "橫線分隔",
+    "translationStyleDuotone": "雙色背景",
+    "translationStyleOutsideBubble": "氣泡下方",
+    "translationStyleBackground": "高亮背景",
+    "translationStyleGlow": "發光描邊",
+    "translationStylePlain": "不作區分",
     "batchTranslation": "批量翻譯",
     "translationMergeWait": "合併等待時間",
     "translationMaxMessages": "每批最多訊息數",
@@ -966,6 +966,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "chatBackup": "金鑰加密備份",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

@@ -80,6 +80,8 @@
     "translationStyleDuotone": "Dutona",
     "translationStyleOutsideBubble": "Ekster la veziko",
     "translationStyleBackground": "Fona kadro",
+    "translationStyleGlow": "Arda efekto",
+    "translationStylePlain": "Sen distingo",
     "batchTranslation": "Bata traduko",
     "translationMergeWait": "Kunfandi atendu",
     "translationMaxMessages": "Maksimumaj mesaĝoj por aro",
@@ -465,7 +467,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Savkopiado de babilo",
+    "chatBackup": "Ĉifrita savkopio de ŝlosiloj",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

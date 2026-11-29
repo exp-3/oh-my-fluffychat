@@ -76,7 +76,7 @@
     "translationStyleSecondary": "Trung học",
     "translationStyleTertiary": "cấp ba",
     "translationStyleMuted": "Đã tắt tiếng",
-    "translationStyleDivider": "Dải phân cách",
+    "translationStyleDivider": "Đường phân cách",
     "translationStyleDuotone": "Hai tông màu",
     "translationStyleOutsideBubble": "Ngoài bong bóng",
     "translationStyleBackground": "Khung nền",
@@ -364,7 +364,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Sao lưu cuộc trò chuyện",
+    "chatBackup": "Sao lưu khóa có mã hóa",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

@@ -430,7 +430,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Cópia de segurança de conversas",
+    "chatBackup": "Cópia cifrada de chaves",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

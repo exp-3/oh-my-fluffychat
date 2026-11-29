@@ -1609,7 +1609,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Резервне копіювання бесіди",
+    "chatBackup": "Зашифрована резервна копія ключів",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

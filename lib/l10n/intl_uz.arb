@@ -75,10 +75,12 @@
     "translationStyleSecondary": "Ikkilamchi",
     "translationStyleTertiary": "Uchinchi darajali",
     "translationStyleMuted": "Ovozsiz",
-    "translationStyleDivider": "Bo'luvchi",
+    "translationStyleDivider": "Ajratuvchi chiziq",
     "translationStyleDuotone": "Ikki tus",
     "translationStyleOutsideBubble": "Pufakchadan tashqarida",
     "translationStyleBackground": "Fonli ramka",
+    "translationStyleGlow": "Yog'du effekti",
+    "translationStylePlain": "Farqsiz",
     "batchTranslation": "To'plamli tarjima",
     "translationMergeWait": "Birlashtirish kuting",
     "translationMaxMessages": "To'plam uchun maksimal xabarlar",
@@ -527,7 +529,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Suhbat zaxirasi",
+    "chatBackup": "Kalitlarning shifrlangan zaxira nusxasi",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

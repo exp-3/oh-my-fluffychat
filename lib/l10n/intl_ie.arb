@@ -79,6 +79,8 @@
     "translationStyleDuotone": "Du tones",
     "translationStyleOutsideBubble": "Exter li bulle",
     "translationStyleBackground": "Cadre de funde",
+    "translationStyleGlow": "Efecte de splendore",
+    "translationStylePlain": "Sin distintion",
     "batchTranslation": "Traduction in gruppes",
     "translationMergeWait": "Retarde ante union",
     "translationMaxMessages": "Maximal númere de missages per gruppe",
@@ -754,7 +756,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Archive de conversation",
+    "chatBackup": "Copie de reserve ciffrat de claves",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

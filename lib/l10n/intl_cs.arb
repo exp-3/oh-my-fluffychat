@@ -77,7 +77,7 @@
     "translationStyleSecondary": "Sekundární",
     "translationStyleTertiary": "třetihorní",
     "translationStyleMuted": "Ztlumeno",
-    "translationStyleDivider": "Dělič",
+    "translationStyleDivider": "Oddělovací čára",
     "translationStyleDuotone": "Dvoubarevný",
     "translationStyleOutsideBubble": "Mimo bublinu",
     "translationStyleBackground": "Rámeček s pozadím",
@@ -473,7 +473,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Záloha chatu",
+    "chatBackup": "Šifrovaná záloha klíčů",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

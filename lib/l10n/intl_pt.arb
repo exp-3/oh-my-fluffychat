@@ -933,6 +933,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "chatBackup": "Cópia cifrada de chaves",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

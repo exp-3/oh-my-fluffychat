@@ -80,6 +80,8 @@
     "translationStyleDuotone": "Двобојно",
     "translationStyleOutsideBubble": "Изван облачића",
     "translationStyleBackground": "Оквир са позадином",
+    "translationStyleGlow": "Ефекат сјаја",
+    "translationStylePlain": "Без разликовања",
     "batchTranslation": "Батцх превод",
     "translationMergeWait": "Спајање чекај",
     "translationMaxMessages": "Максималан број порука по групи",
@@ -456,7 +458,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Копија ћаскања",
+    "chatBackup": "Шифрована резервна копија кључева",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

@@ -79,6 +79,8 @@
     "translationStyleDuotone": "Dhá thon",
     "translationStyleOutsideBubble": "Lasmuigh den bholgán",
     "translationStyleBackground": "Bosca cúlra",
+    "translationStyleGlow": "Éifeacht lonrúil",
+    "translationStylePlain": "Gan idirdhealú",
     "batchTranslation": "Aistriúchán bhaisc",
     "translationMergeWait": "Cumaisc fan",
     "translationMaxMessages": "Uasmhéid teachtaireachtaí in aghaidh an bhaisc",
@@ -436,7 +438,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Cúltaca comhrá",
+    "chatBackup": "Cúltaca criptithe eochracha",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

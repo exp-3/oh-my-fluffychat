@@ -77,7 +77,7 @@
     "translationStyleSecondary": "Secondaire",
     "translationStyleTertiary": "Tertiaire",
     "translationStyleMuted": "En sourdine",
-    "translationStyleDivider": "Diviseur",
+    "translationStyleDivider": "Séparateur",
     "translationStyleDuotone": "Bichromie",
     "translationStyleOutsideBubble": "Hors de la bulle",
     "translationStyleBackground": "Encadré de fond",
@@ -474,7 +474,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Sauvegarde des discussions",
+    "chatBackup": "Sauvegarde chiffrée des clés",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

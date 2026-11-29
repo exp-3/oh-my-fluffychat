@@ -77,7 +77,7 @@
     "translationStyleSecondary": "Drugorzędne",
     "translationStyleTertiary": "Trzeciorzędne",
     "translationStyleMuted": "Wyciszony",
-    "translationStyleDivider": "Dzielnik",
+    "translationStyleDivider": "Linia podziału",
     "translationStyleDuotone": "Dwutonowy",
     "translationStyleOutsideBubble": "Poza dymkiem",
     "translationStyleBackground": "Pole z tłem",
@@ -444,7 +444,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Kopia zapasowa czatów",
+    "chatBackup": "Szyfrowana kopia zapasowa kluczy",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

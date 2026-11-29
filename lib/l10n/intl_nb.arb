@@ -431,7 +431,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Sludringssikkerhetskopi",
+    "chatBackup": "Kryptert sikkerhetskopi av nøkler",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

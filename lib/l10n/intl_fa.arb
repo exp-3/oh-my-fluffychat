@@ -76,7 +76,7 @@
     "translationStyleSecondary": "ثانویه",
     "translationStyleTertiary": "دوره سوم",
     "translationStyleMuted": "بی صدا شد",
-    "translationStyleDivider": "تقسیم کننده",
+    "translationStyleDivider": "خط جداکننده",
     "translationStyleDuotone": "دو رنگ",
     "translationStyleOutsideBubble": "بیرون حباب",
     "translationStyleBackground": "کادر پس‌زمینه",
@@ -608,7 +608,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "پشتیبان چت",
+    "chatBackup": "پشتیبان رمزنگاری‌شدهٔ کلیدها",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

@@ -77,10 +77,12 @@
     "translationStyleSecondary": "Sekundaarne",
     "translationStyleTertiary": "Tertsiaarne",
     "translationStyleMuted": "Vaigistatud",
-    "translationStyleDivider": "Jagaja",
+    "translationStyleDivider": "Eraldusjoon",
     "translationStyleDuotone": "Kahetooniline",
     "translationStyleOutsideBubble": "Väljaspool jutumulli",
     "translationStyleBackground": "Taustakast",
+    "translationStyleGlow": "Säraefekt",
+    "translationStylePlain": "Eristuseta",
     "batchTranslation": "Pakettõlge",
     "translationMergeWait": "Ühenda ootamine",
     "translationMaxMessages": "Maksimaalne sõnumite arv partii kohta",
@@ -471,7 +473,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Varunda vestlus",
+    "chatBackup": "Võtmete krüptitud varukoopia",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

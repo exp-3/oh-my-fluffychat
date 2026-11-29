@@ -1568,7 +1568,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Chatt backup",
+    "chatBackup": "Krypterad nyckelbackup",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

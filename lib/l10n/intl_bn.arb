@@ -884,6 +884,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "chatBackup": "কী-এর এনক্রিপ্ট করা ব্যাকআপ",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

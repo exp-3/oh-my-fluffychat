@@ -79,6 +79,8 @@
     "translationStyleDuotone": "Dy tone",
     "translationStyleOutsideBubble": "Jashtë flluskës",
     "translationStyleBackground": "Kuti sfondi",
+    "translationStyleGlow": "Efekt shkëlqimi",
+    "translationStylePlain": "Pa dallim",
     "batchTranslation": "Përkthimi i grupit",
     "translationMergeWait": "Merge prite",
     "translationMaxMessages": "Mesazhet maksimale për grup",
@@ -860,6 +862,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "chatBackup": "Kopje rezervë e enkriptuar e çelësave",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

@@ -75,7 +75,7 @@
     "translationStyleSecondary": "Toissijainen",
     "translationStyleTertiary": "Kolmannen asteen",
     "translationStyleMuted": "Mykistetty",
-    "translationStyleDivider": "Jakaja",
+    "translationStyleDivider": "Erotinviiva",
     "translationStyleDuotone": "Kaksisävyinen",
     "translationStyleOutsideBubble": "Kuplan ulkopuolella",
     "translationStyleBackground": "Taustalaatikko",
@@ -449,7 +449,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Keskustelun varmuuskopiointi",
+    "chatBackup": "Avainten salattu varmuuskopio",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

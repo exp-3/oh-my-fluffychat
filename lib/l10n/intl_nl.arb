@@ -76,7 +76,7 @@
     "translationStyleSecondary": "Secundair",
     "translationStyleTertiary": "Tertiair",
     "translationStyleMuted": "Gedempt",
-    "translationStyleDivider": "Verdeler",
+    "translationStyleDivider": "Scheidingslijn",
     "translationStyleDuotone": "Tweekleurig",
     "translationStyleOutsideBubble": "Buiten de tekstballon",
     "translationStyleBackground": "Achtergrondvak",
@@ -473,7 +473,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Chatback-up",
+    "chatBackup": "Versleutelde sleutelback-up",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

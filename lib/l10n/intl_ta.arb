@@ -428,7 +428,7 @@
     "tryAgain": "மீண்டும் முயற்சிக்கவும்",
     "pushNotificationsNotAvailable": "புச் அறிவிப்புகள் கிடைக்கவில்லை",
     "blockUsername": "பயனர்பெயரை புறக்கணிக்கவும்",
-    "chatBackup": "அரட்டை காப்புப்பிரதி",
+    "chatBackup": "விசைகளின் குறியாக்கப்பட்ட காப்புப்பிரதி",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

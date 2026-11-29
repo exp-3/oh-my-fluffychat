@@ -79,6 +79,8 @@
     "translationStyleDuotone": "Два тоны",
     "translationStyleOutsideBubble": "Па-за бурбалкай",
     "translationStyleBackground": "Блок з фонам",
+    "translationStyleGlow": "Эфект свячэння",
+    "translationStylePlain": "Без адрознення",
     "batchTranslation": "Пакетны пераклад",
     "translationMergeWait": "Аб'яднаць чакаць",
     "translationMaxMessages": "Максімальная колькасць паведамленняў на пакет",
@@ -537,7 +539,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Рэзервовае капіраванне чатаў",
+    "chatBackup": "Зашыфраваная рэзервовая копія ключоў",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

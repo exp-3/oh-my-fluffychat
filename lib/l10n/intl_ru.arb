@@ -473,7 +473,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Резервное копирование чата",
+    "chatBackup": "Зашифрованная резервная копия ключей",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

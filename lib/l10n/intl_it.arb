@@ -453,7 +453,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Backup delle discussioni",
+    "chatBackup": "Backup cifrato delle chiavi",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

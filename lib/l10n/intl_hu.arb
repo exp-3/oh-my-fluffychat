@@ -1524,7 +1524,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Csevegés biztonsági mentés",
+    "chatBackup": "Titkosított kulcsmentés",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

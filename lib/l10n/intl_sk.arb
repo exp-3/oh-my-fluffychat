@@ -77,7 +77,7 @@
     "translationStyleSecondary": "Sekundárne",
     "translationStyleTertiary": "treťohorný",
     "translationStyleMuted": "Stlmené",
-    "translationStyleDivider": "Rozdeľovač",
+    "translationStyleDivider": "Oddeľovacia čiara",
     "translationStyleDuotone": "Dvojfarebný",
     "translationStyleOutsideBubble": "Mimo bubliny",
     "translationStyleBackground": "Rámček s pozadím",
@@ -1289,7 +1289,7 @@
             }
         }
     },
-    "chatBackup": "Záloha chatov",
+    "chatBackup": "Šifrovaná záloha kľúčov",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

@@ -80,6 +80,8 @@
     "translationStyleDuotone": "Sin n yiniyen",
     "translationStyleOutsideBubble": "Berra n telbubt",
     "translationStyleBackground": "Akat n ugilal",
+    "translationStyleGlow": "Asemdu n usebrureq",
+    "translationStylePlain": "Ulac amgired",
     "batchTranslation": "Tutlayt taqbaylit",
     "translationMergeWait": "Mdukel rǧu",
     "translationMaxMessages": "Izen meqqren i tnezduɣt",
@@ -365,7 +367,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Aḥraz n udiwenni",
+    "chatBackup": "Aḥraz yettwawgelhen n tsura",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

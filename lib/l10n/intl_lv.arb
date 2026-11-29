@@ -75,10 +75,12 @@
     "translationStyleSecondary": "Sekundārais",
     "translationStyleTertiary": "Terciārais",
     "translationStyleMuted": "Izslēgts",
-    "translationStyleDivider": "Dalītājs",
+    "translationStyleDivider": "Atdalošā līnija",
     "translationStyleDuotone": "Divtoņu",
     "translationStyleOutsideBubble": "Ārpus burbuļa",
     "translationStyleBackground": "Fona lodziņš",
+    "translationStyleGlow": "Spīduma efekts",
+    "translationStylePlain": "Bez atšķirības",
     "batchTranslation": "Pakešu tulkošana",
     "translationMergeWait": "Apvienot, gaidiet",
     "translationMaxMessages": "Maksimālais ziņojumu skaits vienā partijā",
@@ -848,7 +850,7 @@
         "placeholders": {}
     },
     "storeSecurlyOnThisDevice": "Droši uzglabāt šajā ierīcē",
-    "chatBackup": "Tērzēšanu rezerves kopēšana",
+    "chatBackup": "Šifrēta atslēgu rezerves kopija",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

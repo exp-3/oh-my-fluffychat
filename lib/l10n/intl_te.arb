@@ -865,6 +865,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "chatBackup": "కీల గుప్తీకృత బ్యాకప్",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

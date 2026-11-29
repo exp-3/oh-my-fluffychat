@@ -454,7 +454,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "チャットのバックアップ",
+    "chatBackup": "鍵の暗号化バックアップ",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

@@ -843,6 +843,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "chatBackup": "कुंजियों का एन्क्रिप्टेड बैकअप",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

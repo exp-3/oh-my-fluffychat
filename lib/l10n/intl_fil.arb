@@ -325,7 +325,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Pag-backup ng chat",
+    "chatBackup": "Naka-encrypt na backup ng mga susi",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

@@ -75,10 +75,12 @@
     "translationStyleSecondary": "Antrinis",
     "translationStyleTertiary": "Tretinis",
     "translationStyleMuted": "Nutildyta",
-    "translationStyleDivider": "Skirstytuvas",
+    "translationStyleDivider": "Skiriamoji linija",
     "translationStyleDuotone": "Dviejų tonų",
     "translationStyleOutsideBubble": "Už burbulo",
     "translationStyleBackground": "Fono laukelis",
+    "translationStyleGlow": "Švytėjimo efektas",
+    "translationStylePlain": "Be išskyrimo",
     "batchTranslation": "Paketinis vertimas",
     "translationMergeWait": "Sujungti laukti",
     "translationMaxMessages": "Didžiausias pranešimų kiekis vienoje partijoje",
@@ -747,7 +749,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Pokalbio atsargine kopija",
+    "chatBackup": "Šifruota atsarginė raktų kopija",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

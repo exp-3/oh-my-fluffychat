@@ -79,6 +79,8 @@
     "translationStyleDuotone": "ორფეროვანი",
     "translationStyleOutsideBubble": "ბუშტის გარეთ",
     "translationStyleBackground": "ფონის ჩარჩო",
+    "translationStyleGlow": "ნათების ეფექტი",
+    "translationStylePlain": "განსხვავების გარეშე",
     "batchTranslation": "სერიის თარგმანი",
     "translationMergeWait": "შერწყმა ლოდინი",
     "translationMaxMessages": "შეტყობინებების მაქსიმალური რაოდენობა თითო პარტიაში",
@@ -566,7 +568,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "ჩატის სარეზერვო საშუალება",
+    "chatBackup": "გასაღებების დაშიფრული სარეზერვო ასლი",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

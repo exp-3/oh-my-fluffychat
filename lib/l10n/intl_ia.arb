@@ -79,6 +79,8 @@
     "translationStyleDuotone": "Duo tonos",
     "translationStyleOutsideBubble": "Foras del bulla",
     "translationStyleBackground": "Quadro de fundo",
+    "translationStyleGlow": "Effecto de fulgor",
+    "translationStylePlain": "Sin distinction",
     "batchTranslation": "Traduction in lotes",
     "translationMergeWait": "Tempore de attender pro fusion",
     "translationMaxMessages": "Maximo de messages per lote",
@@ -890,6 +892,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "chatBackup": "Copia de reserva cryptate de claves",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

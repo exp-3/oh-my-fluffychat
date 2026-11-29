@@ -77,7 +77,7 @@
     "translationStyleSecondary": "İkincil",
     "translationStyleTertiary": "Üçüncül",
     "translationStyleMuted": "Sessize alındı",
-    "translationStyleDivider": "Bölücü",
+    "translationStyleDivider": "Ayırıcı çizgi",
     "translationStyleDuotone": "Çift ton",
     "translationStyleOutsideBubble": "Balonun dışında",
     "translationStyleBackground": "Arka plan kutusu",
@@ -474,7 +474,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Sohbet yedekleme",
+    "chatBackup": "Anahtarların şifreli yedeği",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

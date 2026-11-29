@@ -77,7 +77,7 @@
     "translationStyleSecondary": "Sekundär",
     "translationStyleTertiary": "Tertiär",
     "translationStyleMuted": "Stummgeschaltet",
-    "translationStyleDivider": "Teiler",
+    "translationStyleDivider": "Trennlinie",
     "translationStyleDuotone": "Zweifarbig",
     "translationStyleOutsideBubble": "Außerhalb der Sprechblase",
     "translationStyleBackground": "Hintergrundfeld",
@@ -468,7 +468,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Chat-Backup",
+    "chatBackup": "Verschlüsselte Schlüsselsicherung",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

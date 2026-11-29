@@ -75,10 +75,12 @@
     "translationStyleSecondary": "Sekundarno",
     "translationStyleTertiary": "Terciar",
     "translationStyleMuted": "Utišan",
-    "translationStyleDivider": "Razdelilnik",
+    "translationStyleDivider": "Ločilna črta",
     "translationStyleDuotone": "Dvobarvno",
     "translationStyleOutsideBubble": "Zunaj oblačka",
     "translationStyleBackground": "Okvir z ozadjem",
+    "translationStyleGlow": "Učinek žarenja",
+    "translationStylePlain": "Brez razlikovanja",
     "batchTranslation": "Paketno prevajanje",
     "translationMergeWait": "Združi počakajte",
     "translationMaxMessages": "Največje število sporočil na paket",
@@ -419,7 +421,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Varnostno kopiranje klepeta",
+    "chatBackup": "Šifrirana varnostna kopija ključev",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

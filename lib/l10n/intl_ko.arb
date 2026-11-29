@@ -76,7 +76,7 @@
     "translationStyleSecondary": "보조",
     "translationStyleTertiary": "3차",
     "translationStyleMuted": "음소거됨",
-    "translationStyleDivider": "분배기",
+    "translationStyleDivider": "구분선",
     "translationStyleDuotone": "듀오톤",
     "translationStyleOutsideBubble": "말풍선 밖",
     "translationStyleBackground": "배경 상자",
@@ -537,7 +537,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "채팅 백업",
+    "chatBackup": "키 암호화 백업",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

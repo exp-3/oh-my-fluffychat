@@ -75,7 +75,7 @@
     "translationStyleSecondary": "Δευτερεύουσα",
     "translationStyleTertiary": "Τριτογενής",
     "translationStyleMuted": "Σίγαση",
-    "translationStyleDivider": "Διαιρέτης",
+    "translationStyleDivider": "Διαχωριστική γραμμή",
     "translationStyleDuotone": "Διχρωμία",
     "translationStyleOutsideBubble": "Εκτός φυσαλίδας",
     "translationStyleBackground": "Πλαίσιο φόντου",
@@ -504,7 +504,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Αντίγραφο ασφαλείας συνομιλίας",
+    "chatBackup": "Κρυπτογραφημένο αντίγραφο ασφαλείας κλειδιών",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

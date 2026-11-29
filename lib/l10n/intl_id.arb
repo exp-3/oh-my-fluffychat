@@ -533,7 +533,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Cadangan obrolan",
+    "chatBackup": "Cadangan terenkripsi untuk kunci",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

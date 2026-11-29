@@ -76,7 +76,7 @@
     "translationStyleSecondary": "משני",
     "translationStyleTertiary": "שלישוני",
     "translationStyleMuted": "מושתק",
-    "translationStyleDivider": "מחלק",
+    "translationStyleDivider": "קו מפריד",
     "translationStyleDuotone": "דו־גוני",
     "translationStyleOutsideBubble": "מחוץ לבועה",
     "translationStyleBackground": "תיבת רקע",
@@ -474,7 +474,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "גיבוי צ'אט",
+    "chatBackup": "גיבוי מוצפן של מפתחות",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}

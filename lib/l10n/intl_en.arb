@@ -676,8 +676,9 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Chat backup",
+    "chatBackup": "Encrypted key backup",
     "@chatBackup": {
+        "description": "Label for an encrypted backup of message decryption keys. The keys are encrypted on the device before upload. Used in settings and as the backup status dialog title.",
         "type": "String",
         "placeholders": {}
     },

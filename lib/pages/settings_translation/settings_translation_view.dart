@@ -312,10 +312,6 @@ class SettingsTranslationView extends StatelessWidget {
                                     child: Text(l10n.translationStyleDivider),
                                   ),
                                   DropdownMenuItem(
-                                    value: TranslationBilingualStyle.glow,
-                                    child: Text(l10n.translationStyleGlow),
-                                  ),
-                                  DropdownMenuItem(
                                     value: TranslationBilingualStyle.background,
                                     child: Text(
                                       l10n.translationStyleBackground,
@@ -324,6 +320,10 @@ class SettingsTranslationView extends StatelessWidget {
                                   DropdownMenuItem(
                                     value: TranslationBilingualStyle.duotone,
                                     child: Text(l10n.translationStyleDuotone),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: TranslationBilingualStyle.glow,
+                                    child: Text(l10n.translationStyleGlow),
                                   ),
                                   DropdownMenuItem(
                                     value:
