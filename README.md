@@ -58,8 +58,15 @@ Download builds of this fork from the [Oh-My-FluffyChat Releases](https://github
 | --- | --- | --- |
 | Android | APK for `arm64-v8a`, `armeabi-v7a`, or `x86_64` | Install the APK matching your device's architecture. |
 | Windows | x64 installer (`fluffychat-windows-x64-setup.exe`) | Run the installer. |
+| macOS | Apple Silicon / M series (`fluffychat-macos-Apple_Silicon.dmg`) or Intel (`fluffychat-macos-Intel.dmg`) disk image | Choose your Mac's processor type, open the disk image, and drag FluffyChat into Applications. |
 | Linux | Package or archive for x64 or arm64 | Choose your architecture and follow that release's installation or extraction instructions. |
 | Web | Web archive (`fluffychat-web.tar.gz`) | Extract the web build and serve it under `/web/` on your own web server. |
+
+For a Linux archive, download `convert-linux-deb-to-tgz.sh` alongside the `.deb` package and run `sh convert-linux-deb-to-tgz.sh`. This creates a matching `.tgz` containing the application bundle, preserving executable permissions and symbolic links.
+
+Windows release binaries, the installer, and the uninstaller use the same private CA signing certificate as the Android APKs, with SHA-256 signatures and RFC 3161 timestamps. Existing third-party signatures are preserved. Windows does not trust this private CA by default, so publisher or SmartScreen warnings may still appear. CI removes the temporary keystore, PKCS#12 file, and any CA trust it added after packaging.
+
+The macOS builds target macOS 12.2 or later and use the same private CA signing certificate as the Android APKs. They are not Apple-notarized; macOS may require you to allow the first launch in System Settings > Privacy & Security. Updates should replace the app while keeping its data. CI converts the existing Android keystore Secrets to a temporary PKCS#12 identity and removes the signing files, temporary keychain, and private CA trust setting after packaging.
 
 When a prerelease provides debug artifacts, download them from its corresponding [Release Builds workflow run](https://github.com/exp-3/oh-my-fluffychat/actions/workflows/release.yaml). These artifacts are retained temporarily.
 

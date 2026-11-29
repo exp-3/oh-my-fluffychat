@@ -212,9 +212,26 @@ jobs:
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup -y
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare Windows signing from Android keystore
+        id: windows_signing
+        shell: pwsh
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: ./scripts/windows-signing.ps1 -Action Prepare
       - name: Create Windows release packages
         shell: pwsh
-        run: ./scripts/package-windows.ps1 -BuildMode Release
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: ./scripts/package-windows.ps1 -BuildMode Release -Sign
+      - name: Remove Windows signing files and temporary certificate trust
+        if: always() && steps.windows_signing.outcome != 'skipped'
+        shell: pwsh
+        run: ./scripts/windows-signing.ps1 -Action Cleanup
       - name: Attach Windows packages to release
         if: github.event.release.prerelease == false
         env:
@@ -222,8 +239,82 @@ jobs:
         run: >-
           gh release upload "${{ github.event.release.tag_name }}"
           "build/windows/installer/fluffychat-windows-x64-setup.exe"
-          "build/windows/installer/fluffychat-windows-x64.zip"
+          "build/windows/installer/fluffychat-windows-x64.7z"
           --repo "${{ github.repository }}" --clobber
+  build_macos:
+    name: Build release macOS (${{ matrix.processor }})
+    needs: check_release
+    if: needs.check_release.outputs.is_latest == 'true'
+    concurrency:
+      group: release_workflow-macos-${{ matrix.arch }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            processor: Apple_Silicon
+            runner: macos-15
+            xcode_arch: arm64
+            arm64_only_flag: --enable-macos-arm64-only
+          - arch: x64
+            processor: Intel
+            runner: macos-15-intel
+            xcode_arch: x86_64
+            arm64_only_flag: --no-enable-macos-arm64-only
+    runs-on: ${{ matrix.runner }}
+    env:
+      FLUTTER_XCODE_ARCHS: ${{ matrix.xcode_arch }}
+      FLUTTER_XCODE_CODE_SIGN_STYLE: Manual
+      FLUTTER_XCODE_CODE_SIGN_IDENTITY: "-"
+      FLUTTER_XCODE_DEVELOPMENT_TEAM: ""
+      FLUTTER_XCODE_PROVISIONING_PROFILE_SPECIFIER: ""
+      FLUTTER_XCODE_CODE_SIGNING_ALLOWED: "YES"
+      FLUTTER_XCODE_CODE_SIGNING_REQUIRED: "YES"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select Xcode
+        run: sudo xcode-select --switch /Applications/Xcode_26.3.app
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          architecture: ${{ matrix.arch }}
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Configure macOS build
+        run: |
+          test "$(uname -m)" = "${{ matrix.xcode_arch }}"
+          flutter config "${{ matrix.arm64_only_flag }}"
+          flutter pub get
+          sed -e "s/^platform :osx, .*/platform :osx, '12.2'/" \
+            -e "/^  target 'RunnerTests' do$/,/^  end$/d" \
+            "$FLUTTER_ROOT/packages/flutter_tools/templates/cocoapods/Podfile-macos" \
+            > macos/Podfile
+      - name: Build macOS Release
+        run: flutter build macos --release
+      - name: Prepare macOS signing from Android keystore
+        id: macos_signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: bash scripts/macos-signing.sh prepare
+      - name: Sign, verify, and package macOS app
+        run: bash scripts/package-macos.sh "${{ matrix.arch }}"
+      - name: Remove macOS signing files and temporary keychain
+        if: always() && steps.macos_signing.outcome != 'skipped'
+        timeout-minutes: 3
+        run: bash scripts/macos-signing.sh cleanup
+      - name: Attach macOS DMG to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release upload "${{ github.event.release.tag_name }}"
+          "fluffychat-macos-${{ matrix.processor }}.dmg" --repo "${{ github.repository }}" --clobber
+
   build_linux:
     name: Build release Linux (${{ matrix.arch }})
     needs: check_release
@@ -237,13 +328,13 @@ jobs:
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest'}}
     steps:
       - uses: actions/checkout@v7
-      - name: Attach Linux ZIP conversion script to release
+      - name: Attach Linux TGZ conversion script to release
         if: github.event.release.prerelease == false && matrix.arch == 'x64'
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
           gh release upload "${{ github.event.release.tag_name }}"
-          scripts/convert-linux-deb-to-zip.sh
+          scripts/convert-linux-deb-to-tgz.sh
           --repo "${{ github.repository }}" --clobber
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install curl clang cmake ninja-build pkg-config libgtk-3-dev libblkid-dev liblzma-dev libjsoncpp-dev cmake-data libsecret-1-dev libsecret-1-0 libssl-dev libwebkit2gtk-4.1-dev dpkg-dev binutils xz-utils libmpv2 libblas3 liblapack3 -y
