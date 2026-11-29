@@ -189,14 +189,19 @@ class SettingsTranslationController extends State<SettingsTranslation> {
     ),
   );
 
-  void changeBilingualColor(TranslationBilingualColor? value) {
+  void changeSwapOriginalAndTranslation(bool? value) {
     if (value == null) return;
-    unawaited(runtime.setBilingualColor(value));
+    unawaited(runtime.setSwapOriginalAndTranslation(value));
   }
 
-  void changeBilingualStyle(TranslationBilingualStyle? value) {
+  void changeSecondMessageTextColor(SecondMessageTextColor? value) {
     if (value == null) return;
-    unawaited(runtime.setBilingualStyle(value));
+    unawaited(runtime.setSecondMessageTextColor(value));
+  }
+
+  void changeSecondMessageTextStyle(SecondMessageTextStyle? value) {
+    if (value == null) return;
+    unawaited(runtime.setSecondMessageTextStyle(value));
   }
 
   @override

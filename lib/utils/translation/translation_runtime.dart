@@ -84,6 +84,8 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   bool _roamingMutationInProgress = false;
   bool _disposed = false;
   final Map<String, ValueNotifier<TranslationResultState>> _states = {};
+  final Map<String, _TranslationWaiting> _waiting = {};
+  final Map<String, ({int revision, Object token})> _scheduledRestores = {};
   final Map<String, ({int revision, bool forced, Future<String?> future})>
   _inFlight = {};
   final Map<String, TranslationCacheKey> _observed = {};
@@ -110,9 +112,11 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   bool _privacyAccepted = false;
   TranslationScope _scope = TranslationScope.none;
   TranslationDisplayMode _displayMode = TranslationDisplayMode.bilingual;
-  TranslationBilingualColor _bilingualColor =
-      TranslationBilingualColor.tertiary;
-  TranslationBilingualStyle _bilingualStyle = TranslationBilingualStyle.divider;
+  bool _swapOriginalAndTranslation = false;
+  SecondMessageTextColor _secondMessageTextColor =
+      SecondMessageTextColor.tertiary;
+  SecondMessageTextStyle _secondMessageTextStyle =
+      SecondMessageTextStyle.divider;
   TranslationBatchSettings _batchSettings = TranslationBatchSettings.defaults;
   String _sourceLanguage = 'auto';
   String _targetLanguage = systemTranslationLanguageCode;
@@ -136,8 +140,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   bool get privacyAccepted => _privacyAccepted;
   TranslationScope get scope => _scope;
   TranslationDisplayMode get displayMode => _displayMode;
-  TranslationBilingualColor get bilingualColor => _bilingualColor;
-  TranslationBilingualStyle get bilingualStyle => _bilingualStyle;
+  bool get swapOriginalAndTranslation => _swapOriginalAndTranslation;
+  SecondMessageTextColor get secondMessageTextColor => _secondMessageTextColor;
+  SecondMessageTextStyle get secondMessageTextStyle => _secondMessageTextStyle;
   TranslationBatchSettings get batchSettings => _batchSettings;
   String get sourceLanguage => _sourceLanguage;
   String get targetLanguage => _targetLanguage;
@@ -404,8 +409,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     _preferRoomLanguageForInputTarget =
         preferences.preferRoomLanguageForInputTarget;
     _displayMode = preferences.displayMode;
-    _bilingualColor = preferences.bilingualColor;
-    _bilingualStyle = preferences.bilingualStyle;
+    _secondMessageTextColor = preferences.secondMessageTextColor;
+    _secondMessageTextStyle = preferences.secondMessageTextStyle;
+    _swapOriginalAndTranslation = preferences.swapOriginalAndTranslation;
     _batchSettings = preferences.batchSettings.isValid
         ? preferences.batchSettings
         : TranslationBatchSettings.defaults;
@@ -688,17 +694,24 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> setBilingualStyle(TranslationBilingualStyle value) async {
-    if (value == _bilingualStyle) return;
-    _bilingualStyle = value;
-    await preferences.setBilingualStyle(value);
+  Future<void> setSecondMessageTextStyle(SecondMessageTextStyle value) async {
+    if (value == _secondMessageTextStyle) return;
+    _secondMessageTextStyle = value;
+    await preferences.setSecondMessageTextStyle(value);
     notifyListeners();
   }
 
-  Future<void> setBilingualColor(TranslationBilingualColor value) async {
-    if (value == _bilingualColor) return;
-    _bilingualColor = value;
-    await preferences.setBilingualColor(value);
+  Future<void> setSwapOriginalAndTranslation(bool value) async {
+    if (value == _swapOriginalAndTranslation) return;
+    _swapOriginalAndTranslation = value;
+    await preferences.setSwapOriginalAndTranslation(value);
+    notifyListeners();
+  }
+
+  Future<void> setSecondMessageTextColor(SecondMessageTextColor value) async {
+    if (value == _secondMessageTextColor) return;
+    _secondMessageTextColor = value;
+    await preferences.setSecondMessageTextColor(value);
     notifyListeners();
   }
 
@@ -1145,6 +1158,45 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     return _states.putIfAbsent(key, () => ValueNotifier(current));
   }
 
+  ValueListenable<bool> waitingForEvent(Event event) {
+    if (!canTranslateEvent(event)) return _notWaiting;
+    stateForEvent(event);
+    return _waiting.putIfAbsent(
+      _contentKey(_observed[_stateKey(event)]!),
+      _TranslationWaiting.new,
+    );
+  }
+
+  void scheduleRestoreEvent(Event event) {
+    if (!canTranslateEvent(event)) return;
+    stateForEvent(event);
+    final key = _stateKey(event);
+    final revision = _revision;
+    if (_scheduledRestores[key]?.revision == revision) return;
+    final waiting = _waiting.putIfAbsent(
+      _contentKey(_observed[key]!),
+      _TranslationWaiting.new,
+    );
+    final token = waiting.begin();
+    _scheduledRestores[key] = (revision: revision, token: token);
+    scheduleMicrotask(() async {
+      try {
+        if (_disposed ||
+            revision != _revision ||
+            !identical(_scheduledRestores[key]?.token, token) ||
+            !canTranslateEvent(event) ||
+            _stateKey(event) != key) {
+          return;
+        }
+        await restoreEvent(event);
+      } catch (_) {
+        // The per-message state presents the failure and permits manual retry.
+      } finally {
+        waiting.end(token);
+      }
+    });
+  }
+
   String _contentKey(TranslationCacheKey key) =>
       jsonEncode([key.userId, ...key.identity(key.source)]);
 
@@ -1164,6 +1216,29 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       translateEvent(event, manual: false);
 
   Future<String?> translateEvent(
+    Event event, {
+    required bool manual,
+    bool? forceRefresh,
+  }) async {
+    if (!canTranslateEvent(event)) return null;
+    stateForEvent(event);
+    final waiting = _waiting.putIfAbsent(
+      _contentKey(_observed[_stateKey(event)]!),
+      _TranslationWaiting.new,
+    );
+    final token = waiting.begin();
+    try {
+      return await _translateEvent(
+        event,
+        manual: manual,
+        forceRefresh: forceRefresh,
+      );
+    } finally {
+      waiting.end(token);
+    }
+  }
+
+  Future<String?> _translateEvent(
     Event event, {
     required bool manual,
     bool? forceRefresh,
@@ -1625,8 +1700,10 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         .toSet();
     for (final key in keys) {
       _states.remove(key)?.value = TranslationResultState.idle;
+      _waiting[_contentKey(_observed[key]!)]?.clear();
       _observed.remove(key);
       _cacheReads.remove(key);
+      _scheduledRestores.remove(key);
     }
     _knownEditChains.removeWhere((key, _) => key.startsWith('$roomId\u0000'));
     _originalEventIds.removeWhere(
@@ -2002,6 +2079,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _clearAllStates() {
+    _clearWaiting();
     for (final notifier in _states.values) {
       notifier.value = TranslationResultState.idle;
     }
@@ -2009,8 +2087,17 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     _cacheReads.clear();
   }
 
+  void _clearWaiting() {
+    _scheduledRestores.clear();
+    for (final waiting in _waiting.values) {
+      waiting.clear();
+    }
+    _waiting.clear();
+  }
+
   void _bumpRevision({required bool clearPending, required bool clearStates}) {
     _revision++;
+    _clearWaiting();
     _roamingResults.clear();
     _roamingSaveRequests.clear();
     _cacheReads.clear();
@@ -2037,6 +2124,11 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     _revision++;
+    _scheduledRestores.clear();
+    for (final waiting in _waiting.values) {
+      waiting.dispose();
+    }
+    _waiting.clear();
     _resetRoaming();
     for (final session in _roamingUploads.toList()) {
       session.cancel();
@@ -2066,6 +2158,56 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
 
   static final ValueNotifier<TranslationResultState> _disabledState =
       ValueNotifier(TranslationResultState.idle);
+  static final ValueNotifier<bool> _notWaiting = ValueNotifier(false);
+}
+
+class _TranslationWaiting extends ChangeNotifier
+    implements ValueListenable<bool> {
+  final Set<Object> _tokens = {};
+  bool _notificationScheduled = false;
+  bool _lastNotifiedValue = false;
+  bool _disposed = false;
+
+  @override
+  bool get value => _tokens.isNotEmpty;
+
+  Object begin() {
+    final token = Object();
+    if (_disposed) return token;
+    _tokens.add(token);
+    _notifyLater();
+    return token;
+  }
+
+  void end(Object token) {
+    if (!_tokens.remove(token)) return;
+    _notifyLater();
+  }
+
+  void clear() {
+    if (_tokens.isEmpty) return;
+    _tokens.clear();
+    _notifyLater();
+  }
+
+  void _notifyLater() {
+    if (_disposed || _notificationScheduled) return;
+    _notificationScheduled = true;
+    // Builds can read queued work immediately without notifying their parents.
+    scheduleMicrotask(() {
+      _notificationScheduled = false;
+      if (_disposed || value == _lastNotifiedValue) return;
+      _lastNotifiedValue = value;
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _tokens.clear();
+    super.dispose();
+  }
 }
 
 extension<T> on List<T> {

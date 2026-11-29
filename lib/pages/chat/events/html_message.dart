@@ -35,6 +35,7 @@ class HtmlMessage extends StatelessWidget {
   final void Function(LinkableElement) onOpen;
   final String? eventId;
   final Set<Event>? checkboxCheckedEvents;
+  final ValueChanged<int>? onFoldedLineCountChanged;
 
   const HtmlMessage({
     super.key,
@@ -47,6 +48,7 @@ class HtmlMessage extends StatelessWidget {
     required this.onOpen,
     this.eventId,
     this.checkboxCheckedEvents,
+    this.onFoldedLineCountChanged,
   });
 
   /// Keep in sync with: https://spec.matrix.org/latest/client-server-api/#mroommessage-msgtypes
@@ -603,10 +605,15 @@ class HtmlMessage extends StatelessWidget {
     );
 
     if (maxLines == null) {
-      return Text.rich(
+      final text = Text.rich(
         span,
         style: style,
         selectionColor: textColor.withAlpha(128),
+      );
+      if (onFoldedLineCountChanged == null) return text;
+      return MessageTextLayoutProbe(
+        onFoldedLineCountChanged: onFoldedLineCountChanged,
+        child: text,
       );
     }
 
@@ -617,6 +624,7 @@ class HtmlMessage extends StatelessWidget {
       maxLines: maxLines,
       textColor: textColor,
       linkColor: linkStyle.color ?? textColor,
+      onFoldedLineCountChanged: onFoldedLineCountChanged,
     );
   }
 }
@@ -628,6 +636,7 @@ class _CollapsibleText extends StatefulWidget {
   final int maxLines;
   final Color textColor;
   final Color linkColor;
+  final ValueChanged<int>? onFoldedLineCountChanged;
 
   const _CollapsibleText({
     required this.html,
@@ -636,6 +645,7 @@ class _CollapsibleText extends StatefulWidget {
     required this.maxLines,
     required this.textColor,
     required this.linkColor,
+    this.onFoldedLineCountChanged,
   });
 
   @override
@@ -646,6 +656,7 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
   bool _expanded = false;
   int? _cutoff;
   bool _measured = false;
+  int? _foldedLineCount;
 
   @override
   void didUpdateWidget(_CollapsibleText oldWidget) {
@@ -655,6 +666,19 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
         oldWidget.style != widget.style) {
       _cutoff = null;
       _measured = false;
+      _foldedLineCount = null;
+    }
+    final foldedLineCount = _foldedLineCount;
+    final onLineCountChanged = widget.onFoldedLineCountChanged;
+    if (oldWidget.onFoldedLineCountChanged != onLineCountChanged &&
+        onLineCountChanged != null &&
+        foldedLineCount != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.onFoldedLineCountChanged != onLineCountChanged) {
+          return;
+        }
+        onLineCountChanged(foldedLineCount);
+      });
     }
   }
 
@@ -664,6 +688,12 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
       _measured = true;
       _cutoff = cutoff;
     });
+  }
+
+  void _updateFoldedLineCount(int count) {
+    if (!mounted || count == _foldedLineCount) return;
+    _foldedLineCount = count;
+    widget.onFoldedLineCountChanged?.call(count);
   }
 
   @override
@@ -681,9 +711,13 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
           alignment: AlignmentDirectional.topStart,
           child: Stack(
             children: [
-              _MessageLayoutProbe(
+              MessageTextLayoutProbe(
                 maxLines: widget.maxLines,
                 onCutoffChanged: _updateCutoff,
+                onFoldedLineCountChanged:
+                    widget.onFoldedLineCountChanged == null
+                    ? null
+                    : _updateFoldedLineCount,
                 measure: !collapsed,
                 child: Text.rich(
                   !_expanded && cutoff != null
@@ -703,9 +737,13 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
                       child: ExcludeFocus(
                         child: IgnorePointer(
                           child: SelectionContainer.disabled(
-                            child: _MessageLayoutProbe(
+                            child: MessageTextLayoutProbe(
                               maxLines: widget.maxLines,
                               onCutoffChanged: _updateCutoff,
+                              onFoldedLineCountChanged:
+                                  widget.onFoldedLineCountChanged == null
+                                  ? null
+                                  : _updateFoldedLineCount,
                               child: Text.rich(
                                 widget.span,
                                 style: widget.style,
@@ -767,30 +805,37 @@ InlineSpan _takeSpan(InlineSpan span, int length) {
   );
 }
 
-class _MessageLayoutProbe extends SingleChildRenderObjectWidget {
-  final int maxLines;
-  final ValueChanged<int?> onCutoffChanged;
+class MessageTextLayoutProbe extends SingleChildRenderObjectWidget {
+  final int? maxLines;
+  final ValueChanged<int?>? onCutoffChanged;
+  final ValueChanged<int>? onFoldedLineCountChanged;
   final bool measure;
 
-  const _MessageLayoutProbe({
-    required this.maxLines,
-    required this.onCutoffChanged,
+  const MessageTextLayoutProbe({
+    super.key,
+    this.maxLines,
+    this.onCutoffChanged,
+    this.onFoldedLineCountChanged,
     this.measure = true,
     required super.child,
   });
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderMessageLayoutProbe(maxLines, onCutoffChanged, measure);
+      _RenderMessageLayoutProbe(
+        maxLines,
+        onCutoffChanged,
+        onFoldedLineCountChanged,
+        measure,
+      );
 
   @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderMessageLayoutProbe renderObject,
-  ) {
-    renderObject
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    final probe = renderObject as _RenderMessageLayoutProbe;
+    probe
       ..maxLines = maxLines
       ..onCutoffChanged = onCutoffChanged
+      ..onFoldedLineCountChanged = onFoldedLineCountChanged
       ..measure = measure
       ..markNeedsLayout();
   }
@@ -800,14 +845,24 @@ class _RenderMessageLayoutProbe extends RenderProxyBox {
   _RenderMessageLayoutProbe(
     this._maxLines,
     this.onCutoffChanged,
+    this._onFoldedLineCountChanged,
     this._measure,
   );
 
-  int _maxLines;
-  ValueChanged<int?> onCutoffChanged;
+  int? _maxLines;
+  ValueChanged<int?>? onCutoffChanged;
+  ValueChanged<int>? _onFoldedLineCountChanged;
   bool _measure;
   bool _measurementPending = false;
   int _measurementGeneration = 0;
+  int? _lastFoldedLineCount;
+  InlineSpan? _lastSpan;
+
+  set onFoldedLineCountChanged(ValueChanged<int>? value) {
+    if (_onFoldedLineCountChanged == value) return;
+    _onFoldedLineCountChanged = value;
+    _lastFoldedLineCount = null;
+  }
 
   set measure(bool value) {
     if (_measure == value) return;
@@ -815,7 +870,7 @@ class _RenderMessageLayoutProbe extends RenderProxyBox {
     markNeedsLayout();
   }
 
-  set maxLines(int value) {
+  set maxLines(int? value) {
     if (_maxLines == value) return;
     _maxLines = value;
     markNeedsLayout();
@@ -857,16 +912,27 @@ class _RenderMessageLayoutProbe extends RenderProxyBox {
       // be inspected once the active layout pass has finished.
       final paragraph = child == null ? null : _findParagraph(child!);
       if (paragraph == null || !paragraph.hasSize) return;
-      onCutoffChanged(_calculateCutoff(paragraph));
+      if (_lastSpan != paragraph.text) _lastFoldedLineCount = null;
+      _lastSpan = paragraph.text;
+      final result = _calculateLayout(paragraph);
+      onCutoffChanged?.call(result.cutoff);
+      if (result.foldedLineCount == _lastFoldedLineCount) return;
+      _lastFoldedLineCount = result.foldedLineCount;
+      _onFoldedLineCountChanged?.call(result.foldedLineCount);
     });
   }
 
-  int? _calculateCutoff(RenderParagraph paragraph) {
+  ({int? cutoff, int foldedLineCount}) _calculateLayout(
+    RenderParagraph paragraph,
+  ) {
     final layout = _layoutParagraph(paragraph);
     try {
       final lines = layout.painter.computeLineMetrics();
       var remainingLines = _maxLines;
+      int? cutoff;
       for (var index = 0; index < lines.length; index++) {
+        final linesLeft = remainingLines;
+        if (linesLeft == null) break;
         final line = lines[index];
         final boundary = layout.painter.getLineBoundary(
           layout.painter.getPositionForOffset(Offset(line.left, line.baseline)),
@@ -880,21 +946,42 @@ class _RenderMessageLayoutProbe extends RenderProxyBox {
           1,
           (count, placeholder) => math.max(count, placeholder.lines),
         );
-        if (remainingLines < lineCount) {
+        if (linesLeft < lineCount) {
           final crossing = placeholders.where(
-            (placeholder) => placeholder.lines > remainingLines,
+            (placeholder) => placeholder.lines > linesLeft,
           );
           final offset = crossing.isNotEmpty
               ? crossing.first.offset
               : boundary.start;
-          return _nonemptyPrefix(paragraph.text, offset);
+          cutoff = _nonemptyPrefix(paragraph.text, offset);
+          break;
         }
-        remainingLines -= lineCount;
+        remainingLines = linesLeft - lineCount;
         if (remainingLines == 0 && index < lines.length - 1) {
-          return _nonemptyPrefix(paragraph.text, boundary.end);
+          cutoff = _nonemptyPrefix(paragraph.text, boundary.end);
+          break;
         }
       }
-      return null;
+      final foldedCutoff = cutoff;
+      var foldedLineCount = 0;
+      for (final line in lines) {
+        final boundary = layout.painter.getLineBoundary(
+          layout.painter.getPositionForOffset(Offset(line.left, line.baseline)),
+        );
+        if (foldedCutoff != null && boundary.start >= foldedCutoff) break;
+        foldedLineCount += layout.placeholders
+            .where(
+              (placeholder) =>
+                  placeholder.offset >= boundary.start &&
+                  placeholder.offset < boundary.end &&
+                  (foldedCutoff == null || placeholder.offset < foldedCutoff),
+            )
+            .fold(
+              1,
+              (count, placeholder) => math.max(count, placeholder.lines),
+            );
+      }
+      return (cutoff: cutoff, foldedLineCount: foldedLineCount);
     } finally {
       layout.painter.dispose();
     }

@@ -4,11 +4,10 @@
 
 import 'dart:convert';
 
-import 'package:fluffychat/utils/url_launcher.dart';
-import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'file_caption_text.dart';
 import 'translated_message.dart';
 
 class FileCaption extends StatelessWidget {
@@ -31,18 +30,11 @@ class FileCaption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final original = Linkify(
-      text: description,
-      textScaleFactor: MediaQuery.textScalerOf(context).scale(1),
-      style: TextStyle(color: textColor, fontSize: fontSize),
-      options: const LinkifyOptions(humanize: false),
-      linkStyle: TextStyle(
-        color: linkColor,
-        fontSize: fontSize,
-        decoration: TextDecoration.underline,
-        decorationColor: linkColor,
-      ),
-      onOpen: (url) => UrlLauncher(context, url.url).launchUrl(),
+    final original = FileCaptionText(
+      description: description,
+      textColor: textColor,
+      linkColor: linkColor,
+      fontSize: fontSize,
     );
     final currentTimeline = timeline;
     if (currentTimeline == null) {
@@ -56,7 +48,21 @@ class FileCaption extends StatelessWidget {
       originalHtml: const HtmlEscape(
         HtmlEscapeMode.element,
       ).convert(description),
-      originalChild: original,
+      originalChildBuilder:
+          ({
+            required textColor,
+            required linkColor,
+            required fontSize,
+            textShadows,
+            onFoldedLineCountChanged,
+          }) => FileCaptionText(
+            description: description,
+            textColor: textColor,
+            linkColor: linkColor,
+            fontSize: fontSize,
+            textShadows: textShadows,
+            onFoldedLineCountChanged: onFoldedLineCountChanged,
+          ),
       textColor: textColor,
       linkColor: linkColor ?? textColor,
       originalFontSize: fontSize,

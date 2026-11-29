@@ -23,9 +23,9 @@ enum InputTranslationSendMode {
 
 enum TranslationDisplayMode { translatedOnly, bilingual }
 
-enum TranslationBilingualColor { body, accent, secondary, tertiary, muted }
+enum SecondMessageTextColor { body, accent, secondary, tertiary, muted }
 
-enum TranslationBilingualStyle {
+enum SecondMessageTextStyle {
   divider,
   background,
   glow,

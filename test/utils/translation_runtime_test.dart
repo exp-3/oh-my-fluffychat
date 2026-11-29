@@ -36,10 +36,14 @@ const _selectedProviderPreference = 'chat.fluffy.translation.selected_provider';
 const _scopePreference = 'chat.fluffy.translation.scope';
 const _sourceLanguagePreference = 'chat.fluffy.translation.source_language';
 const _targetLanguagePreference = 'chat.fluffy.translation.target_language';
-const _bilingualColorPreference = 'chat.fluffy.translation.bilingual_color';
-const _bilingualLayoutPreference = 'chat.fluffy.translation.bilingual_layout';
-const _legacyBilingualStylePreference =
+const _secondMessageTextColorPreference =
+    'chat.fluffy.translation.bilingual_color';
+const _secondMessageTextStylePreference =
+    'chat.fluffy.translation.bilingual_layout';
+const _legacySecondMessageTextStylePreference =
     'chat.fluffy.translation.bilingual_style';
+const _swapOriginalAndTranslationPreference =
+    'chat.fluffy.translation.swap_original_and_translation';
 const _inputModePreference = 'chat.fluffy.translation.input.mode';
 const _inputScopePreference = 'chat.fluffy.translation.input.scope';
 const _inputSourceLanguagePreference =
@@ -225,7 +229,7 @@ void main() {
     },
   );
 
-  test('bilingual color and style persist independently', () async {
+  test('second message text color and style persist independently', () async {
     SharedPreferences.setMockInitialValues({});
     final store = await SharedPreferences.getInstance();
     final secrets = _MemorySecrets();
@@ -237,21 +241,211 @@ void main() {
       cache: TranslationCache(secrets, _MemoryBackend()),
     );
 
-    expect(runtime.bilingualColor, TranslationBilingualColor.tertiary);
-    expect(runtime.bilingualStyle, TranslationBilingualStyle.divider);
+    expect(runtime.secondMessageTextColor, SecondMessageTextColor.tertiary);
+    expect(runtime.secondMessageTextStyle, SecondMessageTextStyle.divider);
 
-    await runtime.setBilingualColor(TranslationBilingualColor.accent);
-    await runtime.setBilingualStyle(TranslationBilingualStyle.background);
+    await runtime.setSecondMessageTextColor(SecondMessageTextColor.accent);
+    await runtime.setSecondMessageTextStyle(SecondMessageTextStyle.background);
 
-    expect(store.getString(_bilingualColorPreference), 'accent');
-    expect(store.getString(_bilingualLayoutPreference), 'background');
+    expect(store.getString(_secondMessageTextColorPreference), 'accent');
+    expect(store.getString(_secondMessageTextStylePreference), 'background');
+  });
+
+  test('swapping text persists without invalidating translations', () async {
+    final fixture = await _RuntimeFixture.create();
+    addTearDown(fixture.runtime.dispose);
+    final event = _event(fixture);
+    final state = fixture.runtime.stateForEvent(event);
+    final revision = fixture.runtime.revision;
+    var notifications = 0;
+    fixture.runtime.addListener(() => notifications++);
+
+    expect(fixture.runtime.swapOriginalAndTranslation, isFalse);
+    await fixture.runtime.setSwapOriginalAndTranslation(true);
+
+    expect(fixture.runtime.swapOriginalAndTranslation, isTrue);
+    expect(fixture.runtime.revision, revision);
+    expect(fixture.runtime.stateForEvent(event), same(state));
+    expect(notifications, 1);
+    final store = await SharedPreferences.getInstance();
+    expect(store.getBool(_swapOriginalAndTranslationPreference), isTrue);
+    expect(
+      TranslationPreferences(store, fixture.secrets).swapOriginalAndTranslation,
+      isTrue,
+    );
+
+    await fixture.runtime.setSwapOriginalAndTranslation(true);
+    expect(notifications, 1);
+  });
+
+  test('saved text order is restored when initializing', () async {
+    SharedPreferences.setMockInitialValues({
+      _swapOriginalAndTranslationPreference: true,
+    });
+    final store = await SharedPreferences.getInstance();
+    final secrets = _MemorySecrets();
+    final runtime = TranslationRuntime.forTesting();
+    addTearDown(runtime.dispose);
+
+    await runtime.initialize(
+      store,
+      secrets: secrets,
+      cache: TranslationCache(secrets, _MemoryBackend()),
+    );
+
+    expect(runtime.swapOriginalAndTranslation, isTrue);
+  });
+
+  test('queued restore defers notifications and stops at a miss', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(apiClient: api);
+    addTearDown(fixture.runtime.dispose);
+    final event = _event(fixture);
+    final waiting = fixture.runtime.waitingForEvent(event);
+    final transitions = <bool>[];
+    waiting.addListener(() => transitions.add(waiting.value));
+    final readStarted = Completer<void>();
+    final releaseRead = Completer<void>();
+    var reads = 0;
+    fixture.backend.beforeExists = () async {
+      reads++;
+      if (!readStarted.isCompleted) readStarted.complete();
+      await releaseRead.future;
+    };
+
+    fixture.runtime.scheduleRestoreEvent(event);
+    fixture.runtime.scheduleRestoreEvent(event);
+    expect(waiting.value, isTrue);
+    expect(transitions, isEmpty);
+    await readStarted.future;
+    expect(transitions, [true]);
+    expect(
+      fixture.runtime.stateForEvent(event).value.status,
+      TranslationStatus.idle,
+    );
+
+    releaseRead.complete();
+    while (waiting.value) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(transitions, [true, false]);
+    expect(api.calls, 0);
+    expect(reads, 1);
+
+    fixture.runtime.scheduleRestoreEvent(event);
+    expect(waiting.value, isFalse);
+    await Future<void>.delayed(Duration.zero);
+    expect(reads, 1);
+  });
+
+  test('waiting covers concurrent calls and shared messages', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    addTearDown(fixture.runtime.dispose);
+    final event = _event(fixture);
+    final waiting = fixture.runtime.waitingForEvent(event);
+    final alias = _event(fixture, id: r'$alias', room: '!alias:test');
+    final aliasWaiting = fixture.runtime.waitingForEvent(alias);
+    expect(aliasWaiting, same(waiting));
+    final first = fixture.runtime.translateEvent(event, manual: true);
+    expect(waiting.value, isTrue);
+    expect(aliasWaiting.value, isTrue);
+    final call = await api.waitForCall(0);
+    final second = fixture.runtime.translateEvent(event, manual: true);
+    expect(waiting.value, isTrue);
+
+    call.complete('translated');
+    expect(await Future.wait([first, second]), ['translated', 'translated']);
+    expect(waiting.value, isFalse);
+    expect(api.pending, hasLength(1));
+  });
+
+  test('obsolete completions preserve newer waiting operations', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    addTearDown(fixture.runtime.dispose);
+    final event = _event(fixture);
+    final waiting = fixture.runtime.waitingForEvent(event);
+    final old = fixture.runtime.translateEvent(event, manual: true);
+    final oldFailure = expectLater(old, throwsStateError);
+    final oldCall = await api.waitForCall(0);
+
+    await fixture.runtime.setScope(TranslationScope.allRooms);
+    expect(waiting.value, isFalse);
+    final currentWaiting = fixture.runtime.waitingForEvent(event);
+    expect(currentWaiting, isNot(same(waiting)));
+    final current = fixture.runtime.translateEvent(event, manual: true);
+    final currentCall = await api.waitForCall(1);
+    expect(currentWaiting.value, isTrue);
+
+    oldCall.complete('obsolete');
+    await oldFailure;
+    expect(waiting.value, isFalse);
+    expect(currentWaiting.value, isTrue);
+    currentCall.complete('current');
+    expect(await current, 'current');
+    expect(currentWaiting.value, isFalse);
+  });
+
+  test('cache clearing detaches the previous waiting state', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    addTearDown(fixture.runtime.dispose);
+    final event = _event(fixture);
+    final previousWaiting = fixture.runtime.waitingForEvent(event);
+    final previous = fixture.runtime.translateEvent(event, manual: true);
+    final expired = expectLater(previous, throwsStateError);
+    final previousCall = await api.waitForCall(0);
+
+    await fixture.runtime.clearCache();
+    expect(previousWaiting.value, isFalse);
+    final waiting = fixture.runtime.waitingForEvent(event);
+    expect(waiting, isNot(same(previousWaiting)));
+    expect(waiting.value, isFalse);
+    final current = fixture.runtime.translateEvent(event, manual: true);
+    final currentCall = await api.waitForCall(1);
+
+    previousCall.complete('obsolete');
+    await expired;
+    expect(previousWaiting.value, isFalse);
+    expect(waiting.value, isTrue);
+    currentCall.complete('current');
+    expect(await current, 'current');
+    expect(waiting.value, isFalse);
+  });
+
+  test('disabling translation cancels a queued restore', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(apiClient: api);
+    addTearDown(fixture.runtime.dispose);
+    final event = _event(fixture);
+    final waiting = fixture.runtime.waitingForEvent(event);
+
+    fixture.runtime.scheduleRestoreEvent(event);
+    expect(waiting.value, isTrue);
+    await fixture.runtime.setEnabled(false);
+    expect(waiting.value, isFalse);
+    fixture.runtime.scheduleRestoreEvent(event);
+    expect(fixture.runtime.waitingForEvent(event).value, isFalse);
+    await Future<void>.delayed(Duration.zero);
+    expect(api.calls, 0);
   });
 
   test(
     'legacy background selection migrates without losing its layout',
     () async {
       SharedPreferences.setMockInitialValues({
-        _legacyBilingualStylePreference: 'background',
+        _legacySecondMessageTextStylePreference: 'background',
       });
       final store = await SharedPreferences.getInstance();
       final secrets = _MemorySecrets();
@@ -263,8 +457,8 @@ void main() {
         cache: TranslationCache(secrets, _MemoryBackend()),
       );
 
-      expect(runtime.bilingualColor, TranslationBilingualColor.tertiary);
-      expect(runtime.bilingualStyle, TranslationBilingualStyle.background);
+      expect(runtime.secondMessageTextColor, SecondMessageTextColor.tertiary);
+      expect(runtime.secondMessageTextStyle, SecondMessageTextStyle.background);
     },
   );
 
@@ -879,7 +1073,7 @@ void main() {
       await fixture.runtime.restoreEvent(
         _event(fixture, source: 'A shared caption'),
       ),
-      isNull,
+      'translated',
     );
     expect(api.calls, 1);
 
@@ -1189,11 +1383,13 @@ void main() {
         manual: true,
         forceRefresh: true,
       );
+      expect(fixture.runtime.waitingForEvent(event).value, isTrue);
       final failed = expectLater(refresh, throwsStateError);
       (await api.waitForCall(
         1,
       )).result.completeError(StateError('network failed'));
       await failed;
+      expect(fixture.runtime.waitingForEvent(event).value, isFalse);
       expect(fixture.runtime.stateForEvent(event).value.translation, 'old');
       expect(
         fixture.runtime.stateForEvent(event).value.status,
@@ -2081,7 +2277,15 @@ class _MemorySecrets implements TranslationSecretStore {
   }
 }
 
-class _MemoryBackend extends MemoryTranslationBackend {}
+class _MemoryBackend extends MemoryTranslationBackend {
+  Future<void> Function()? beforeExists;
+
+  @override
+  Future<bool> exists() async {
+    await beforeExists?.call();
+    return super.exists();
+  }
+}
 
 class _ImmediateRoaming extends TranslationRoamingService {
   int reads = 0;

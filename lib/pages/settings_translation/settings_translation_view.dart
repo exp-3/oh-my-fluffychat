@@ -236,104 +236,134 @@ class SettingsTranslationView extends StatelessWidget {
                             top: SettingsSpacing.related,
                             end: SettingsSpacing.inset,
                           ),
-                          child: TranslationSettingsLayout(
-                            padding: EdgeInsets.zero,
-                            minimumColumnWidth: 180,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              DropdownButtonFormField<
-                                TranslationBilingualColor
-                              >(
-                                initialValue: runtime.bilingualColor,
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: l10n.translationBilingualColor,
-                                  prefixIcon: const Icon(
-                                    Icons.palette_outlined,
-                                  ),
-                                ),
-                                items: [
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualColor.body,
-                                    child: _ColorOption(
-                                      color: theme.colorScheme.onSurface,
-                                      label: l10n.translationStyleBody,
+                              TranslationSettingsLayout(
+                                padding: EdgeInsets.zero,
+                                minimumColumnWidth: 180,
+                                children: [
+                                  DropdownButtonFormField<
+                                    SecondMessageTextColor
+                                  >(
+                                    initialValue:
+                                        runtime.secondMessageTextColor,
+                                    isExpanded: true,
+                                    decoration: InputDecoration(
+                                      labelText: l10n.secondMessageTextColor,
+                                      prefixIcon: const Icon(
+                                        Icons.palette_outlined,
+                                      ),
                                     ),
+                                    items: [
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextColor.body,
+                                        child: _ColorOption(
+                                          color: theme.colorScheme.onSurface,
+                                          label:
+                                              l10n.secondMessageTextStyleBody,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextColor.accent,
+                                        child: _ColorOption(
+                                          color: theme.colorScheme.primary,
+                                          label:
+                                              l10n.secondMessageTextStyleAccent,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextColor.secondary,
+                                        child: _ColorOption(
+                                          color: theme.colorScheme.secondary,
+                                          label: l10n
+                                              .secondMessageTextStyleSecondary,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextColor.tertiary,
+                                        child: _ColorOption(
+                                          color: theme.colorScheme.tertiary,
+                                          label: l10n
+                                              .secondMessageTextStyleTertiary,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextColor.muted,
+                                        child: _ColorOption(
+                                          color: theme.colorScheme.onSurface
+                                              .withAlpha(170),
+                                          label:
+                                              l10n.secondMessageTextStyleMuted,
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged:
+                                        controller.changeSecondMessageTextColor,
                                   ),
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualColor.accent,
-                                    child: _ColorOption(
-                                      color: theme.colorScheme.primary,
-                                      label: l10n.translationStyleAccent,
+                                  DropdownButtonFormField<
+                                    SecondMessageTextStyle
+                                  >(
+                                    initialValue:
+                                        runtime.secondMessageTextStyle,
+                                    isExpanded: true,
+                                    decoration: InputDecoration(
+                                      labelText: l10n.secondMessageTextStyle,
+                                      prefixIcon: const Icon(
+                                        Icons.view_stream_outlined,
+                                      ),
                                     ),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualColor.secondary,
-                                    child: _ColorOption(
-                                      color: theme.colorScheme.secondary,
-                                      label: l10n.translationStyleSecondary,
-                                    ),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualColor.tertiary,
-                                    child: _ColorOption(
-                                      color: theme.colorScheme.tertiary,
-                                      label: l10n.translationStyleTertiary,
-                                    ),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualColor.muted,
-                                    child: _ColorOption(
-                                      color: theme.colorScheme.onSurface
-                                          .withAlpha(170),
-                                      label: l10n.translationStyleMuted,
-                                    ),
+                                    items: [
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextStyle.plain,
+                                        child: Text(
+                                          l10n.secondMessageTextStylePlain,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextStyle.divider,
+                                        child: Text(
+                                          l10n.secondMessageTextStyleDivider,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value:
+                                            SecondMessageTextStyle.background,
+                                        child: Text(
+                                          l10n.secondMessageTextStyleBackground,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextStyle.duotone,
+                                        child: Text(
+                                          l10n.secondMessageTextStyleDuotone,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextStyle.glow,
+                                        child: Text(
+                                          l10n.secondMessageTextStyleGlow,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: SecondMessageTextStyle
+                                            .outsideBubble,
+                                        child: Text(
+                                          l10n.secondMessageTextStyleOutsideBubble,
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged:
+                                        controller.changeSecondMessageTextStyle,
                                   ),
                                 ],
-                                onChanged: controller.changeBilingualColor,
                               ),
-                              DropdownButtonFormField<
-                                TranslationBilingualStyle
-                              >(
-                                initialValue: runtime.bilingualStyle,
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: l10n.translationBilingualStyle,
-                                  prefixIcon: const Icon(
-                                    Icons.view_stream_outlined,
-                                  ),
-                                ),
-                                items: [
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualStyle.plain,
-                                    child: Text(l10n.translationStylePlain),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualStyle.divider,
-                                    child: Text(l10n.translationStyleDivider),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualStyle.background,
-                                    child: Text(
-                                      l10n.translationStyleBackground,
-                                    ),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualStyle.duotone,
-                                    child: Text(l10n.translationStyleDuotone),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: TranslationBilingualStyle.glow,
-                                    child: Text(l10n.translationStyleGlow),
-                                  ),
-                                  DropdownMenuItem(
-                                    value:
-                                        TranslationBilingualStyle.outsideBubble,
-                                    child: Text(
-                                      l10n.translationStyleOutsideBubble,
-                                    ),
-                                  ),
-                                ],
-                                onChanged: controller.changeBilingualStyle,
+                              const SizedBox(height: SettingsSpacing.related),
+                              SettingsCheckboxListTile(
+                                title: Text(l10n.swapOriginalAndTranslation),
+                                value: runtime.swapOriginalAndTranslation,
+                                onChanged:
+                                    controller.changeSwapOriginalAndTranslation,
                               ),
                             ],
                           ),

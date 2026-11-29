@@ -37,9 +37,13 @@ class TranslationPreferences {
   static const _enabledKey = 'chat.fluffy.translation.enabled';
   static const _scopeKey = 'chat.fluffy.translation.scope';
   static const _displayModeKey = 'chat.fluffy.translation.display_mode';
-  static const _bilingualColorKey = 'chat.fluffy.translation.bilingual_color';
-  static const _bilingualStyleKey = 'chat.fluffy.translation.bilingual_layout';
-  static const _legacyBilingualStyleKey =
+  static const _swapOriginalAndTranslationKey =
+      'chat.fluffy.translation.swap_original_and_translation';
+  static const _secondMessageTextColorKey =
+      'chat.fluffy.translation.bilingual_color';
+  static const _secondMessageTextStyleKey =
+      'chat.fluffy.translation.bilingual_layout';
+  static const _legacySecondMessageTextStyleKey =
       'chat.fluffy.translation.bilingual_style';
   static const _targetLanguageKey = 'chat.fluffy.translation.target_language';
   static const _sourceLanguageKey = 'chat.fluffy.translation.source_language';
@@ -148,24 +152,26 @@ class TranslationPreferences {
     store.getString(_displayModeKey),
     TranslationDisplayMode.bilingual,
   );
-  TranslationBilingualColor get bilingualColor => _enumValue(
-    TranslationBilingualColor.values,
-    store.getString(_bilingualColorKey) ??
-        store.getString(_legacyBilingualStyleKey),
-    TranslationBilingualColor.tertiary,
+  bool get swapOriginalAndTranslation =>
+      store.getBool(_swapOriginalAndTranslationKey) ?? false;
+  SecondMessageTextColor get secondMessageTextColor => _enumValue(
+    SecondMessageTextColor.values,
+    store.getString(_secondMessageTextColorKey) ??
+        store.getString(_legacySecondMessageTextStyleKey),
+    SecondMessageTextColor.tertiary,
   );
-  TranslationBilingualStyle get bilingualStyle {
-    final saved = store.getString(_bilingualStyleKey);
+  SecondMessageTextStyle get secondMessageTextStyle {
+    final saved = store.getString(_secondMessageTextStyleKey);
     if (saved != null) {
       return _enumValue(
-        TranslationBilingualStyle.values,
+        SecondMessageTextStyle.values,
         saved,
-        TranslationBilingualStyle.divider,
+        SecondMessageTextStyle.divider,
       );
     }
-    return store.getString(_legacyBilingualStyleKey) == 'background'
-        ? TranslationBilingualStyle.background
-        : TranslationBilingualStyle.divider;
+    return store.getString(_legacySecondMessageTextStyleKey) == 'background'
+        ? SecondMessageTextStyle.background
+        : SecondMessageTextStyle.divider;
   }
 
   String get sourceLanguage => store.getString(_sourceLanguageKey) ?? 'auto';
@@ -232,10 +238,12 @@ class TranslationPreferences {
       store.setString(_scopeKey, value.name);
   Future<void> setDisplayMode(TranslationDisplayMode value) =>
       store.setString(_displayModeKey, value.name);
-  Future<void> setBilingualColor(TranslationBilingualColor value) =>
-      store.setString(_bilingualColorKey, value.name);
-  Future<void> setBilingualStyle(TranslationBilingualStyle value) =>
-      store.setString(_bilingualStyleKey, value.name);
+  Future<void> setSwapOriginalAndTranslation(bool value) =>
+      store.setBool(_swapOriginalAndTranslationKey, value);
+  Future<void> setSecondMessageTextColor(SecondMessageTextColor value) =>
+      store.setString(_secondMessageTextColorKey, value.name);
+  Future<void> setSecondMessageTextStyle(SecondMessageTextStyle value) =>
+      store.setString(_secondMessageTextStyleKey, value.name);
   Future<void> setSourceLanguage(String value) =>
       store.setString(_sourceLanguageKey, value);
   Future<void> setPreferRoomLanguageForSource(bool value) =>

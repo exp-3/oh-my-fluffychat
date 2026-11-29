@@ -55,6 +55,7 @@ void main() {
     String html, {
     double width = 480,
     double textScale = 1,
+    ValueChanged<int>? onFoldedLineCountChanged,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -82,6 +83,7 @@ void main() {
                       fontSize: 16,
                       linkStyle: const TextStyle(color: Colors.blue),
                       onOpen: (_) {},
+                      onFoldedLineCountChanged: onFoldedLineCountChanged,
                     ),
                   ),
                 ),
@@ -173,6 +175,89 @@ void main() {
     expect(find.text('Show more'), findsNothing);
   });
 
+  for (final count in [1, 4, 8]) {
+    testWidgets('reports the folded line count for $count body lines', (
+      tester,
+    ) async {
+      final reported = <int>[];
+      await showMessage(
+        tester,
+        lines(count),
+        onFoldedLineCountChanged: reported.add,
+      );
+
+      expect(reported, [count > 4 ? 4 : count]);
+    });
+  }
+
+  testWidgets('expanding the body preserves its reported folded line count', (
+    tester,
+  ) async {
+    final reported = <int>[];
+    await showMessage(
+      tester,
+      lines(20),
+      onFoldedLineCountChanged: reported.add,
+    );
+
+    await pressToggle(tester, 'Show more');
+    await pressToggle(tester, 'Show less');
+
+    expect(reported, [4]);
+  });
+
+  testWidgets('folded line measurement follows the available text width', (
+    tester,
+  ) async {
+    final reported = <int>[];
+    const html = 'one two three four five six';
+    await showMessage(tester, html, onFoldedLineCountChanged: reported.add);
+    expect(reported.last, 1);
+
+    await showMessage(
+      tester,
+      html,
+      width: 96,
+      onFoldedLineCountChanged: reported.add,
+    );
+
+    expect(reported.last, 4);
+  });
+
+  testWidgets('unlimited text reports its full body line count', (
+    tester,
+  ) async {
+    await AppSettings.messagePreviewMaxLines.setItem(0);
+    final reported = <int>[];
+    await showMessage(tester, lines(8), onFoldedLineCountChanged: reported.add);
+
+    expect(reported, [8]);
+    expect(find.text('Show more'), findsNothing);
+  });
+
+  testWidgets('the shared layout probe measures plain caption text', (
+    tester,
+  ) async {
+    final reported = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 300,
+            child: MessageTextLayoutProbe(
+              onFoldedLineCountChanged: reported.add,
+              child: const Text('first\nsecond\nthird'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(reported, [3]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('heading height does not change its rendered line count', (
     tester,
   ) async {
@@ -221,6 +306,34 @@ void main() {
         tester.getSize(find.byKey(messageKey)).height,
         greaterThanOrEqualTo(tester.getSize(blockFinder()).height),
       );
+    });
+
+    testWidgets('an indivisible leading $block reports all retained lines', (
+      tester,
+    ) async {
+      final reported = <int>[];
+      await showMessage(
+        tester,
+        content(20),
+        onFoldedLineCountChanged: reported.add,
+      );
+
+      expect(reported, [20]);
+      expect(find.text('Show more'), findsNothing);
+    });
+
+    testWidgets('a hidden $block is excluded from the folded line count', (
+      tester,
+    ) async {
+      final reported = <int>[];
+      await showMessage(
+        tester,
+        '<p>Visible prefix</p>${content(20)}',
+        onFoldedLineCountChanged: reported.add,
+      );
+
+      expect(reported, [1]);
+      expect(find.text('Show more'), findsOneWidget);
     });
 
     testWidgets('whitespace before long $block does not enable folding', (
