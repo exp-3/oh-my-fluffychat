@@ -41,6 +41,7 @@
     "databaseRecoveryPreserved": "本地数据库和现有加密密钥均已保留。请先排除访问权限或运行环境问题，再重试。",
     "databaseRecoveryKeyUnavailable": "无法读取数据库密钥",
     "databaseRecoverySecureStorageUnavailable": "安全存储不可用",
+    "databaseKeyStorageUnavailable": "用户数据仍会加密，但当前系统无法安全地保存密钥",
     "databaseRecoverySecureStorageUnavailableBody": "无法初始化或访问安全存储。请检查系统钥匙串是否已解锁、应用是否有访问权限，以及应用数据目录是否可写。排除问题后重试；重置数据库无法解决此问题。",
     "databaseRecoveryKeyUnavailableBody": "无法取得打开已有加密数据库所需的密钥。请检查系统安全存储是否已解锁，以及应用是否仍有访问权限。恢复访问后重试；重置数据库无法恢复原密钥。",
     "databaseRecoveryOpenFailed": "无法打开本地数据库",

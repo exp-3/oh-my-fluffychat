@@ -95,6 +95,10 @@
     "databaseRecoveryPreserved": "Your local database and existing encryption keys have been kept. Check access permissions and required system components, then try again.",
     "databaseRecoveryKeyUnavailable": "Database key unavailable",
     "databaseRecoverySecureStorageUnavailable": "Secure storage unavailable",
+    "databaseKeyStorageUnavailable": "User data will still be encrypted, but the current system cannot store the key securely",
+    "@databaseKeyStorageUnavailable": {
+        "description": "Warning when the local database remains encrypted but its password must temporarily be saved in unencrypted app preferences because system secure storage is unavailable. Does not apply to an existing plaintext database."
+    },
     "databaseRecoverySecureStorageUnavailableBody": "Secure storage could not be initialized or accessed. Check that the system keychain is unlocked, this app has access, and the app data directory is writable. Resolve the problem, then try again; resetting the database cannot fix it.",
     "databaseRecoveryKeyUnavailableBody": "The key needed to open the existing encrypted database is unavailable. Make sure system secure storage is unlocked and this app still has permission to access it. Restore access, then try again. Resetting the database cannot recover the original key.",
     "databaseRecoveryOpenFailed": "Unable to open the local database",
