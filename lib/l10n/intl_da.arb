@@ -35,7 +35,6 @@
     "translationRoamingUploadUnavailable": "Aktivér først oversættelse og oversættelsesroaming, og udfyld gyldige forbindelsesindstillinger.",
     "translationRoamingUploadSelectAll": "Vælg alle chats",
     "databaseInitializationFailed": "Initialisering af lokalt arkiv mislykkedes",
-    "databaseInitializationFailedBody": "Det lokale arkiv for \"{clientName}\" kunne ikke åbnes. Det kan være beskadiget, eller en nødvendig runtimekomponent mangler muligvis.\n\nNulstilling sletter denne enheds lokale arkiv permanent. Serverdata kan synkroniseres igen, men data, der ikke er sendt eller kun er gemt lokalt, kan gå tabt. Vil du nulstille det?",
     "translation": "Oversættelse",
     "enableTranslation": "Aktiver AI-oversættelse",
     "translationPrivacyNotice": "AI-oversættelse sender chatindhold i klartekst til den modeludbyder, du vælger. Overvej dine behov, og vurder risikoen for sikkerhed og privatliv, før du bruger funktionen.",

@@ -37,7 +37,6 @@
     "translationRoamingUploadUnavailable": "Primero activa la traducción y la itinerancia de traducciones y completa una configuración de conexión válida.",
     "translationRoamingUploadSelectAll": "Seleccionar todos los chats",
     "databaseInitializationFailed": "Error al inicializar el archivo local",
-    "databaseInitializationFailedBody": "No se pudo abrir el archivo local de «{clientName}». Puede estar dañado o puede faltar un componente de tiempo de ejecución necesario.\n\nAl restablecerlo, se elimina de forma permanente el archivo local de este dispositivo. Los datos del servidor se pueden volver a sincronizar, pero podrían perderse los datos sin enviar o guardados únicamente de forma local. ¿Quieres restablecerlo?",
     "translation": "Traducción",
     "enableTranslation": "Habilitar traducción AI",
     "translationPrivacyNotice": "La traducción con IA envía el contenido del chat en texto sin cifrar al proveedor del modelo que elijas. Antes de usarla, considera tus necesidades y evalúa los riesgos para la seguridad y la privacidad.",

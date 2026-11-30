@@ -37,7 +37,6 @@
     "translationRoamingUploadUnavailable": "Lehenik, gaitu itzulpena eta itzulpenen ibiltaritza, eta osatu baliozko konexio-ezarpenak.",
     "translationRoamingUploadSelectAll": "Hautatu txat guztiak",
     "databaseInitializationFailed": "Ezin izan da artxibo lokala hasieratu",
-    "databaseInitializationFailedBody": "Ezin izan da ireki «{clientName}»(r)en artxibo lokala. Baliteke hondatuta egotea edo exekuzio-osagai bat falta izatea.\n\nBerrezartzeak betiko ezabatuko du gailu honetako artxibo lokala. Zerbitzariko datuak berriro sinkroniza daitezke, baina bidali gabeko edo lokalean soilik gordetako datuak gal daitezke. Berrezarri nahi duzu?",
     "translation": "Itzulpena",
     "enableTranslation": "Gaitu AI itzulpena",
     "translationPrivacyNotice": "Adimen artifizialeko itzulpenak txataren edukia testu arrunt gisa bidaltzen dio aukeratutako modelo-hornitzaileari. Erabili aurretik, kontuan hartu zure beharrak eta ebaluatu segurtasun- eta pribatutasun-arriskuak.",

@@ -13,13 +13,14 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/flutter_matrix_dart_sdk_database/builder.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/flutter_matrix_dart_sdk_database/cipher.dart';
 import 'package:fluffychat/utils/notifications/background_push.dart';
 import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/secure_storage.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:material_ui/material_ui.dart';
@@ -102,6 +103,11 @@ void main(List<String> args) => runZonedGuarded(() async {
       clients = await ClientManager.getClients(store: store);
     } on MatrixDatabaseInitializationFailure catch (failure, stackTrace) {
       Logs().e('Unable to initialize the local archive', failure, stackTrace);
+      if (WidgetsBinding.instance.lifecycleState !=
+          AppLifecycleState.detached) {
+        startDatabaseRecoveryGui(failure, store);
+        return;
+      }
       WidgetsBinding.instance.addObserver(
         DatabaseRecoveryAppStarter(failure, store),
       );
@@ -138,8 +144,30 @@ void main(List<String> args) => runZonedGuarded(() async {
   Logs().i(
     '${AppSettings.applicationName.value} started in foreground mode. Rendering GUI...',
   );
-  await startGui(clients, store);
+  try {
+    await startGui(clients, store);
+  } on MatrixDatabaseInitializationFailure catch (failure, stackTrace) {
+    await _closeClientsAfterStartupFailure(clients);
+    Logs().e('Unable to initialize secure storage', failure, stackTrace);
+    startDatabaseRecoveryGui(failure, store);
+  }
 }, ErrorReporter.onFlutterError);
+
+Future<void> _closeClientsAfterStartupFailure(List<Client> clients) async {
+  await Future.wait(
+    clients.map((client) async {
+      try {
+        await client.dispose(closeDatabase: true);
+      } catch (error, stackTrace) {
+        Logs().w(
+          'Unable to close a client after startup failed',
+          error,
+          stackTrace,
+        );
+      }
+    }),
+  );
+}
 
 void startDatabaseRecoveryGui(
   MatrixDatabaseInitializationFailure failure,
@@ -150,10 +178,23 @@ void startDatabaseRecoveryGui(
       failure: failure,
       recover: (currentFailure, {required reset}) async {
         if (reset) {
+          if (currentFailure.reason ==
+                  DatabaseFailureReason.encryptionKeyUnavailable ||
+              currentFailure.reason ==
+                  DatabaseFailureReason.secureStorageUnavailable) {
+            throw StateError(
+              'Restore access to secure storage and the database key before reset.',
+            );
+          }
           await resetMatrixSdkDatabase(currentFailure.clientName);
         }
         final clients = await ClientManager.getClients(store: store);
-        await startGui(clients, store);
+        try {
+          await startGui(clients, store);
+        } catch (error, stackTrace) {
+          await _closeClientsAfterStartupFailure(clients);
+          Error.throwWithStackTrace(error, stackTrace);
+        }
       },
     ),
   );
@@ -166,15 +207,22 @@ Future<void> startGui(List<Client> clients, SharedPreferences store) async {
   var useBiometrics = false;
   if (PlatformInfos.supportsAppLock) {
     try {
-      pin = await const FlutterSecureStorage().read(
-        key: 'chat.fluffy.app_lock',
-      );
+      final storage = await getAppSecureStorage();
+      pin = await storage.read(key: 'chat.fluffy.app_lock');
       useBiometrics =
-          (await const FlutterSecureStorage().read(
-            key: 'chat.fluffy.use_biometrics',
-          )) ==
-          'true';
+          (await storage.read(key: 'chat.fluffy.use_biometrics')) == 'true';
     } catch (e, s) {
+      if (PlatformInfos.isMacOS) {
+        Error.throwWithStackTrace(
+          MatrixDatabaseInitializationFailure(
+            clients.firstOrNull?.clientName ?? PlatformInfos.appDisplayName,
+            e,
+            reason: DatabaseFailureReason.secureStorageUnavailable,
+            stackTrace: s,
+          ),
+          s,
+        );
+      }
       Logs().d('Unable to read PIN from Secure storage', e, s);
     }
   }
@@ -195,6 +243,7 @@ Future<void> startGui(List<Client> clients, SharedPreferences store) async {
       store: store,
     ),
   );
+  unawaited(showPendingDatabaseEncryptionWarning());
 }
 
 /// Watches the lifecycle changes to start the application when it

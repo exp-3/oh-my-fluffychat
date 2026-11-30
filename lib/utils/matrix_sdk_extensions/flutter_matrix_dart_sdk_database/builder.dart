@@ -5,11 +5,11 @@
 
 import 'dart:io';
 
-import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/secure_storage.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
@@ -18,53 +18,51 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:universal_html/html.dart' as html;
 
 import 'cipher.dart';
+import 'failure.dart';
 import 'reset_database_store.dart';
 
-class MatrixDatabaseInitializationFailure implements Exception {
-  final String clientName;
-  final Object cause;
-
-  const MatrixDatabaseInitializationFailure(this.clientName, this.cause);
-
-  @override
-  String toString() =>
-      'Unable to initialize the local archive for "$clientName": $cause';
-}
+export 'failure.dart';
 
 Future<DatabaseApi> flutterMatrixSdkDatabaseBuilder(String clientName) async {
   try {
     return await _constructDatabase(clientName);
   } catch (e, s) {
     Logs().wtf('Unable to construct database!', e, s);
-
-    try {
-      // Send error notification:
-      final l10n = await lookupL10n(PlatformDispatcher.instance.locale);
-      // We expect that the database cannot be open on iOS 2.8.0 due to that
-      // the team ID has changed and te app can no longer access the database
-      // key in the iOS keychain. This should be removed from 2.9.0 on.
-      if (!PlatformInfos.isIOS) {
-        ClientManager.sendInitNotification(l10n.initAppError, e.toString());
-      }
-    } catch (e, s) {
-      Logs().e('Unable to send error notification', e, s);
-    }
-
-    // Initialization can also fail because a required runtime library is
-    // missing or temporarily unavailable. Never treat every startup failure
-    // as database corruption: deleting and recreating the database here would
-    // destroy otherwise valid user data. Surface the original error and leave
-    // recovery to an explicit, user-approved action.
+    if (e is MatrixDatabaseInitializationFailure) rethrow;
     Error.throwWithStackTrace(
-      MatrixDatabaseInitializationFailure(clientName, e),
+      MatrixDatabaseInitializationFailure(
+        clientName,
+        switch (e) {
+          DatabaseEncryptionKeyUnavailable(:final cause) => cause,
+          SecureStorageInitializationFailure(:final cause) => cause,
+          _ => e,
+        },
+        reason: switch (e) {
+          DatabaseEncryptionKeyUnavailable() =>
+            DatabaseFailureReason.encryptionKeyUnavailable,
+          SecureStorageInitializationFailure() =>
+            DatabaseFailureReason.secureStorageUnavailable,
+          _ => DatabaseFailureReason.initializationFailed,
+        },
+        stackTrace: s,
+      ),
       s,
     );
   }
 }
 
 Future<void> resetMatrixSdkDatabase(String clientName) async {
-  final nativePath = kIsWeb ? null : await _getDatabasePath(clientName);
-  await resetDatabaseStore(clientName, nativePath: nativePath);
+  if (kIsWeb) {
+    await resetDatabaseStore(clientName);
+    return;
+  }
+  final paths = {
+    await _getDatabasePath(clientName),
+    await _getLegacyDatabasePath(clientName),
+  };
+  for (final path in paths) {
+    await resetDatabaseStore(clientName, nativePath: path);
+  }
 }
 
 Future<Directory?> getFileStorageLocation() async {
@@ -97,9 +95,7 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
     return await MatrixSdkDatabase.init(clientName);
   }
 
-  final cipher = await getDatabaseCipher();
-
-  final fileStorageLocation = await getFileStorageLocation();
+  if (PlatformInfos.isMacOS) await getDatabaseSecureStorage();
 
   final path = await _getDatabasePath(clientName);
 
@@ -109,52 +105,100 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
   // required for [getDatabasesPath]
   databaseFactory = factory;
 
+  final cipher = await getDatabaseCipher(
+    requiresExistingCipher: () => _requiresExistingCipher(clientName),
+  );
+
+  final fileStorageLocation = await getFileStorageLocation();
+
   // migrate from potential previous SQLite database path to current one
   await _migrateLegacyLocation(path, clientName);
 
-  // in case we got a cipher, we use the encryption helper
-  // to manage SQLite encryption
-  final helper = cipher == null
-      ? null
-      : SQfLiteEncryptionHelper(factory: factory, path: path, cipher: cipher);
-
-  // check whether the DB is already encrypted and otherwise do so
-  await helper?.ensureDatabaseFileEncrypted();
-
-  final openDatabaseOptions = OpenDatabaseOptions(
-    version: 1,
-    // most important : apply encryption when opening the DB
-    onConfigure: (db) =>
-        helper?.applyPragmaKey(db, ensureIncrementalAutoVacuum: true),
-  );
-
   late final Database database;
   try {
+    final helper = cipher == null
+        ? null
+        : SQfLiteEncryptionHelper(factory: factory, path: path, cipher: cipher);
+    await helper?.ensureDatabaseFileEncrypted();
+
+    final openDatabaseOptions = OpenDatabaseOptions(
+      version: 1,
+      onConfigure: (db) =>
+          helper?.applyPragmaKey(db, ensureIncrementalAutoVacuum: true),
+    );
     database = await factory.openDatabase(path, options: openDatabaseOptions);
   } catch (e, s) {
-    Logs().wtf('Unable to open database! Delete file and try again...', e, s);
-    await File(path).delete();
-    database = await openDatabase(path, options: openDatabaseOptions);
+    Error.throwWithStackTrace(
+      MatrixDatabaseInitializationFailure(
+        clientName,
+        e,
+        reason: DatabaseFailureReason.databaseOpenFailed,
+        stackTrace: s,
+      ),
+      s,
+    );
   }
 
   final secureStorage = cipher == null
       ? null
-      : FlutterSecureStorage(iOptions: iosOptions);
+      : await getDatabaseSecureStorage();
 
-  return await MatrixSdkDatabase.init(
-    clientName,
-    database: database,
-    maxFileSize: 1000 * 1000 * 10,
-    fileStorageLocation: fileStorageLocation?.uri,
-    deleteFilesAfterDuration: const Duration(days: 30),
-    secureStorage: secureStorage == null
-        ? null
-        : (
-            read: (key) => secureStorage.read(key: key),
-            write: (key, value) => secureStorage.write(key: key, value: value),
-            delete: (key) => secureStorage.delete(key: key),
-          ),
-  );
+  try {
+    return await MatrixSdkDatabase.init(
+      clientName,
+      database: database,
+      maxFileSize: 1000 * 1000 * 10,
+      fileStorageLocation: fileStorageLocation?.uri,
+      deleteFilesAfterDuration: const Duration(days: 30),
+      secureStorage: secureStorage == null
+          ? null
+          : (
+              read: (key) => _accessSecureStorage(
+                clientName,
+                () => secureStorage.read(key: key),
+              ),
+              write: (key, value) => _accessSecureStorage(
+                clientName,
+                () => secureStorage.write(key: key, value: value),
+              ),
+              delete: (key) => _accessSecureStorage(
+                clientName,
+                () => secureStorage.delete(key: key),
+              ),
+            ),
+    );
+  } catch (e, s) {
+    try {
+      await database.close();
+    } catch (closeError, closeStackTrace) {
+      Logs().e(
+        'Unable to close the database after initialization failed',
+        closeError,
+        closeStackTrace,
+      );
+    }
+    Error.throwWithStackTrace(e, s);
+  }
+}
+
+Future<T> _accessSecureStorage<T>(
+  String clientName,
+  Future<T> Function() action,
+) async {
+  try {
+    return await action();
+  } catch (error, stackTrace) {
+    if (!PlatformInfos.isMacOS) rethrow;
+    Error.throwWithStackTrace(
+      MatrixDatabaseInitializationFailure(
+        clientName,
+        error,
+        reason: DatabaseFailureReason.secureStorageUnavailable,
+        stackTrace: stackTrace,
+      ),
+      stackTrace,
+    );
+  }
 }
 
 Future<String> _getDatabaseDirectory() async {
@@ -180,18 +224,49 @@ Future<String> _getDatabasePath(String clientName) async {
   return join(databaseDirectory, '$clientName.sqlite');
 }
 
-Future<void> _migrateLegacyLocation(
-  String sqlFilePath,
-  String clientName,
-) async {
+Future<bool> _requiresExistingCipher(String clientName) async {
+  final clientNames = {
+    ...?AppSettings.store.getStringList(ClientManager.clientNamespace),
+    clientName,
+  };
+  for (final name in clientNames) {
+    final paths = {
+      await _getDatabasePath(name),
+      await _getLegacyDatabasePath(name),
+    };
+    for (final path in paths) {
+      final file = File(path);
+      if (!await file.exists()) continue;
+
+      final reader = await file.open();
+      try {
+        final header = await reader.read(16);
+        if (!listEquals(header, 'SQLite format 3\u0000'.codeUnits)) return true;
+      } finally {
+        await reader.close();
+      }
+    }
+  }
+  return false;
+}
+
+Future<String> _getLegacyDatabasePath(String clientName) async {
   final oldPath = PlatformInfos.isDesktop
       ? (await getApplicationSupportDirectory()).path
       : PlatformInfos.isIOS
       ? (await getLibraryDirectory()).path
       : await getDatabasesPath();
 
-  final oldFilePath = join(oldPath, '$clientName.sqlite');
+  return join(oldPath, '$clientName.sqlite');
+}
+
+Future<void> _migrateLegacyLocation(
+  String sqlFilePath,
+  String clientName,
+) async {
+  final oldFilePath = await _getLegacyDatabasePath(clientName);
   if (oldFilePath == sqlFilePath) return;
+  if (await File(sqlFilePath).exists()) return;
 
   final maybeOldFile = File(oldFilePath);
   if (await maybeOldFile.exists()) {

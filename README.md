@@ -58,7 +58,7 @@ Download builds of this fork from the [Oh-My-FluffyChat Releases](https://github
 | --- | --- | --- |
 | Android | APK for `arm64-v8a`, `armeabi-v7a`, or `x86_64` | Install the APK matching your device's architecture. |
 | Windows | x64 installer (`fluffychat-windows-x64-setup.exe`) | Run the installer. |
-| macOS | Apple Silicon / M series (`fluffychat-macos-Apple_Silicon.dmg`) or Intel (`fluffychat-macos-Intel.dmg`) disk image | Choose your Mac's processor type, open the disk image, and drag FluffyChat into Applications. |
+| macOS | Apple Silicon / M series (`fluffychat-macos-Apple_Silicon.dmg`) or Intel (`fluffychat-macos-Intel.dmg`) disk image | Choose your Mac's processor type, open the disk image, and drag Oh-My-FluffyChat into Applications. |
 | Linux | Package or archive for x64 or arm64 | Choose your architecture and follow that release's installation or extraction instructions. |
 | Web | Web archive (`fluffychat-web.tar.gz`) | Extract the web build and serve it under `/web/` on your own web server. |
 
@@ -66,7 +66,13 @@ For a Linux archive, download `convert-linux-deb-to-tgz.sh` alongside the `.deb`
 
 Windows release binaries, the installer, and the uninstaller use the same private CA signing certificate as the Android APKs, with SHA-256 signatures and RFC 3161 timestamps. Existing third-party signatures are preserved. Windows does not trust this private CA by default, so publisher or SmartScreen warnings may still appear. CI removes the temporary keystore, PKCS#12 file, and any CA trust it added after packaging.
 
-The macOS builds target macOS 12.2 or later and use the same private CA signing certificate as the Android APKs. They are not Apple-notarized; macOS may require you to allow the first launch in System Settings > Privacy & Security. Updates should replace the app while keeping its data. CI converts the existing Android keystore Secrets to a temporary PKCS#12 identity and removes the signing files, temporary keychain, and private CA trust setting after packaging.
+The macOS builds target macOS 12.2 or later and use the same private CA signing certificate as the Android APKs. They are not Apple-notarized; macOS may require you to allow the first launch in System Settings > Privacy & Security. Updates should replace the app while keeping its data. CI builds with ad-hoc signing, then signs the app and nested code with the existing Android certificate while retaining the release sandbox entitlements. It converts the Android keystore Secrets to a temporary PKCS#12 identity and removes the signing files and temporary keychain after packaging, without changing system certificate trust.
+
+The macOS app uses the identifier `chat.fluffy.promax` and installs as `Oh-My-FluffyChat.app` alongside upstream FluffyChat. Its sandbox data is stored separately under `~/Library/Containers/chat.fluffy.promax/Data`, and its keychain entries use a separate service with the same identifier. The first launch with this identity starts with fresh local data and requires signing in again; data from the previous `im.fluffychat.app` identity is left untouched and is not imported automatically.
+
+On first use, macOS keeps any existing traditional keychain entries for this app. Otherwise it checks the Data Protection Keychain with a temporary write/read/delete probe and falls back to the traditional keychain only when Apple keychain authorization is missing. The selected backend is saved in plaintext in `secure_storage.json` within the application support directory; this file contains no secrets. Later launches reuse that choice without probing or switching backends, including after signing changes. Signing out, resetting settings, and resetting a database keep this choice. Keychain lock, authentication, or mode-file errors stop initialization and open the recovery page instead of selecting a different backend or creating an unencrypted database.
+
+If an existing encrypted database's key is unavailable, initialization stops and preserves the database for recovery. A full-screen recovery page explains secure storage, key access, database opening, and other initialization failures, with retry and copyable technical details. Reset requires confirmation on that page and is unavailable while secure storage or the database key cannot be accessed.
 
 When a prerelease provides debug artifacts, download them from its corresponding [Release Builds workflow run](https://github.com/exp-3/oh-my-fluffychat/actions/workflows/release.yaml). These artifacts are retained temporarily.
 

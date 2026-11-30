@@ -35,7 +35,6 @@
     "translationRoamingUploadUnavailable": "Ota ensin kääntäminen ja käännösten verkkovierailu käyttöön ja täytä kelvolliset yhteysasetukset.",
     "translationRoamingUploadSelectAll": "Valitse kaikki keskustelut",
     "databaseInitializationFailed": "Paikallisen arkiston alustaminen epäonnistui",
-    "databaseInitializationFailedBody": "Kohteen ”{clientName}” paikallista arkistoa ei voitu avata. Se voi olla vioittunut tai vaadittu suorituksenaikainen komponentti saattaa puuttua.\n\nNollaaminen poistaa tämän laitteen paikallisen arkiston pysyvästi. Palvelimen tiedot voidaan synkronoida uudelleen, mutta lähettämättömät tai vain paikallisesti tallennetut tiedot voivat kadota. Haluatko nollata sen?",
     "translation": "Käännös",
     "enableTranslation": "Ota AI-käännös käyttöön",
     "translationPrivacyNotice": "Tekoälykäännös lähettää keskustelun sisällön selväkielisenä valitsemallesi mallin tarjoajalle. Harkitse tarpeitasi ja arvioi turvallisuuteen ja yksityisyyteen liittyvät riskit ennen käyttöä.",

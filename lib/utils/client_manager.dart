@@ -21,6 +21,7 @@ import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'matrix_sdk_extensions/flutter_matrix_dart_sdk_database/builder.dart';
+import 'matrix_sdk_extensions/flutter_matrix_dart_sdk_database/cipher.dart';
 
 abstract class ClientManager {
   static const String clientNamespace = 'im.fluffychat.store.clients';
@@ -29,6 +30,7 @@ abstract class ClientManager {
     bool initialize = true,
     required SharedPreferences store,
   }) async {
+    clearPendingDatabaseEncryptionWarning();
     final clientNames = <String>{};
     try {
       final clientNamesList = store.getStringList(clientNamespace) ?? [];
@@ -41,42 +43,68 @@ abstract class ClientManager {
       clientNames.add(PlatformInfos.appDisplayName);
       await store.setStringList(clientNamespace, clientNames.toList());
     }
-    final clients = await Future.wait(
-      clientNames.map((name) => createClient(name, store)),
-    );
-    if (initialize) {
-      await Future.wait(
-        clients.map(
-          (client) => client
-              .initWithRestore(
-                onMigration: () async {
-                  final l10n = await lookupL10n(
-                    PlatformDispatcher.instance.locale,
-                  );
-                  sendInitNotification(
-                    l10n.databaseMigrationTitle,
-                    l10n.databaseMigrationBody,
-                  );
-                },
-              )
-              .catchError(
-                (e, s) => Logs().e('Unable to initialize client', e, s),
-              ),
-        ),
+    final createdClients = <Client>[];
+    try {
+      final clients = await Future.wait(
+        clientNames.map((name) async {
+          final client = await createClient(name, store);
+          createdClients.add(client);
+          return client;
+        }),
       );
-    }
-    if (clients.length > 1 && clients.any((c) => !c.isLogged())) {
-      final loggedOutClients = clients.where((c) => !c.isLogged()).toList();
-      for (final client in loggedOutClients) {
-        Logs().w(
-          'Multi account is enabled but client ${client.userID} is not logged in. Removing...',
+      if (initialize) {
+        await Future.wait(
+          clients.map(
+            (client) => client
+                .initWithRestore(
+                  onMigration: () async {
+                    final l10n = await lookupL10n(
+                      PlatformDispatcher.instance.locale,
+                    );
+                    sendInitNotification(
+                      l10n.databaseMigrationTitle,
+                      l10n.databaseMigrationBody,
+                    );
+                  },
+                )
+                .catchError((Object error, StackTrace stackTrace) {
+                  if (error is MatrixDatabaseInitializationFailure) {
+                    Error.throwWithStackTrace(error, stackTrace);
+                  }
+                  Logs().e('Unable to initialize client', error, stackTrace);
+                }),
+          ),
         );
-        clientNames.remove(client.clientName);
-        clients.remove(client);
       }
-      await store.setStringList(clientNamespace, clientNames.toList());
+      if (clients.length > 1 && clients.any((c) => !c.isLogged())) {
+        final loggedOutClients = clients.where((c) => !c.isLogged()).toList();
+        for (final client in loggedOutClients) {
+          Logs().w(
+            'Multi account is enabled but client ${client.userID} is not logged in. Removing...',
+          );
+          clientNames.remove(client.clientName);
+          clients.remove(client);
+        }
+        await store.setStringList(clientNamespace, clientNames.toList());
+      }
+      return clients;
+    } catch (error, stackTrace) {
+      await Future.wait(
+        createdClients.map((client) async {
+          try {
+            await client.dispose(closeDatabase: true);
+          } catch (error, stackTrace) {
+            Logs().w(
+              'Unable to close a partially initialized client',
+              error,
+              stackTrace,
+            );
+          }
+        }),
+      );
+      clearPendingDatabaseEncryptionWarning();
+      Error.throwWithStackTrace(error, stackTrace);
     }
-    return clients;
   }
 
   static Future<void> addClientNameToStore(

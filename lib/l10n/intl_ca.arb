@@ -36,7 +36,6 @@
     "translationRoamingUploadUnavailable": "Activeu primer la traducció i la itinerància de traduccions i completeu una configuració de connexió vàlida.",
     "translationRoamingUploadSelectAll": "Selecciona tots els xats",
     "databaseInitializationFailed": "Ha fallat la inicialització de l’arxiu local",
-    "databaseInitializationFailedBody": "No s’ha pogut obrir l’arxiu local de «{clientName}». Pot estar malmès o pot faltar un component d’execució necessari.\n\nEn restablir-lo, l’arxiu local d’aquest dispositiu se suprimirà permanentment. Les dades del servidor es poden tornar a sincronitzar, però es poden perdre les dades no enviades o desades només localment. El voleu restablir?",
     "translation": "Traducció",
     "enableTranslation": "Activa la traducció AI",
     "translationPrivacyNotice": "La traducció amb IA envia el contingut dels xats en text pla al proveïdor del model que trieu. Abans d'utilitzar-la, valoreu les vostres necessitats i els riscos per a la seguretat i la privadesa.",

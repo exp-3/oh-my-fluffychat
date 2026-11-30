@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 
+import 'package:fluffychat/utils/secure_storage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,21 +17,27 @@ abstract interface class TranslationSecretStore {
 }
 
 class SecureTranslationSecretStore implements TranslationSecretStore {
-  final FlutterSecureStorage storage;
+  final FlutterSecureStorage? storage;
 
-  const SecureTranslationSecretStore([
-    this.storage = const FlutterSecureStorage(),
-  ]);
+  const SecureTranslationSecretStore([this.storage]);
 
   @override
-  Future<String?> read(String key) => storage.read(key: key);
+  Future<String?> read(String key) async {
+    final storage = this.storage ?? await getAppSecureStorage();
+    return storage.read(key: key);
+  }
 
   @override
-  Future<void> write(String key, String value) =>
-      storage.write(key: key, value: value);
+  Future<void> write(String key, String value) async {
+    final storage = this.storage ?? await getAppSecureStorage();
+    await storage.write(key: key, value: value);
+  }
 
   @override
-  Future<void> delete(String key) => storage.delete(key: key);
+  Future<void> delete(String key) async {
+    final storage = this.storage ?? await getAppSecureStorage();
+    await storage.delete(key: key);
+  }
 }
 
 class TranslationPreferences {

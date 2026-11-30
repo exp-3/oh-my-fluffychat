@@ -35,7 +35,6 @@
     "translationRoamingUploadUnavailable": "Vispirms ieslēdziet tulkošanu un tulkojumu viesabonēšanu un ievadiet derīgus savienojuma iestatījumus.",
     "translationRoamingUploadSelectAll": "Atlasīt visas tērzēšanas",
     "databaseInitializationFailed": "Neizdevās inicializēt vietējo arhīvu",
-    "databaseInitializationFailedBody": "Neizdevās atvērt “{clientName}” vietējo arhīvu. Tas var būt bojāts vai arī var trūkt nepieciešama izpildlaika komponenta.\n\nAtiestatot šīs ierīces vietējais arhīvs tiks neatgriezeniski dzēsts. Servera datus var sinhronizēt atkārtoti, taču nenosūtīti vai tikai lokāli saglabāti dati var tikt zaudēti. Vai vēlaties to atiestatīt?",
     "translation": "Tulkošana",
     "enableTranslation": "Iespējot AI tulkošanu",
     "translationPrivacyNotice": "MI tulkošana nosūta sarunas saturu atklātā tekstā jūsu izvēlētajam modeļa pakalpojumu sniedzējam. Pirms lietošanas apsveriet savas vajadzības un izvērtējiet drošības un privātuma riskus.",

@@ -35,7 +35,6 @@
     "translationRoamingUploadUnavailable": "I-enable muna ang pagsasalin at roaming ng salin at kumpletuhin ang wastong mga setting ng koneksyon.",
     "translationRoamingUploadSelectAll": "Piliin ang lahat ng chat",
     "databaseInitializationFailed": "Nabigo ang pagsisimula ng lokal na archive",
-    "databaseInitializationFailedBody": "Hindi mabuksan ang lokal na archive para sa \"{clientName}\". Maaaring sira ito, o maaaring may nawawalang kinakailangang runtime component.\n\nKapag ni-reset, permanenteng mabubura ang lokal na archive ng device na ito. Maaaring i-sync muli ang data ng server, ngunit maaaring mawala ang hindi pa naipadala o lokal lamang na data. Gusto mo ba itong i-reset?",
     "translation": "Pagsasalin",
     "enableTranslation": "Paganahin ang pagsasalin ng AI",
     "translationPrivacyNotice": "Ipinapadala ng pagsasalin gamit ang AI ang nilalaman ng chat bilang tekstong hindi naka-encrypt sa napili mong tagapagbigay ng modelo. Isaalang-alang ang iyong mga pangangailangan at suriin ang mga panganib sa seguridad at privacy bago gamitin.",

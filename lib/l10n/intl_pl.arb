@@ -37,7 +37,6 @@
     "translationRoamingUploadUnavailable": "Najpierw włącz tłumaczenie i roaming tłumaczeń oraz uzupełnij prawidłowe ustawienia połączenia.",
     "translationRoamingUploadSelectAll": "Wybierz wszystkie czaty",
     "databaseInitializationFailed": "Nie udało się zainicjować lokalnego archiwum",
-    "databaseInitializationFailedBody": "Nie udało się otworzyć lokalnego archiwum dla „{clientName}”. Może ono być uszkodzone lub może brakować wymaganego składnika środowiska uruchomieniowego.\n\nResetowanie trwale usuwa lokalne archiwum z tego urządzenia. Dane z serwera można zsynchronizować ponownie, ale niewysłane lub zapisane wyłącznie lokalnie dane mogą zostać utracone. Czy chcesz je zresetować?",
     "translation": "Tłumaczenie",
     "enableTranslation": "Włącz tłumaczenie AI",
     "translationPrivacyNotice": "Tłumaczenie AI przesyła treść czatu jawnym tekstem do wybranego dostawcy modelu. Przed użyciem rozważ swoje potrzeby oraz oceń zagrożenia dla bezpieczeństwa i prywatności.",

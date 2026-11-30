@@ -37,7 +37,6 @@
     "translationRoamingUploadUnavailable": "Activez d’abord la traduction et l’itinérance des traductions, puis renseignez des paramètres de connexion valides.",
     "translationRoamingUploadSelectAll": "Sélectionner toutes les discussions",
     "databaseInitializationFailed": "Échec de l’initialisation de l’archive locale",
-    "databaseInitializationFailedBody": "Impossible d’ouvrir l’archive locale de « {clientName} ». Elle est peut-être endommagée ou un composant d’exécution requis est manquant.\n\nLa réinitialisation supprime définitivement l’archive locale de cet appareil. Les données du serveur peuvent être resynchronisées, mais les données non envoyées ou uniquement locales risquent d’être perdues. Voulez-vous la réinitialiser ?",
     "translation": "Traduction",
     "enableTranslation": "Activer la traduction AI",
     "translationPrivacyNotice": "La traduction par IA envoie le contenu des conversations en clair au fournisseur de modèle que vous choisissez. Avant de l’utiliser, tenez compte de vos besoins et évaluez les risques pour la sécurité et la confidentialité.",

@@ -35,7 +35,6 @@
     "translationRoamingUploadUnavailable": "Activa primo le traduction e le roaming de traductiones e completa parametros de connexion valide.",
     "translationRoamingUploadSelectAll": "Seliger tote le chats",
     "databaseInitializationFailed": "Le initialisation del archivo local ha fallite",
-    "databaseInitializationFailedBody": "Le archivo local pro “{clientName}” non poteva esser aperite. Illo pote esser corrumpite, o un componente de execution requirite pote mancar.\n\nLe reinitialisation dele permanentemente le archivo local de iste dispositivo. Le datos del servitor pote esser synchronisate de novo, ma datos non inviate o salvate solmente localmente pote perder se. Vole tu reinitialisar lo?",
     "translation": "Traduction",
     "enableTranslation": "Activar le traduction AI",
     "translationPrivacyNotice": "Le traduction per IA invia le contento del conversation in texto non cryptate al fornitor de modellos que tu selige. Considera tu necessitates e evalua le riscos de securitate e confidentialitate ante usar lo.",

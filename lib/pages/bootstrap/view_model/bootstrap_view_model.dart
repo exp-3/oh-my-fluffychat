@@ -7,8 +7,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/secure_storage.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
@@ -94,7 +94,8 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
       }
       if (supportsSecureStorage) {
         try {
-          final keyFromSecureStorage = await FlutterSecureStorage().read(
+          final storage = await getAppSecureStorage();
+          final keyFromSecureStorage = await storage.read(
             key: _secureStorageKey,
           );
           if (keyFromSecureStorage != null) {
@@ -218,7 +219,8 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
       value.unlockWithError = e;
       notifyListeners();
       if (supportsSecureStorage) {
-        await FlutterSecureStorage().delete(key: _secureStorageKey);
+        final storage = await getAppSecureStorage();
+        await storage.delete(key: _secureStorageKey);
       }
       return;
     }
@@ -293,13 +295,11 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
   }
 
   Future<void> toggleRecoveryKeyStoredInSecureStorage(bool? stored) async {
+    final storage = await getAppSecureStorage();
     if (stored == true) {
-      await FlutterSecureStorage().write(
-        key: _secureStorageKey,
-        value: value.recoveryKey,
-      );
+      await storage.write(key: _secureStorageKey, value: value.recoveryKey);
     } else {
-      await FlutterSecureStorage().delete(key: _secureStorageKey);
+      await storage.delete(key: _secureStorageKey);
     }
     value.recoveryKeyStoredInSecureStorage = stored == true;
     notifyListeners();

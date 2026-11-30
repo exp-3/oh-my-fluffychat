@@ -35,7 +35,6 @@
     "translationRoamingUploadUnavailable": "Avval tarjima va tarjima roumingini yoqing hamda yaroqli ulanish sozlamalarini to‘ldiring.",
     "translationRoamingUploadSelectAll": "Barcha suhbatlarni tanlash",
     "databaseInitializationFailed": "Mahalliy arxivni ishga tushirib bo‘lmadi",
-    "databaseInitializationFailedBody": "“{clientName}” uchun mahalliy arxivni ochib bo‘lmadi. U buzilgan bo‘lishi yoki zarur ish muhiti komponenti yetishmasligi mumkin.\n\nTiklash ushbu qurilmadagi mahalliy arxivni butunlay o‘chiradi. Server ma’lumotlarini qayta sinxronlash mumkin, ammo yuborilmagan yoki faqat mahalliy saqlangan ma’lumotlar yo‘qolishi mumkin. Uni tiklamoqchimisiz?",
     "translation": "Tarjima",
     "enableTranslation": "AI tarjimasini yoqing",
     "translationPrivacyNotice": "AI tarjimasi chat mazmunini siz tanlagan model provayderiga ochiq matn ko‘rinishida yuboradi. Ishlatishdan oldin ehtiyojlaringizni hisobga oling va xavfsizlik hamda maxfiylik xavflarini baholang.",

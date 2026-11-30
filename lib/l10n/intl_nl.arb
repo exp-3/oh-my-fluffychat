@@ -36,7 +36,6 @@
     "translationRoamingUploadUnavailable": "Schakel eerst vertaling en vertaalroaming in en vul geldige verbindingsinstellingen in.",
     "translationRoamingUploadSelectAll": "Alle chats selecteren",
     "databaseInitializationFailed": "Initialisatie van lokaal archief mislukt",
-    "databaseInitializationFailedBody": "Het lokale archief voor ‘{clientName}’ kon niet worden geopend. Het is mogelijk beschadigd of er ontbreekt een vereist runtimeonderdeel.\n\nBij opnieuw instellen wordt het lokale archief op dit apparaat permanent verwijderd. Servergegevens kunnen opnieuw worden gesynchroniseerd, maar niet-verzonden of uitsluitend lokaal opgeslagen gegevens kunnen verloren gaan. Wil je het opnieuw instellen?",
     "translation": "Vertaling",
     "enableTranslation": "Schakel AI-vertaling in",
     "translationPrivacyNotice": "AI-vertaling stuurt chatinhoud als leesbare tekst naar de door jou gekozen modelaanbieder. Bedenk voor gebruik wat je nodig hebt en beoordeel de veiligheids- en privacyrisico’s.",

@@ -35,7 +35,6 @@
     "translationRoamingUploadUnavailable": "Së pari aktivizoni përkthimin dhe roaming-un e përkthimeve dhe plotësoni rregullime të vlefshme lidhjeje.",
     "translationRoamingUploadSelectAll": "Përzgjidh krejt bisedat",
     "databaseInitializationFailed": "Nisja e arkivit vendor dështoi",
-    "databaseInitializationFailedBody": "Arkivi vendor për “{clientName}” nuk mund të hapej. Mund të jetë dëmtuar ose mund të mungojë një përbërës i nevojshëm i kohës së ekzekutimit.\n\nRivendosja e fshin përgjithmonë arkivin vendor të kësaj pajisjeje. Të dhënat e serverit mund të sinkronizohen përsëri, por të dhënat e padërguara ose të ruajtura vetëm lokalisht mund të humbasin. Dëshironi ta rivendosni?",
     "translation": "Përkthimi",
     "enableTranslation": "Aktivizo përkthimin AI",
     "translationPrivacyNotice": "Përkthimi me inteligjencë artificiale e dërgon përmbajtjen e bisedave në tekst të paenkriptuar te ofruesi i modelit që zgjidhni. Para përdorimit, merrni parasysh nevojat tuaja dhe vlerësoni rreziqet për sigurinë dhe privatësinë.",

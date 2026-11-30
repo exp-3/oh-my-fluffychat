@@ -36,7 +36,6 @@
     "translationRoamingUploadUnavailable": "Aktifkan terjemahan dan jelajah terjemahan serta lengkapi pengaturan koneksi yang valid terlebih dahulu.",
     "translationRoamingUploadSelectAll": "Pilih semua obrolan",
     "databaseInitializationFailed": "Inisialisasi arsip lokal gagal",
-    "databaseInitializationFailedBody": "Arsip lokal untuk \"{clientName}\" tidak dapat dibuka. Arsip mungkin rusak, atau komponen runtime yang diperlukan mungkin tidak tersedia.\n\nReset akan menghapus arsip lokal perangkat ini secara permanen. Data server dapat disinkronkan kembali, tetapi data yang belum dikirim atau hanya disimpan secara lokal mungkin hilang. Apakah Anda ingin meresetnya?",
     "translation": "Terjemahan",
     "enableTranslation": "Aktifkan terjemahan AI",
     "translationPrivacyNotice": "Penerjemahan AI mengirimkan konten percakapan sebagai teks tanpa enkripsi ke penyedia model pilihan Anda. Pertimbangkan kebutuhan Anda dan nilai risiko keamanan serta privasi sebelum menggunakannya.",

@@ -37,7 +37,6 @@
     "translationRoamingUploadUnavailable": "Primeiro activa a tradución e a itinerancia de traducións e completa unha configuración de conexión válida.",
     "translationRoamingUploadSelectAll": "Seleccionar todas as conversas",
     "databaseInitializationFailed": "Fallou a inicialización do arquivo local",
-    "databaseInitializationFailedBody": "Non se puido abrir o arquivo local de «{clientName}». Pode estar danado ou pode faltar un compoñente necesario do contorno de execución.\n\nAo restablecelo, eliminarase permanentemente o arquivo local deste dispositivo. Os datos do servidor pódense sincronizar de novo, pero poderían perderse os datos non enviados ou gardados só localmente. Queres restablecelo?",
     "translation": "Tradución",
     "enableTranslation": "Activa a tradución AI",
     "translationPrivacyNotice": "A tradución con IA envía o contido das conversas en texto sen cifrar ao provedor de modelos que escollas. Valora as túas necesidades e avalía os riscos de seguridade e privacidade antes de usala.",

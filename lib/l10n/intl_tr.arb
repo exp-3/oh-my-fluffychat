@@ -37,7 +37,6 @@
     "translationRoamingUploadUnavailable": "Önce çeviriyi ve çeviri dolaşımını etkinleştirin ve geçerli bağlantı ayarlarını tamamlayın.",
     "translationRoamingUploadSelectAll": "Tüm sohbetleri seç",
     "databaseInitializationFailed": "Yerel arşiv başlatılamadı",
-    "databaseInitializationFailedBody": "\"{clientName}\" yerel arşivi açılamadı. Arşiv bozulmuş veya gerekli bir çalışma zamanı bileşeni eksik olabilir.\n\nSıfırlama, bu cihazdaki yerel arşivi kalıcı olarak siler. Sunucu verileri yeniden eşitlenebilir ancak gönderilmemiş veya yalnızca yerel olarak kaydedilmiş veriler kaybolabilir. Sıfırlamak istiyor musunuz?",
     "translation": "Çeviri",
     "enableTranslation": "AI çevirisini etkinleştir",
     "translationPrivacyNotice": "Yapay zekâ çevirisi, sohbet içeriğini seçtiğiniz model sağlayıcısına düz metin olarak gönderir. Kullanmadan önce gereksinimlerinizi göz önünde bulundurun ve güvenlik ile gizlilik risklerini değerlendirin.",

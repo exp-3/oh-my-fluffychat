@@ -36,7 +36,6 @@
     "translationRoamingUploadUnavailable": "Əvvəlcə tərcüməni və tərcümə rouminqini aktivləşdirin və etibarlı bağlantı parametrlərini tamamlayın.",
     "translationRoamingUploadSelectAll": "Bütün söhbətləri seç",
     "databaseInitializationFailed": "Yerli arxivin başladılması uğursuz oldu",
-    "databaseInitializationFailedBody": "\"{clientName}\" üçün yerli arxivi açmaq mümkün olmadı. O zədələnmiş ola bilər və ya tələb olunan icra mühiti komponenti çatışmaya bilər.\n\nSıfırlama bu cihazdakı yerli arxivi həmişəlik siləcək. Server məlumatları yenidən sinxronlaşdırıla bilər, lakin göndərilməmiş və ya yalnız yerli saxlanılan məlumatlar itə bilər. Onu sıfırlamaq istəyirsiniz?",
     "translation": "Tərcümə",
     "enableTranslation": "AI tərcüməsini aktivləşdirin",
     "translationPrivacyNotice": "Süni intellektlə tərcümə söhbətin məzmununu seçdiyiniz model təminatçısına açıq mətn şəklində göndərir. İstifadədən əvvəl ehtiyaclarınızı nəzərə alın, təhlükəsizlik və məxfilik risklərini qiymətləndirin.",

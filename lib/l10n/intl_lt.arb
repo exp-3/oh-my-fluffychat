@@ -35,7 +35,6 @@
     "translationRoamingUploadUnavailable": "Pirmiausia įjunkite vertimą ir vertimų tarptinklinį ryšį bei užpildykite tinkamus ryšio nustatymus.",
     "translationRoamingUploadSelectAll": "Pasirinkti visus pokalbius",
     "databaseInitializationFailed": "Nepavyko inicijuoti vietinio archyvo",
-    "databaseInitializationFailedBody": "Nepavyko atverti „{clientName}“ vietinio archyvo. Jis gali būti sugadintas arba gali trūkti būtino vykdymo aplinkos komponento.\n\nNustačius iš naujo, šio įrenginio vietinis archyvas bus visam laikui ištrintas. Serverio duomenis galima sinchronizuoti iš naujo, tačiau neišsiųsti arba tik vietoje saugomi duomenys gali būti prarasti. Ar norite nustatyti jį iš naujo?",
     "translation": "Vertimas",
     "enableTranslation": "Įgalinti AI vertimą",
     "translationPrivacyNotice": "DI vertimas siunčia pokalbio turinį nešifruotu tekstu jūsų pasirinktam modelio tiekėjui. Prieš naudodami įvertinkite savo poreikius ir saugumo bei privatumo riziką.",

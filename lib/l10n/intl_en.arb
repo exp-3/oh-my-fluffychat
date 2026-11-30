@@ -90,15 +90,22 @@
     "translationRoamingUploadStopped": "Upload stopped",
     "translationRoamingUploadUnavailable": "Enable translation and translation roaming and complete valid connection settings first.",
     "translationRoamingUploadSelectAll": "Select all chats",
+    "recoveryTechnicalDetails": "Technical details",
+    "recoveryOperationFailed": "The operation could not be completed",
+    "databaseRecoveryPreserved": "Your local database and existing encryption keys have been kept. Check access permissions and required system components, then try again.",
+    "databaseRecoveryKeyUnavailable": "Database key unavailable",
+    "databaseRecoverySecureStorageUnavailable": "Secure storage unavailable",
+    "databaseRecoverySecureStorageUnavailableBody": "Secure storage could not be initialized or accessed. Check that the system keychain is unlocked, this app has access, and the app data directory is writable. Resolve the problem, then try again; resetting the database cannot fix it.",
+    "databaseRecoveryKeyUnavailableBody": "The key needed to open the existing encrypted database is unavailable. Make sure system secure storage is unlocked and this app still has permission to access it. Restore access, then try again. Resetting the database cannot recover the original key.",
+    "databaseRecoveryOpenFailed": "Unable to open the local database",
+    "databaseRecoveryOpenFailedBody": "The database may be unreadable, or a required system component may be missing. Check file permissions and required system components, then try again.",
+    "databaseRecoveryInitializationFailedBody": "An error occurred while preparing local data. Review the details below, resolve the issue, then try again.",
+    "databaseRecoveryReset": "Try clearing and resetting",
+    "databaseRecoveryResetWarning": "Resetting permanently deletes the local database for the account shown on this device. Unsent messages, data stored only on this device, and encryption keys that have not been backed up may be unrecoverable. Server data must be synchronized again; you may need to sign in and verify this device again. This does not delete other accounts' databases or fix system secure storage permissions.",
+    "databaseRecoveryResetNow": "Permanently delete and retry",
+    "databaseRecoveryResetConfirm": "I understand that this permanently deletes the local data described above",
+    "databaseRecoveryResetAttempted": "You chose to reset the local database. Retrying cannot restore deleted data. If recovery still fails, resolve the issue reported below before trying again.",
     "databaseInitializationFailed": "Local archive initialization failed",
-    "databaseInitializationFailedBody": "The local archive for \"{clientName}\" could not be opened. It may be corrupted, or a required runtime component may be missing.\n\nResetting permanently deletes this device's local archive. Server data can be synchronized again, but unsent or local-only data may be lost. Do you want to reset it?",
-    "@databaseInitializationFailedBody": {
-        "placeholders": {
-            "clientName": {
-                "type": "String"
-            }
-        }
-    },
     "translation": "Translation",
     "enableTranslation": "Enable AI translation",
     "translationPrivacyNotice": "AI translation sends chat content in plaintext to your chosen model provider. Consider your needs and assess the security and privacy risks before use.",

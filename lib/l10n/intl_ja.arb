@@ -37,7 +37,6 @@
     "translationRoamingUploadUnavailable": "先に翻訳と翻訳ローミングを有効にし、有効な接続設定を完了してください。",
     "translationRoamingUploadSelectAll": "すべてのチャットを選択",
     "databaseInitializationFailed": "ローカルアーカイブの初期化に失敗しました",
-    "databaseInitializationFailedBody": "「{clientName}」のローカルアーカイブを開けませんでした。アーカイブが破損しているか、必要なランタイムコンポーネントが不足している可能性があります。\n\nリセットすると、このデバイスのローカルアーカイブは完全に削除されます。サーバー上のデータは再同期できますが、未送信のデータやローカルにのみ保存されたデータは失われる可能性があります。リセットしますか？",
     "translation": "翻訳",
     "enableTranslation": "AI 翻訳を有効にする",
     "translationPrivacyNotice": "AI 翻訳では、チャットの内容が選択したモデル提供元に平文で送信されます。利用前に、ご自身のニーズを踏まえて、セキュリティとプライバシーのリスクを評価してください。",
