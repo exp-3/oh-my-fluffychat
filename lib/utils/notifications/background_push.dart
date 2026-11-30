@@ -95,20 +95,6 @@ class BackgroundPush {
           }
         });
       }
-      await _flutterLocalNotificationsPlugin.initialize(
-        settings: const InitializationSettings(
-          android: AndroidInitializationSettings('notifications_icon'),
-          iOS: DarwinInitializationSettings(),
-        ),
-        onDidReceiveNotificationResponse: (response) => notificationTap(
-          response,
-          clients: clients,
-          router: FluffyChatApp.router,
-          l10n: l10n,
-        ),
-        onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
-      );
-      Logs().v('Flutter Local Notifications initialized');
       firebase.setListeners(
         onMessage: (message) => pushHelper(
           PushNotification.fromJson(
@@ -129,7 +115,7 @@ class BackgroundPush {
         );
       }
     } catch (e, s) {
-      Logs().e('Unable to initialize Flutter local notifications', e, s);
+      Logs().e('Unable to initialize background push notifications', e, s);
     }
   }
 

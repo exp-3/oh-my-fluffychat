@@ -120,6 +120,9 @@ Future<void> notificationTap(
   final payload = FluffyChatPushPayload.fromString(
     notificationResponse.payload ?? '',
   );
+  if (payload.roomId == null || payload.roomId!.isEmpty || clients.isEmpty) {
+    return;
+  }
   final client =
       clients.firstWhereOrNull(
         (client) => client.clientName == payload.clientName,

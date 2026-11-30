@@ -25,6 +25,7 @@ import 'matrix_sdk_extensions/flutter_matrix_dart_sdk_database/cipher.dart';
 
 abstract class ClientManager {
   static const String clientNamespace = 'im.fluffychat.store.clients';
+  static bool _notificationsInitialized = false;
   static int _lastClientTimestamp = 0;
 
   static String generateClientName() {
@@ -198,44 +199,64 @@ abstract class ClientManager {
         guid: AppConfig.windowsNotificationGuid,
       );
 
-  static Future<void> sendInitNotification(String title, String body) async {
-    if (PlatformInfos.isWindows) {
-      // Windows notification settings are not available in the desktop build.
-      return;
-    }
-
-    final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
-
-    await flutterLocalNotificationsPlugin.initialize(
-      settings: InitializationSettings(
-        android: const AndroidInitializationSettings('notifications_icon'),
-        iOS: const DarwinInitializationSettings(),
-        linux: LinuxInitializationSettings(
-          defaultActionName: FluffyChatNotificationActions.open.name,
+  static Future<void> initializeNotifications({
+    required DidReceiveNotificationResponseCallback
+    onDidReceiveNotificationResponse,
+  }) async {
+    try {
+      final initialized = await FlutterLocalNotificationsPlugin().initialize(
+        settings: InitializationSettings(
+          android: const AndroidInitializationSettings('notifications_icon'),
+          iOS: const DarwinInitializationSettings(),
+          linux: LinuxInitializationSettings(
+            defaultActionName: FluffyChatNotificationActions.open.name,
+          ),
+          windows: windowsNotificationSettings,
+          macOS: const DarwinInitializationSettings(),
         ),
-        windows: windowsNotificationSettings,
-        macOS: const DarwinInitializationSettings(),
-      ),
-    );
-
-    if (kIsWeb &&
-        WebFlutterLocalNotificationsPlugin().permissionStatus != .granted) {
-      return;
+        onDidReceiveNotificationResponse: onDidReceiveNotificationResponse,
+        onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
+      );
+      _notificationsInitialized = initialized == true;
+      if (!_notificationsInitialized) {
+        Logs().w('Unable to initialize Flutter local notifications');
+      }
+    } catch (error, stackTrace) {
+      _notificationsInitialized = false;
+      Logs().w(
+        'Unable to initialize Flutter local notifications',
+        error,
+        stackTrace,
+      );
     }
+  }
 
-    await flutterLocalNotificationsPlugin.show(
-      id: 0,
-      title: title,
-      body: body,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'error_message',
-          'Error Messages',
-          importance: Importance.high,
-          priority: Priority.max,
+  static Future<bool> sendInitNotification(String title, String body) async {
+    if (!_notificationsInitialized) return false;
+    try {
+      if (kIsWeb &&
+          WebFlutterLocalNotificationsPlugin().permissionStatus != .granted) {
+        return false;
+      }
+      await FlutterLocalNotificationsPlugin().show(
+        id: 0,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'error_message',
+            'Error Messages',
+            importance: Importance.high,
+            priority: Priority.max,
+          ),
+          iOS: DarwinNotificationDetails(sound: 'notification.caf'),
+          windows: WindowsNotificationDetails(),
         ),
-        iOS: DarwinNotificationDetails(sound: 'notification.caf'),
-      ),
-    );
+      );
+      return true;
+    } catch (error, stackTrace) {
+      Logs().w('Unable to send initialization notification', error, stackTrace);
+      return false;
+    }
   }
 }
