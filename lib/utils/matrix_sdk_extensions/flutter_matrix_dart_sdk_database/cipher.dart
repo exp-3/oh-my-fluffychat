@@ -129,10 +129,9 @@ Future<void> _sendNoEncryptionWarning(Object exception) async {
   if (isStored == true) return;
 
   final l10n = await lookupL10n(PlatformDispatcher.instance.locale);
-  await ClientManager.sendInitNotification(
+  final shown = await ClientManager.sendInitNotification(
     l10n.noDatabaseEncryption,
     exception.toString(),
   );
-
-  await AppSettings.noEncryptionWarningShown.setItem(true);
+  if (shown) await AppSettings.noEncryptionWarningShown.setItem(true);
 }

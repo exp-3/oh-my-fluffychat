@@ -35,6 +35,7 @@ import 'widgets/fluffy_chat_app.dart';
 ReceivePort? mainIsolateReceivePort;
 
 bool _vodozemacInitialized = false;
+List<Client> _notificationClients = [];
 
 bool isIntegrationTest = false;
 
@@ -78,6 +79,24 @@ void main(List<String> args) => runZonedGuarded(() async {
     store,
     defaultTargetLanguage: uiLocale.toLanguageTag(),
   );
+  await ClientManager.initializeNotifications(
+    onDidReceiveNotificationResponse: (response) async {
+      final context =
+          FluffyChatApp.router.routerDelegate.navigatorKey.currentContext;
+      if (context == null || !context.mounted || _notificationClients.isEmpty) {
+        return;
+      }
+      try {
+        await notificationTap(
+          response,
+          clients: _notificationClients,
+          router: FluffyChatApp.router,
+        );
+      } catch (error, stackTrace) {
+        Logs().w('Unable to handle notification tap', error, stackTrace);
+      }
+    },
+  );
   Logs().i('Welcome to ${AppSettings.applicationName.value} <3');
 
   kEnableMatrixSdkBenchmarks = AppSettings.benchmarksInLogs.value;
@@ -101,6 +120,7 @@ void main(List<String> args) => runZonedGuarded(() async {
     late final List<Client> clients;
     try {
       clients = await ClientManager.getClients(store: store);
+      _notificationClients = clients;
     } on MatrixDatabaseInitializationFailure catch (failure, stackTrace) {
       Logs().e('Unable to initialize the local archive', failure, stackTrace);
       if (WidgetsBinding.instance.lifecycleState !=
@@ -134,6 +154,7 @@ void main(List<String> args) => runZonedGuarded(() async {
   late final List<Client> clients;
   try {
     clients = await ClientManager.getClients(store: store);
+    _notificationClients = clients;
   } on MatrixDatabaseInitializationFailure catch (failure, stackTrace) {
     Logs().e('Unable to initialize the local archive', failure, stackTrace);
     startDatabaseRecoveryGui(failure, store);
@@ -154,6 +175,7 @@ void main(List<String> args) => runZonedGuarded(() async {
 }, ErrorReporter.onFlutterError);
 
 Future<void> _closeClientsAfterStartupFailure(List<Client> clients) async {
+  _notificationClients = [];
   await Future.wait(
     clients.map((client) async {
       try {
@@ -173,6 +195,7 @@ void startDatabaseRecoveryGui(
   MatrixDatabaseInitializationFailure failure,
   SharedPreferences store,
 ) {
+  _notificationClients = [];
   runApp(
     DatabaseRecoveryApp(
       failure: failure,
@@ -189,6 +212,7 @@ void startDatabaseRecoveryGui(
           await resetMatrixSdkDatabase(currentFailure.clientName);
         }
         final clients = await ClientManager.getClients(store: store);
+        _notificationClients = clients;
         try {
           await startGui(clients, store);
         } catch (error, stackTrace) {
@@ -215,7 +239,8 @@ Future<void> startGui(List<Client> clients, SharedPreferences store) async {
       if (PlatformInfos.isMacOS) {
         Error.throwWithStackTrace(
           MatrixDatabaseInitializationFailure(
-            clients.firstOrNull?.clientName ?? ClientManager.generateClientName(),
+            clients.firstOrNull?.clientName ??
+                ClientManager.generateClientName(),
             e,
             reason: DatabaseFailureReason.secureStorageUnavailable,
             stackTrace: s,

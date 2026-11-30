@@ -12,7 +12,6 @@ import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/notifications/background_push.dart';
-import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:fluffychat/utils/notifications/push_helper.dart';
 import 'package:fluffychat/utils/notifications/show_local_notification.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -366,26 +365,6 @@ class MatrixState extends State<Matrix> {
         },
       );
     }
-    if (backgroundPush == null) {
-      await FlutterLocalNotificationsPlugin().initialize(
-        settings: InitializationSettings(
-          linux: LinuxInitializationSettings(
-            defaultActionName: FluffyChatNotificationActions.open.name,
-          ),
-          windows: ClientManager.windowsNotificationSettings,
-          macOS: const DarwinInitializationSettings(),
-          iOS: const DarwinInitializationSettings(),
-          android: const AndroidInitializationSettings('notifications_icon'),
-        ),
-        onDidReceiveNotificationResponse: (response) => notificationTap(
-          response,
-          clients: widget.clients,
-          router: FluffyChatApp.router,
-          l10n: null,
-        ),
-      );
-    }
-
     for (final c in widget.clients) {
       _registerSubs(c.clientName);
     }
