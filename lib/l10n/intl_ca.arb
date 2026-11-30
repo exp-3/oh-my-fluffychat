@@ -915,10 +915,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Missatge nou al FluffyChat",
+    "newMessageInFluffyChat": "💬 Missatge nou al {appName}",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newVerificationRequest": "Nova sol·licitud de verificació!",
     "@newVerificationRequest": {

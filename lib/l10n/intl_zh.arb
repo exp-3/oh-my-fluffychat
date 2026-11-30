@@ -1091,10 +1091,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 FluffyChat 新消息",
+    "newMessageInFluffyChat": "💬 {appName} 新消息",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newVerificationRequest": "新的验证请求！",
     "@newVerificationRequest": {

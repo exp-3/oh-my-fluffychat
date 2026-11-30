@@ -215,7 +215,7 @@ Future<void> startGui(List<Client> clients, SharedPreferences store) async {
       if (PlatformInfos.isMacOS) {
         Error.throwWithStackTrace(
           MatrixDatabaseInitializationFailure(
-            clients.firstOrNull?.clientName ?? PlatformInfos.appDisplayName,
+            clients.firstOrNull?.clientName ?? ClientManager.generateClientName(),
             e,
             reason: DatabaseFailureReason.secureStorageUnavailable,
             stackTrace: s,

@@ -983,10 +983,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Jauna ziņa FluffyChat",
+    "newMessageInFluffyChat": "💬 Jauna ziņa {appName}",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "readUpToHere": "Izlasīts līdz šejienei",
     "downloadFile": "Lejupielādēt datni",

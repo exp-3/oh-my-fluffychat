@@ -1200,10 +1200,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 FluffyChat에서 새로운 메시지",
+    "newMessageInFluffyChat": "💬 {appName}에서 새로운 메시지",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newChat": "새 채팅",
     "@newChat": {

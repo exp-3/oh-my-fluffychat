@@ -81,6 +81,6 @@ mkdir "$package_work_dir/image"
 ditto "$app_path" "$package_work_dir/image/$app_name.app"
 ln -s /Applications "$package_work_dir/image/Applications"
 output="$project_dir/fluffychat-macos-$processor_name.dmg"
-hdiutil create -ov -volname "$app_name" -srcfolder "$package_work_dir/image" \
+hdiutil create -ov -volname "FluffyChat+" -srcfolder "$package_work_dir/image" \
   -format UDZO "$output"
 hdiutil verify "$output"

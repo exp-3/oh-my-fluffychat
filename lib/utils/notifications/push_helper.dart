@@ -74,7 +74,7 @@ Future<void> pushHelper(
     if (notification.roomId != null) {
       await flutterLocalNotificationsPlugin.show(
         id: notification.notificationId,
-        title: l10n.newMessageInFluffyChat,
+        title: l10n.newMessageInFluffyChat(AppSettings.applicationName.value),
         body: l10n.openAppToReadMessages,
         notificationDetails: NotificationDetails(
           iOS: DarwinNotificationDetails(
@@ -191,7 +191,7 @@ Future<void> _tryPushHelper(
 
   // Calculate the body
   final body = event.type == EventTypes.Encrypted
-      ? l10n.newMessageInFluffyChat
+      ? l10n.newMessageInFluffyChat(AppSettings.applicationName.value)
       : event.calcLocalizedBody(
           matrixLocals,
           plaintextBody: true,

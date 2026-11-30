@@ -786,10 +786,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "Nová správa v FluffyChate",
+    "newMessageInFluffyChat": "Nová správa v aplikácii {appName}",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newVerificationRequest": "Nová žiadosť o verifikáciu!",
     "@newVerificationRequest": {

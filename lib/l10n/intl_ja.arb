@@ -987,10 +987,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 FluffyChatに新しいメッセージがあります",
+    "newMessageInFluffyChat": "💬 {appName}に新しいメッセージがあります",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newVerificationRequest": "認証リクエスト！",
     "@newVerificationRequest": {

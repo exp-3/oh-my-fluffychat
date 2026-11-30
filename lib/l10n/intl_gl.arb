@@ -1114,10 +1114,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nova mensaxe en FluffyChat",
+    "newMessageInFluffyChat": "💬 Nova mensaxe en {appName}",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newVerificationRequest": "Nova solicitude de verificación!",
     "@newVerificationRequest": {

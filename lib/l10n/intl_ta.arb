@@ -1107,10 +1107,14 @@
         "placeholders": {}
     },
     "messagesStyle": "செய்திகள்:",
-    "newMessageInFluffyChat": "Fuf பஞ்சுபோன்ற புதிய செய்தி",
+    "newMessageInFluffyChat": "{appName} புதிய செய்தி",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "noEncryptionForPublicRooms": "அறை இனி பகிரங்கமாக அணுக முடியாதவுடன் மட்டுமே நீங்கள் குறியாக்கத்தை செயல்படுத்த முடியும்.",
     "@noEncryptionForPublicRooms": {

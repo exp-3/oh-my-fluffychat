@@ -13,9 +13,9 @@
 ; Never change the AppId! Inno Setup uses it to detect an existing
 ; installation, so that a new installer updates it in place.
 AppId={{4914EA58-B990-4CA5-BFAA-8EAC9A24F6A5}
-AppName=FluffyChat
+AppName=FluffyChat+
 AppVersion={#AppVersion}
-AppVerName=FluffyChat {#AppVersion}
+AppVerName=FluffyChat+ {#AppVersion}
 AppPublisher=Christian Kußowski
 AppPublisherURL=https://fluffychat.im
 AppSupportURL=https://github.com/krille-chan/fluffychat/issues
@@ -65,13 +65,15 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [InstallDelete]
 ; Remove assets of the previous version, which might not exist anymore.
 Type: filesandordirs; Name: "{app}\data"
+Type: files; Name: "{autoprograms}\FluffyChat.lnk"
+Type: files; Name: "{autodesktop}\FluffyChat.lnk"
 
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\FluffyChat"; Filename: "{app}\fluffychat.exe"
-Name: "{autodesktop}\FluffyChat"; Filename: "{app}\fluffychat.exe"; Tasks: desktopicon
+Name: "{autoprograms}\FluffyChat+"; Filename: "{app}\fluffychat.exe"
+Name: "{autodesktop}\FluffyChat+"; Filename: "{app}\fluffychat.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\fluffychat.exe"; Description: "{cm:LaunchProgram,FluffyChat}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\fluffychat.exe"; Description: "{cm:LaunchProgram,FluffyChat+}"; Flags: nowait postinstall skipifsilent

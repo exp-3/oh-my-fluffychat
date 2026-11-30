@@ -902,10 +902,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "Nuevo mensaje en FluffyChat",
+    "newMessageInFluffyChat": "Nuevo mensaje en {appName}",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newVerificationRequest": "¡Nueva solicitud de verificación!",
     "@newVerificationRequest": {

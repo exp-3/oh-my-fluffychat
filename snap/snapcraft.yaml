@@ -1,5 +1,5 @@
 name: fluffychat
-title: FluffyChat Matrix Messenger
+title: FluffyChat+
 base: core24
 adopt-info: fluffychat
 license: AGPL-3.0
