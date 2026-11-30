@@ -21,18 +21,22 @@ import 'translation_cache_test.dart'
 external web.IDBFactory get factory;
 
 void main() {
-  late WebTranslationCacheBackend backend;
+  late WebTranslationCacheBackend backend, legacyBackend;
   late TranslationCache cache;
   late MemorySecrets secrets;
   setUp(() async {
     backend = WebTranslationCacheBackend();
+    legacyBackend = WebTranslationCacheBackend(legacy: true);
+    await legacyBackend.deleteIfExists();
     await backend.deleteIfExists();
     secrets = MemorySecrets();
-    cache = TranslationCache(secrets, backend);
+    cache = TranslationCache(secrets, backend, legacyBackend);
   });
   tearDown(() async {
     await backend.deleteIfExists();
     await backend.dispose();
+    await legacyBackend.deleteIfExists();
+    await legacyBackend.dispose();
   });
 
   test(
@@ -47,7 +51,7 @@ void main() {
   );
 
   test(
-    'Web startup upgrade converts v2 and clears its legacy records',
+    'Web startup upgrade converts v2 and deletes its legacy database',
     () async {
       final master = Uint8List.fromList(List.generate(32, (i) => i));
       secrets.values[masterKeyName] = base64UrlEncode(master);
@@ -65,9 +69,9 @@ void main() {
       }).toJS;
       final db = await _opened(request);
       db.close();
-      expect(await backend.openExisting('unused'), isTrue);
+      expect(await legacyBackend.openExisting('unused'), isTrue);
       expect(
-        await backend.transaction(
+        await legacyBackend.transaction(
           (tx) async => tx.hasStore(CacheStore.sharedContents),
         ),
         isFalse,
@@ -79,6 +83,7 @@ void main() {
       );
       expect(await cache.needsUpgrade(), isFalse);
       expect(await cache.read(key()), 'legacy');
+      expect(await legacyBackend.exists(), isFalse);
       expect(
         await backend.transaction((tx) => tx.count(CacheStore.translations)),
         0,

@@ -4,9 +4,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:pointycastle/export.dart';
 
 import 'translation_cache_backend.dart';
@@ -35,21 +35,11 @@ class TranslationCacheKey {
     this.originalEventId,
   });
 
-  List<String> identity(String binding) => [
-    binding,
-    sourceLanguage,
-    targetLanguage,
-    messageType,
-  ];
-  String aad(String binding) => jsonEncode([3, ...identity(binding)]);
-  String get referenceKey => jsonEncode([
-    userId,
-    roomId,
-    eventId,
-    sourceLanguage,
-    targetLanguage,
-    messageType,
-  ]);
+  List<String> identity(String source) => [source, targetLanguage];
+  String aad(String translationId) =>
+      jsonEncode([5, translationId, targetLanguage]);
+  String get referenceKey =>
+      jsonEncode([userId, roomId, eventId, targetLanguage]);
 }
 
 enum TranslationCacheLookupStatus { hit, miss, unavailable }
@@ -185,19 +175,38 @@ class TranslationCache {
   final TranslationCacheBackend backend;
   TranslationPreferences? safetyPreferences;
   Uint8List? _masterKey;
+  Uint8List? _idKey;
+  String? _databasePassword;
+  final Future<String?> Function()? _readDatabasePassword;
+  final TranslationCacheBackend? _legacyBackend;
   Future<void> _operationTail = Future.value();
   final _epochs = <String, int>{};
   List<CacheRow> _pending = [];
   bool _pendingLoaded = false;
   bool _formatChecked = false;
+  bool _disposed = false;
   int _safetyEpoch = 0;
-  TranslationCache(this.secrets, [TranslationCacheBackend? backend])
-    : backend = backend ?? createTranslationCacheBackend();
+  TranslationCache(
+    this.secrets, [
+    TranslationCacheBackend? backend,
+    TranslationCacheBackend? legacyBackend,
+    Future<String?> Function()? readDatabasePassword,
+  ]) : backend = backend ?? createTranslationCacheBackend(),
+       _legacyBackend =
+           legacyBackend ??
+           (backend == null
+               ? createTranslationCacheBackend(legacy: true)
+               : null),
+       _readDatabasePassword =
+           readDatabasePassword ??
+           (backend == null && !kIsWeb ? translationDatabasePassword : null);
 
   Stream<void> get externalChanges => backend.externalChanges;
 
   Future<void> refreshSafetyState() => _serialized(() async {
     _masterKey = null;
+    _idKey = null;
+    _databasePassword = null;
     _formatChecked = false;
     await backend.close();
     await _loadPending(refresh: true);
@@ -205,6 +214,8 @@ class TranslationCache {
 
   Future<bool> needsUpgrade() => _serialized(() async {
     if (!backend.supported) return false;
+    final legacy = _legacyBackend;
+    if (legacy != null && await legacy.exists()) return true;
     if (!await _openExisting(checkFormat: false)) return false;
     final needed = await backend.needsUpgrade();
     _formatChecked = !needed;
@@ -214,91 +225,132 @@ class TranslationCache {
   Future<String?> read(TranslationCacheKey key) async =>
       (await lookup(key)).translation;
 
-  Future<TranslationCacheLookup> lookup(
-    TranslationCacheKey key,
-  ) => _serialized(() async {
-    final epoch = _epoch(key);
-    final safetyEpoch = _safetyEpoch;
-    try {
-      if (!await _openExisting()) {
-        return TranslationCacheLookup(
-          TranslationCacheLookupStatus.miss,
-          ticket: TranslationCacheTicket(key.referenceKey, epoch, ''),
-        );
+  final _lookups =
+      <(TranslationCacheKey, int, int, Completer<TranslationCacheLookup>)>[];
+  bool _lookupScheduled = false;
+
+  Future<TranslationCacheLookup> lookup(TranslationCacheKey key) {
+    if (_disposed) return Future.value(TranslationCacheLookup.unavailable);
+    final completion = Completer<TranslationCacheLookup>();
+    _lookups.add((key, _epoch(key), _safetyEpoch, completion));
+    if (!_lookupScheduled) {
+      _lookupScheduled = true;
+      scheduleMicrotask(_flushLookups);
+    }
+    return completion.future;
+  }
+
+  Future<void> _flushLookups() async {
+    while (_lookups.isNotEmpty) {
+      final queued = _lookups.take(100).toList();
+      _lookups.removeRange(0, queued.length);
+      final batch = queued
+          .where(
+            (item) => item.$2 == _epoch(item.$1) && item.$3 == _safetyEpoch,
+          )
+          .toList();
+      for (final item in queued.where((item) => !batch.contains(item))) {
+        item.$4.complete(TranslationCacheLookup.unavailable);
       }
-      await _replayPending();
-      final master = _masterKey!;
-      return await backend.transaction((tx) async {
-        final ticket = TranslationCacheTicket(
-          key.referenceKey,
-          epoch,
-          await _generation(tx, key),
-          await _storeId(tx),
-        );
-        final reference = await tx.get(
-          CacheStore.messageRefs,
-          key.referenceKey,
-        );
-        if (reference != null) {
-          final content = await tx.get(
-            CacheStore.sharedContents,
-            cacheString(reference, 'content_key'),
-          );
-          if (content != null) {
-            String? text;
-            try {
-              text = _readContent(master, key, content);
-            } catch (_) {
-              // Detach only this message after an edit or failed authentication.
+      try {
+        final results = await lookupAll(batch.map((item) => item.$1));
+        for (var i = 0; i < batch.length; i++) {
+          batch[i].$4.complete(results[i]);
+        }
+      } catch (error, stack) {
+        for (final item in batch) {
+          item.$4.completeError(error, stack);
+        }
+      }
+    }
+    _lookupScheduled = false;
+  }
+
+  Future<List<TranslationCacheLookup>> lookupAll(
+    Iterable<TranslationCacheKey> keys,
+  ) {
+    final items = keys.toList();
+    if (_disposed) {
+      return Future.value([
+        for (final _ in items) TranslationCacheLookup.unavailable,
+      ]);
+    }
+    if (items.isEmpty) return Future.value([]);
+    if (items.length > 100) {
+      throw ArgumentError('A cache lookup batch cannot exceed 100 entries');
+    }
+    final epochs = [for (final key in items) _epoch(key)];
+    final safetyEpoch = _safetyEpoch;
+    return _serialized(() async {
+      try {
+        if (!await _openExisting()) {
+          return [
+            for (var i = 0; i < items.length; i++)
+              TranslationCacheLookup(
+                TranslationCacheLookupStatus.miss,
+                ticket: TranslationCacheTicket(
+                  items[i].referenceKey,
+                  epochs[i],
+                  '',
+                ),
+              ),
+          ];
+        }
+        await _replayPending();
+        return await backend.transaction((tx) async {
+          final storeId = await _storeId(tx);
+          final texts = <String, String?>{};
+          final results = <TranslationCacheLookup>[];
+          for (var i = 0; i < items.length; i++) {
+            final key = items[i];
+            final storageKey = _translationId(key);
+            if (!texts.containsKey(storageKey)) {
+              final content = await tx.get(
+                CacheStore.sharedContents,
+                storageKey,
+              );
+              String? text;
+              if (content != null) {
+                try {
+                  text = _readContent(_masterKey!, key, content);
+                } catch (_) {
+                  // Corrupt content is never returned as a cache hit.
+                }
+              }
+              texts[storageKey] = text;
             }
-            if (text != null) {
-              if (_epoch(key) != epoch || safetyEpoch != _safetyEpoch) {
-                return TranslationCacheLookup.unavailable;
-              }
-              if (key.originalEventId != null &&
-                  reference['original_event_id'] != key.originalEventId) {
-                await _attachReference(
-                  tx,
-                  key,
-                  cacheString(reference, 'content_key'),
-                );
-              }
-              return TranslationCacheLookup(
-                TranslationCacheLookupStatus.hit,
+            final ticket = TranslationCacheTicket(
+              key.referenceKey,
+              epochs[i],
+              await _generation(tx, key),
+              storeId,
+            );
+            await _attachReference(tx, key, storageKey);
+            final text = texts[storageKey];
+            results.add(
+              TranslationCacheLookup(
+                text == null
+                    ? TranslationCacheLookupStatus.miss
+                    : TranslationCacheLookupStatus.hit,
                 translation: text,
                 ticket: ticket,
-              );
-            }
+              ),
+            );
           }
-          await _detachReference(tx, reference);
-        }
-        final binding = _sourceBinding(master, key.source);
-        final storageKey = _storageKey(master, key.identity(binding));
-        final content = await tx.get(CacheStore.sharedContents, storageKey);
-        String? text;
-        if (content != null) {
-          try {
-            text = _readContent(master, key, content);
-          } catch (_) {
-            // Other messages retain their references until checked.
+          if (safetyEpoch != _safetyEpoch ||
+              List.generate(
+                items.length,
+                (i) => _epoch(items[i]) != epochs[i],
+              ).any((changed) => changed)) {
+            throw TranslationCacheWriteInvalidated();
           }
-        }
-        await _attachReference(tx, key, storageKey);
-        if (_epoch(key) != epoch || safetyEpoch != _safetyEpoch) {
-          return TranslationCacheLookup.unavailable;
-        }
-        return TranslationCacheLookup(
-          text == null
-              ? TranslationCacheLookupStatus.miss
-              : TranslationCacheLookupStatus.hit,
-          translation: text,
-          ticket: ticket,
-        );
-      }, write: true);
-    } catch (_) {
-      return TranslationCacheLookup.unavailable;
-    }
-  });
+          return results;
+        }, write: true);
+      } catch (_) {
+        return [for (final _ in items) TranslationCacheLookup.unavailable];
+      }
+    });
+  }
 
   Future<void> write(
     TranslationCacheKey key,
@@ -310,6 +362,75 @@ class TranslationCache {
     isValid: isValid,
     tickets: ticket == null ? null : {key: ticket},
   );
+
+  final _writes = <_CacheWrite>[];
+  bool _writeScheduled = false;
+
+  Future<void> writeAll(
+    Map<TranslationCacheKey, String> translations, {
+    bool Function()? isValid,
+    Map<TranslationCacheKey, TranslationCacheTicket>? tickets,
+    Map<TranslationCacheKey, bool Function()>? validators,
+  }) {
+    final futures = <Future<void>>[];
+    for (final entry in translations.entries) {
+      final item = _CacheWrite(
+        entry.key,
+        entry.value,
+        tickets?[entry.key],
+        _epoch(entry.key),
+        _safetyEpoch,
+        () =>
+            isValid?.call() != false && validators?[entry.key]?.call() != false,
+      );
+      _writes.add(item);
+      futures.add(item.completion.future);
+    }
+    if (_writes.isNotEmpty && !_writeScheduled) {
+      _writeScheduled = true;
+      scheduleMicrotask(_flushWrites);
+    }
+    return Future.wait(futures).then((_) {});
+  }
+
+  bool _writeCurrent(_CacheWrite item) =>
+      !_disposed &&
+      item.isValid() &&
+      item.epoch == _epoch(item.key) &&
+      item.safetyEpoch == _safetyEpoch &&
+      (item.ticket == null ||
+          (item.ticket!.referenceKey == item.key.referenceKey &&
+              item.ticket!.epoch == item.epoch));
+
+  Future<void> _flushWrites() async {
+    while (_writes.isNotEmpty) {
+      final batch = _writes.take(100).toList();
+      _writes.removeRange(0, batch.length);
+      try {
+        final rejected = await _serialized(() async {
+          while (true) {
+            try {
+              return await _commitWrites(batch);
+            } on TranslationCacheWriteInvalidated {
+              if (batch.every(_writeCurrent)) rethrow;
+            }
+          }
+        });
+        for (final item in batch) {
+          if (rejected.contains(item)) {
+            item.completion.completeError(TranslationCacheWriteInvalidated());
+            continue;
+          }
+          item.completion.complete();
+        }
+      } catch (error, stack) {
+        for (final item in batch) {
+          item.completion.completeError(error, stack);
+        }
+      }
+    }
+    _writeScheduled = false;
+  }
 
   /// An empty page can still have a cursor when all rows in it were invalid.
   Future<TranslationCacheExportPage> exportPage(
@@ -463,107 +584,110 @@ class TranslationCache {
     });
   }
 
-  Future<void> writeAll(
-    Map<TranslationCacheKey, String> translations, {
-    bool Function()? isValid,
-    Map<TranslationCacheKey, TranslationCacheTicket>? tickets,
-  }) {
-    if (translations.isEmpty) return Future.value();
-    final epochs = {for (final key in translations.keys) key: _epoch(key)};
-    final safetyEpoch = _safetyEpoch;
-    return _serialized(() async {
-      var createdKey = false;
-      var createdDatabase = false;
-      void ensureValid() {
-        if (isValid?.call() == false ||
-            safetyEpoch != _safetyEpoch ||
-            translations.keys.any((key) {
-              final ticket = tickets?[key];
-              return _epoch(key) != epochs[key] ||
-                  (ticket != null &&
-                      (ticket.referenceKey != key.referenceKey ||
-                          ticket.epoch != _epoch(key)));
-            })) {
-          throw TranslationCacheWriteInvalidated();
-        }
+  Future<Set<_CacheWrite>> _commitWrites(List<_CacheWrite> batch) async {
+    final rejected = {
+      for (final item in batch)
+        if (!_writeCurrent(item)) item,
+    };
+    if (rejected.length == batch.length) return rejected;
+    var createdKey = false;
+    var createdDatabase = false;
+    try {
+      final existed = await backend.exists();
+      if (!existed) {
+        _masterKey = null;
+        _idKey = null;
+        _formatChecked = false;
       }
-
-      try {
-        ensureValid();
-        final existed = await backend.exists();
-        if (!existed) {
-          _masterKey = null;
-          _formatChecked = false;
-        }
-        final existingMaster = await _loadExistingMasterKey();
-        if (existed && existingMaster == null) {
-          throw StateError('Translation cache key unavailable');
-        }
-        final master =
-            existingMaster ??
-            await (() {
-              createdKey = true;
-              return _createMasterKey();
-            })();
-        ensureValid();
-        if (existed && !await _openExisting()) {
-          throw StateError('Translation cache disappeared');
-        }
-        if (!existed) {
-          createdDatabase = true;
-          await backend.openOrCreate(_databaseKey(master));
-          _formatChecked = true;
-        }
-        ensureValid();
-        await _replayPending();
-        await backend.transaction(
-          (tx) async {
-            final storeId = await _storeId(tx);
-            for (final entry in translations.entries) {
-              final key = entry.key;
-              if (key.userId.isEmpty) {
-                throw StateError('Translation cache reference owner missing');
-              }
-              final ticket = tickets?[key];
-              if (ticket != null &&
-                  (ticket.generation != await _generation(tx, key) ||
-                      (ticket.storeId.isNotEmpty &&
-                          ticket.storeId != storeId))) {
-                throw TranslationCacheWriteInvalidated();
-              }
-              ensureValid();
-              final binding = _sourceBinding(master, key.source);
-              final row = _encrypt(master, key, entry.value, binding);
-              await tx.put(CacheStore.sharedContents, row);
-              await _attachReference(tx, key, cacheString(row, 'cache_key'));
-            }
-            ensureValid();
-          },
-          write: true,
-          notify: true,
-        );
-      } catch (_) {
-        if (createdDatabase) {
-          try {
-            final empty = await backend.transaction(
-              (tx) async =>
-                  await tx.count(CacheStore.sharedContents) == 0 &&
-                  await tx.count(CacheStore.messageRefs) == 0 &&
-                  await tx.count(CacheStore.revisions) == 0,
-            );
-            if (empty) {
-              await backend.deleteIfExists();
-              _formatChecked = false;
-            }
-          } catch (_) {}
-        }
-        if (createdKey && !await backend.exists()) {
-          await secrets.delete(_masterKeyName);
-          _masterKey = null;
-        }
-        rethrow;
+      final existingMaster = await _loadExistingMasterKey();
+      if (existed && existingMaster == null) {
+        throw StateError('Translation cache key unavailable');
       }
-    });
+      final master =
+          existingMaster ??
+          await (() {
+            createdKey = true;
+            return _createMasterKey();
+          })();
+      if (existed && !await _openExisting()) {
+        throw StateError('Translation cache disappeared');
+      }
+      if (!existed) {
+        createdDatabase = true;
+        await backend.openOrCreate(_databaseKey(master));
+        _formatChecked = true;
+      }
+      await _replayPending();
+      final prepared = {
+        for (final item in batch)
+          if (!rejected.contains(item) && _writeCurrent(item))
+            item: _encrypt(master, item.key, item.text),
+      };
+      if (prepared.isEmpty) throw TranslationCacheWriteInvalidated();
+      await backend.transaction(
+        (tx) async {
+          final storeId = await _storeId(tx);
+          final accepted = <_CacheWrite>[];
+          for (final item in batch) {
+            final key = item.key;
+            final ticket = item.ticket;
+            if (!prepared.containsKey(item) ||
+                !_writeCurrent(item) ||
+                (ticket != null &&
+                    (ticket.generation != await _generation(tx, key) ||
+                        (ticket.storeId.isNotEmpty &&
+                            ticket.storeId != storeId)))) {
+              rejected.add(item);
+              continue;
+            }
+            if (key.userId.isEmpty) {
+              throw StateError('Translation cache reference owner missing');
+            }
+            final row = prepared[item]!;
+            await tx.put(CacheStore.sharedContents, row);
+            await _attachReference(tx, key, cacheString(row, 'cache_key'));
+            if (_legacyBackend != null &&
+                await tx.get(CacheStore.metadata, 'migration_pending') !=
+                    null) {
+              await tx.put(CacheStore.metadata, {
+                'cache_key': jsonEncode(['upgrade_rank', row['cache_key']]),
+                'value': '~',
+              });
+            }
+            accepted.add(item);
+          }
+          if (accepted.any((item) => !_writeCurrent(item))) {
+            throw TranslationCacheWriteInvalidated();
+          }
+        },
+        write: true,
+        notify: true,
+      );
+      return rejected;
+    } catch (_) {
+      if (createdDatabase) {
+        try {
+          final empty = await backend.transaction(
+            (tx) async =>
+                await tx.count(CacheStore.sharedContents) == 0 &&
+                await tx.count(CacheStore.messageRefs) == 0 &&
+                await tx.count(CacheStore.revisions) == 0,
+          );
+          if (empty) {
+            await backend.deleteIfExists();
+            _formatChecked = false;
+          }
+        } catch (_) {}
+      }
+      if (createdKey &&
+          _readDatabasePassword == null &&
+          !await backend.exists()) {
+        await secrets.delete(_masterKeyName);
+        _masterKey = null;
+        _idKey = null;
+      }
+      rethrow;
+    }
   }
 
   Future<void> invalidateEventIfExists(String roomId, String eventId) {
@@ -610,7 +734,10 @@ class TranslationCache {
   Future<void> _safeCleanup(CacheRow identifier) async {
     identifier = {...identifier, 'id': base64UrlEncode(_randomBytes(12))};
     try {
-      if (!await backend.exists()) return;
+      if (!await backend.exists() &&
+          !await (_legacyBackend?.exists() ?? Future.value(false))) {
+        return;
+      }
     } catch (_) {
       _pending.add(identifier);
       try {
@@ -757,6 +884,15 @@ class TranslationCache {
       await _detachReference(tx, existing);
     }
     final original = cacheString(existing ?? {}, 'original_event_id');
+    final originalId =
+        key.originalEventId ?? (original.isEmpty ? key.eventId : original);
+    if (existing != null &&
+        existing['content_key'] == contentKey &&
+        existing['original_event_id'] == originalId &&
+        existing['source_language'] == key.sourceLanguage &&
+        existing['message_type'] == key.messageType) {
+      return;
+    }
     await tx.put(CacheStore.messageRefs, {
       'cache_key': key.referenceKey,
       'user_id': key.userId,
@@ -766,8 +902,7 @@ class TranslationCache {
       'target_language': key.targetLanguage,
       'message_type': key.messageType,
       'content_key': contentKey,
-      'original_event_id':
-          key.originalEventId ?? (original.isEmpty ? key.eventId : original),
+      'original_event_id': originalId,
     });
   }
 
@@ -854,40 +989,58 @@ class TranslationCache {
     Iterable<String> userIds = const [],
     int pageSize = 200,
   }) => _serialized(() async {
-    if (!await _openExisting(checkFormat: false)) return;
-    if (!await backend.needsUpgrade()) {
-      _formatChecked = true;
-      return;
+    final legacy = _legacyBackend;
+    if (legacy == null || !await legacy.exists()) return;
+    Future<void> migrate() =>
+        _upgradeLegacy(legacy, localSource, userIds, pageSize);
+    if (kIsWeb) return migrate();
+    await legacy.coordinated(migrate);
+  });
+
+  Future<void> _upgradeLegacy(
+    TranslationCacheBackend legacy,
+    TranslationSourceResolver localSource,
+    Iterable<String> userIds,
+    int pageSize,
+  ) async {
+    final encoded = await secrets.read(_masterKeyName);
+    if (encoded == null) throw StateError('Legacy translation key unavailable');
+    final oldMaster = Uint8List.fromList(base64Url.decode(encoded));
+    if (oldMaster.length != 32) {
+      throw StateError('Invalid legacy translation key');
     }
     _safetyEpoch++;
-    _formatChecked = false;
-    if (!await backend.openExisting(_databaseKey(_masterKey!), migrate: true)) {
-      throw StateError('Translation cache disappeared during upgrade');
-    }
-    await _loadPending(refresh: true);
-    if (_pending.any((row) => row['suspended'] == true)) {
-      throw StateError('Translation cleanup must be recovered before upgrade');
-    }
+    final master = await _loadExistingMasterKey() ?? await _createMasterKey();
+    if (!await legacy.openExisting(_legacyDatabaseKey(oldMaster))) return;
+    await backend.openOrCreate(_databaseKey(master));
+    _formatChecked = true;
+    await backend.transaction(
+      (tx) => tx.put(CacheStore.metadata, {
+        'cache_key': 'migration_pending',
+        'value': 'true',
+      }),
+      write: true,
+    );
+    await _replayPending();
     for (final store in [
-      CacheStore.sharedContents,
       CacheStore.messageRefs,
-      CacheStore.revisions,
+      CacheStore.refs,
+      CacheStore.translations,
     ]) {
-      await _clearStore(store);
-    }
-    await _clearUpgradeRanks();
-    final master = _masterKey!;
-    for (final store in [CacheStore.refs, CacheStore.translations]) {
-      Object? cursor;
+      final progressKey = jsonEncode(['upgrade_cursor', store.name]);
+      var cursor = await backend.transaction((tx) async {
+        final row = await tx.get(CacheStore.metadata, progressKey);
+        return row == null ? null : jsonDecode(cacheString(row, 'value'));
+      });
       while (true) {
-        final rows = await backend.transaction(
+        final rows = await legacy.transaction(
           (tx) => tx.query(store, after: cursor, limit: pageSize.clamp(1, 200)),
         );
         if (rows.isEmpty) break;
         for (final reference in rows) {
-          final owners = store == CacheStore.refs
-              ? [cacheString(reference, 'user_id')]
-              : userIds.toSet();
+          final owners = store == CacheStore.translations
+              ? userIds.toSet()
+              : {cacheString(reference, 'user_id')};
           for (final owner in owners) {
             if (owner.isEmpty) continue;
             final source = await localSource(
@@ -901,72 +1054,104 @@ class TranslationCache {
             }
             final old = store == CacheStore.translations
                 ? reference
-                : await backend.transaction(
+                : await legacy.transaction(
                     (tx) => tx.get(
-                      CacheStore.contents,
+                      store == CacheStore.messageRefs
+                          ? CacheStore.sharedContents
+                          : CacheStore.contents,
                       cacheString(reference, 'content_key'),
                     ),
                   );
             if (old == null) continue;
-            final converted = _decodeOld(master, owner, reference, source, old);
+            final converted = _decodeOld(
+              oldMaster,
+              owner,
+              reference,
+              source,
+              old,
+            );
             if (converted == null) continue;
-            final key = converted.key;
-            final binding = _sourceBinding(master, key.source);
-            final storageKey = _storageKey(master, key.identity(binding));
-            await backend.transaction((tx) async {
-              if (store == CacheStore.refs) {
-                final generation = cacheString(
+            if (store == CacheStore.refs) {
+              final binding = _sourceBinding(oldMaster, source.source!);
+              final generation = await legacy.transaction(
+                (tx) async => cacheString(
                   await tx.get(CacheStore.generations, binding) ?? {},
                   'value',
-                );
-                if (cacheString(old, 'generation') != generation) return;
-              }
-              final rankKey = jsonEncode(['upgrade_rank', storageKey]);
+                ),
+              );
+              if (cacheString(old, 'generation') != generation) continue;
+            }
+            final key = converted.key;
+            final id = _translationId(key);
+            final encrypted = _encrypt(
+              master,
+              key,
+              converted.text,
+              writtenAt: converted.writtenAt ?? '',
+            );
+            if (_readContent(master, key, encrypted) != converted.text) {
+              throw StateError('Translation migration verification failed');
+            }
+            await _replayPending();
+            await backend.transaction((tx) async {
+              if (await _generation(tx, key) != '') return;
+              final rankKey = jsonEncode(['upgrade_rank', id]);
               final previous = cacheString(
                 await tx.get(CacheStore.metadata, rankKey) ?? {},
                 'value',
               );
               if (previous.isEmpty || converted.rank.compareTo(previous) > 0) {
-                await tx.put(
-                  CacheStore.sharedContents,
-                  _encrypt(
-                    master,
-                    key,
-                    converted.text,
-                    binding,
-                    writtenAt: converted.writtenAt,
-                  ),
-                );
+                await tx.put(CacheStore.sharedContents, encrypted);
                 await tx.put(CacheStore.metadata, {
                   'cache_key': rankKey,
                   'value': converted.rank,
                 });
               }
-              await _attachReference(tx, key, storageKey);
+              await _attachReference(tx, key, id);
             }, write: true);
           }
         }
         cursor = rows.last['_cursor'];
+        await backend.transaction((tx) async {
+          await tx.put(CacheStore.metadata, {
+            'cache_key': progressKey,
+            'value': jsonEncode(cursor),
+          });
+        }, write: true);
         await Future<void>.delayed(Duration.zero);
       }
     }
-    await _loadPending(refresh: true);
-    for (final item in _pending) {
-      await backend.transaction((tx) => _cleanup(tx, item), write: true);
-    }
-    await _clearUpgradeRanks();
+    await _replayPending();
     await backend.transaction(
-      (tx) => tx.put(CacheStore.metadata, {
-        'cache_key': 'store_id',
-        'value': base64UrlEncode(_randomBytes(18)),
-      }),
+      (tx) async {
+        for (final store in [
+          CacheStore.messageRefs,
+          CacheStore.refs,
+          CacheStore.translations,
+        ]) {
+          await tx.delete(
+            CacheStore.metadata,
+            jsonEncode(['upgrade_cursor', store.name]),
+          );
+        }
+        await tx.delete(CacheStore.metadata, 'migration_deferred');
+        await _storeId(tx);
+        await tx.put(CacheStore.metadata, {
+          'cache_key': 'migration_active',
+          'value': '5',
+        });
+      },
+      write: true,
+      notify: true,
+    );
+    await legacy.deleteIfExists();
+    if (_readDatabasePassword != null) await secrets.delete(_masterKeyName);
+    await backend.transaction(
+      (tx) => tx.delete(CacheStore.metadata, 'migration_pending'),
       write: true,
     );
-    await backend.finishUpgrade();
-    _formatChecked = true;
-    _pending.clear();
-    await _savePending();
-  });
+    await _clearUpgradeRanks();
+  }
 
   static _ConvertedTranslation? _decodeOld(
     Uint8List master,
@@ -980,24 +1165,40 @@ class TranslationCache {
       final aad = jsonDecode(cacheString(row, 'aad')) as List<Object?>;
       final String sourceLanguage, targetLanguage, messageType;
       Map<String, Object?> payload;
-      var priority = 0;
       switch ((aad.first, aad.length)) {
+        case (3, 5):
+          if (row['source_binding'] != binding ||
+              aad[1] != binding ||
+              row['cache_key'] != _legacyStorageKey(master, aad.sublist(1))) {
+            return null;
+          }
+          sourceLanguage = aad[2]! as String;
+          targetLanguage = aad[3]! as String;
+          messageType = aad[4]! as String;
+          if (reference['source_language'] != sourceLanguage ||
+              reference['target_language'] != targetLanguage ||
+              reference['message_type'] != messageType) {
+            return null;
+          }
+          payload =
+              jsonDecode(_decryptLegacy(master, source.source!, row))
+                  as Map<String, Object?>;
+          if (payload['v'] != 3 || payload['text'] is! String) return null;
         case (2, 6):
           if (aad[1] != owner ||
               row['user_id'] != owner ||
               row['source_binding'] != binding ||
               aad[2] != binding ||
-              row['cache_key'] != _storageKey(master, aad.sublist(1))) {
+              row['cache_key'] != _legacyStorageKey(master, aad.sublist(1))) {
             return null;
           }
           sourceLanguage = aad[3]! as String;
           targetLanguage = aad[4]! as String;
           messageType = aad[5]! as String;
           payload =
-              jsonDecode(_decrypt(master, source.source!, row))
+              jsonDecode(_decryptLegacy(master, source.source!, row))
                   as Map<String, Object?>;
           if (payload['v'] != 2 || payload['text'] is! String) return null;
-          priority = row['legacy'] == 2 ? 0 : 1;
         case (1, 7):
           if ((cacheString(row, 'source_binding').isNotEmpty &&
                   row['source_binding'] != binding) ||
@@ -1008,7 +1209,7 @@ class TranslationCache {
           sourceLanguage = aad[3]! as String;
           targetLanguage = aad[4]! as String;
           messageType = aad[6]! as String;
-          payload = {'text': _decrypt(master, source.source!, row)};
+          payload = {'text': _decryptLegacy(master, source.source!, row)};
         default:
           return null;
       }
@@ -1038,23 +1239,10 @@ class TranslationCache {
         ),
         text: payload['text']! as String,
         writtenAt: writtenAt?.toIso8601String(),
-        rank: '$priority:$timestamp:${cacheString(row, 'cache_key')}',
+        rank: '$timestamp:${cacheString(row, 'cache_key')}',
       );
     } catch (_) {
       return null;
-    }
-  }
-
-  Future<void> _clearStore(CacheStore store) async {
-    while (true) {
-      final removed = await backend.transaction((tx) async {
-        final rows = await tx.query(store);
-        for (final row in rows) {
-          await tx.delete(store, cacheString(row, 'cache_key'));
-        }
-        return rows.length;
-      }, write: true);
-      if (removed == 0) return;
     }
   }
 
@@ -1081,12 +1269,31 @@ class TranslationCache {
     await backend.deleteIfExists();
     _formatChecked = false;
     _masterKey = null;
-    await secrets.delete(_masterKeyName);
+    _idKey = null;
+    _databasePassword = null;
+    final legacy = _legacyBackend;
+    if (legacy != null) {
+      if (kIsWeb) {
+        await legacy.deleteIfExists();
+      } else {
+        await legacy.coordinated(legacy.deleteIfExists);
+      }
+    }
+    if (_readDatabasePassword == null) await secrets.delete(_masterKeyName);
     _pending.clear();
     await _savePending();
   });
 
-  Future<void> dispose() => _serialized(backend.dispose);
+  Future<void> dispose() {
+    _disposed = true;
+    return _serialized(() async {
+      await backend.dispose();
+      await _legacyBackend?.dispose();
+      _masterKey = null;
+      _idKey = null;
+      _databasePassword = null;
+    });
+  }
 
   Future<bool> _openExisting({bool checkFormat = true}) async {
     if (!await backend.exists()) return false;
@@ -1104,6 +1311,15 @@ class TranslationCache {
 
   Future<Uint8List?> _loadExistingMasterKey() async {
     if (_masterKey != null) return _masterKey;
+    final readPassword = _readDatabasePassword;
+    if (readPassword != null) {
+      final password = await readPassword();
+      if (password == null || password.isEmpty) {
+        throw StateError('Main database password unavailable');
+      }
+      _databasePassword = password;
+      return _masterKey = Uint8List.fromList(utf8.encode(password));
+    }
     final encoded = await secrets.read(_masterKeyName);
     if (encoded == null) return null;
     try {
@@ -1114,6 +1330,9 @@ class TranslationCache {
   }
 
   Future<Uint8List> _createMasterKey() async {
+    if (_readDatabasePassword != null) {
+      throw StateError('Main database password unavailable');
+    }
     final generated = _randomBytes(32);
     await secrets.write(_masterKeyName, base64UrlEncode(generated));
     return _masterKey = generated;
@@ -1194,26 +1413,25 @@ class TranslationCache {
     messageType: cacheString(reference, 'message_type'),
   );
 
-  static String _readContent(
+  String _readContent(
     Uint8List master,
     TranslationCacheKey key,
     CacheRow row,
   ) => _readContentPayload(master, key, row).text;
 
-  static ({String text, DateTime? writtenAt}) _readContentPayload(
+  ({String text, DateTime? writtenAt}) _readContentPayload(
     Uint8List master,
     TranslationCacheKey key,
     CacheRow row,
   ) {
-    if (row['source_language'] != key.sourceLanguage ||
-        row['target_language'] != key.targetLanguage ||
-        row['message_type'] != key.messageType ||
-        row['aad'] != key.aad(cacheString(row, 'source_binding'))) {
+    final id = _translationId(key);
+    if (row['target_language'] != key.targetLanguage ||
+        row['cache_key'] != id) {
       throw const FormatException('Translation identity mismatch');
     }
     final payload =
-        jsonDecode(_decrypt(master, key.source, row)) as Map<String, Object?>;
-    if (payload['v'] != 3 || payload['text'] is! String) {
+        jsonDecode(_decrypt(master, key, row)) as Map<String, Object?>;
+    if (payload['v'] != 5 || payload['text'] is! String) {
       throw const FormatException('Translation envelope is invalid');
     }
     return (
@@ -1222,14 +1440,14 @@ class TranslationCache {
     );
   }
 
-  static CacheRow _encrypt(
+  CacheRow _encrypt(
     Uint8List master,
     TranslationCacheKey key,
-    String text,
-    String binding, {
+    String text, {
     String? writtenAt,
   }) {
-    final aad = key.aad(binding);
+    final id = _translationId(key);
+    final aad = key.aad(id);
     final nonce = _randomBytes(12);
     final cipher = GCMBlockCipher(AESEngine())
       ..init(
@@ -1242,34 +1460,36 @@ class TranslationCache {
         ),
       );
     final payload = jsonEncode({
-      'v': 3,
+      'v': 5,
       'text': text,
       'model': ?key.model,
       'written_at': writtenAt ?? DateTime.now().toUtc().toIso8601String(),
     });
     return {
-      'cache_key': _storageKey(master, key.identity(binding)),
-      'source_binding': binding,
-      'source_language': key.sourceLanguage,
+      'cache_key': id,
       'target_language': key.targetLanguage,
-      'message_type': key.messageType,
       'nonce': base64UrlEncode(nonce),
       'ciphertext': base64UrlEncode(
         cipher.process(Uint8List.fromList(utf8.encode(payload))),
       ),
-      'aad': aad,
     };
   }
 
-  static String _decrypt(Uint8List master, String source, CacheRow row) {
+  static String _decrypt(
+    Uint8List master,
+    TranslationCacheKey key,
+    CacheRow row,
+  ) {
     final cipher = GCMBlockCipher(AESEngine())
       ..init(
         false,
         AEADParameters(
-          KeyParameter(_derivedKeyForSource(master, source)),
+          KeyParameter(_derivedKeyForSource(master, key.source)),
           128,
           Uint8List.fromList(base64Url.decode(cacheString(row, 'nonce'))),
-          Uint8List.fromList(utf8.encode(cacheString(row, 'aad'))),
+          Uint8List.fromList(
+            utf8.encode(key.aad(cacheString(row, 'cache_key'))),
+          ),
         ),
       );
     return utf8.decode(
@@ -1279,7 +1499,32 @@ class TranslationCache {
     );
   }
 
-  static Uint8List _derivedKeyForSource(Uint8List master, String source) {
+  static Uint8List _derivedKeyForSource(Uint8List master, String source) =>
+      Uint8List.fromList(
+        Hmac(sha256, master)
+            .convert(
+              utf8.encode(
+                jsonEncode(['fluffychat-translation-v5-text', source]),
+              ),
+            )
+            .bytes,
+      );
+
+  String _translationId(TranslationCacheKey key) {
+    final idKey = _idKey ??= Uint8List.fromList(
+      Hmac(
+        sha256,
+        _masterKey!,
+      ).convert(utf8.encode('fluffychat-translation-v5-id')).bytes,
+    );
+    return base64UrlEncode(
+      Hmac(sha1, idKey)
+          .convert(utf8.encode(jsonEncode([key.targetLanguage, key.source])))
+          .bytes,
+    ).replaceAll('=', '');
+  }
+
+  static String _decryptLegacy(Uint8List master, String source, CacheRow row) {
     final derivator = HKDFKeyDerivator(SHA256Digest())
       ..init(
         HkdfParameters(
@@ -1289,9 +1534,27 @@ class TranslationCache {
           Uint8List.fromList(utf8.encode('fluffychat-translation-v1')),
         ),
       );
-    final output = Uint8List(32);
-    derivator.deriveKey(null, 0, output, 0);
-    return output;
+    final key = Uint8List(32);
+    derivator.deriveKey(null, 0, key, 0);
+    try {
+      final cipher = GCMBlockCipher(AESEngine())
+        ..init(
+          false,
+          AEADParameters(
+            KeyParameter(key),
+            128,
+            Uint8List.fromList(base64Url.decode(cacheString(row, 'nonce'))),
+            Uint8List.fromList(utf8.encode(cacheString(row, 'aad'))),
+          ),
+        );
+      return utf8.decode(
+        cipher.process(
+          Uint8List.fromList(base64Url.decode(cacheString(row, 'ciphertext'))),
+        ),
+      );
+    } finally {
+      key.fillRange(0, key.length, 0);
+    }
   }
 
   static String _sourceBinding(Uint8List master, String source) =>
@@ -1302,12 +1565,15 @@ class TranslationCache {
         ).convert(utf8.encode('source-binding:$source')).bytes,
       );
 
-  static String _storageKey(Uint8List master, List<Object?> identity) =>
+  static String _legacyStorageKey(Uint8List master, List<Object?> identity) =>
       base64UrlEncode(
         Hmac(sha256, master).convert(utf8.encode(jsonEncode(identity))).bytes,
       );
 
-  static String _databaseKey(Uint8List master) =>
+  String _databaseKey(Uint8List master) =>
+      _databasePassword ?? _legacyDatabaseKey(master);
+
+  static String _legacyDatabaseKey(Uint8List master) =>
       sha256.convert(master + utf8.encode('database')).toString();
 
   static Uint8List _randomBytes(int length) {
@@ -1329,4 +1595,22 @@ class _ConvertedTranslation {
     required this.writtenAt,
     required this.rank,
   });
+}
+
+class _CacheWrite {
+  final TranslationCacheKey key;
+  final String text;
+  final TranslationCacheTicket? ticket;
+  final int epoch, safetyEpoch;
+  final bool Function() isValid;
+  final completion = Completer<void>();
+
+  _CacheWrite(
+    this.key,
+    this.text,
+    this.ticket,
+    this.epoch,
+    this.safetyEpoch,
+    this.isValid,
+  );
 }

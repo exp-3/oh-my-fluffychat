@@ -10,6 +10,8 @@ class MemoryTranslationBackend implements TranslationCacheBackend {
     for (final store in CacheStore.values) store: {},
   };
   bool present = false, unavailable = false;
+  int transactions = 0;
+  String? lastDatabaseKey;
   int createCalls = 0, openExistingCalls = 0, deleteCalls = 0, queries = 0;
   bool failOpenAfterCreate = false;
   void Function()? afterOpenOrCreate;
@@ -47,6 +49,7 @@ class MemoryTranslationBackend implements TranslationCacheBackend {
 
   @override
   Future<bool> openExisting(String databaseKey, {bool migrate = false}) async {
+    lastDatabaseKey = databaseKey;
     openExistingCalls++;
     if (unavailable) throw StateError('locked');
     return present;
@@ -54,6 +57,7 @@ class MemoryTranslationBackend implements TranslationCacheBackend {
 
   @override
   Future<void> openOrCreate(String databaseKey) async {
+    lastDatabaseKey = databaseKey;
     present = true;
     createCalls++;
     afterOpenOrCreate?.call();
@@ -76,7 +80,7 @@ class MemoryTranslationBackend implements TranslationCacheBackend {
     }
     rows[CacheStore.metadata]!['format'] = {
       'cache_key': 'format',
-      'value': '4',
+      'value': '$cacheFormatVersion',
     };
   }
 
@@ -87,6 +91,7 @@ class MemoryTranslationBackend implements TranslationCacheBackend {
     bool notify = false,
   }) async {
     if (unavailable) throw StateError('locked');
+    transactions++;
     final copy = {
       for (final store in rows.entries)
         store.key: {

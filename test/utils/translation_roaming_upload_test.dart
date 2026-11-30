@@ -545,17 +545,15 @@ void _setWrittenAt(
   final reference = backend.rows[CacheStore.messageRefs]![key.referenceKey]!;
   final row =
       backend.rows[CacheStore.sharedContents]![reference['content_key']]!;
-  final derivator = HKDFKeyDerivator(SHA256Digest())
-    ..init(
-      HkdfParameters(
-        Uint8List.fromList(base64Url.decode(secrets.values[_masterKeyName]!)),
-        32,
-        Uint8List.fromList(sha256.convert(utf8.encode(key.source)).bytes),
-        Uint8List.fromList(utf8.encode('fluffychat-translation-v1')),
-      ),
-    );
-  final derived = Uint8List(32);
-  derivator.deriveKey(null, 0, derived, 0);
+  final derived = Uint8List.fromList(
+    Hmac(sha256, base64Url.decode(secrets.values[_masterKeyName]!))
+        .convert(
+          utf8.encode(
+            jsonEncode(['fluffychat-translation-v5-text', key.source]),
+          ),
+        )
+        .bytes,
+  );
   final cipher = GCMBlockCipher(AESEngine())
     ..init(
       true,
@@ -563,7 +561,7 @@ void _setWrittenAt(
         KeyParameter(derived),
         128,
         Uint8List.fromList(base64Url.decode(row['nonce']! as String)),
-        Uint8List.fromList(utf8.encode(row['aad']! as String)),
+        Uint8List.fromList(utf8.encode(key.aad(row['cache_key']! as String))),
       ),
     );
   row['ciphertext'] = base64UrlEncode(
@@ -571,7 +569,7 @@ void _setWrittenAt(
       Uint8List.fromList(
         utf8.encode(
           jsonEncode({
-            'v': 3,
+            'v': 5,
             'text': translation,
             'written_at': writtenAt.toUtc().toIso8601String(),
           }),

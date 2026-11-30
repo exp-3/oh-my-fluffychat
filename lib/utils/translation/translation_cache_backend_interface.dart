@@ -22,7 +22,7 @@ enum CacheStore {
   };
 }
 
-const cacheFormatVersion = 4;
+const cacheFormatVersion = 5;
 const activeCacheStores = {
   CacheStore.sharedContents,
   CacheStore.messageRefs,
@@ -39,13 +39,9 @@ const legacyCacheStores = {
 const cacheColumns = <CacheStore, List<String>>{
   CacheStore.sharedContents: [
     'cache_key',
-    'source_binding',
-    'source_language',
     'target_language',
-    'message_type',
     'nonce',
     'ciphertext',
-    'aad',
   ],
   CacheStore.messageRefs: [
     'cache_key',
@@ -78,9 +74,6 @@ const cacheIndexes = <CacheStore, Map<String, List<String>>>{
     'binding': ['source_binding'],
     'content': ['content_key'],
     'user': ['user_id'],
-  },
-  CacheStore.sharedContents: {
-    'binding': ['source_binding'],
   },
   CacheStore.messageRefs: {
     'event': ['room_id', 'event_id'],
