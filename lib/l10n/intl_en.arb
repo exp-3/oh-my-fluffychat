@@ -1376,10 +1376,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 New message in FluffyChat",
+    "newMessageInFluffyChat": "💬 New message in {appName}",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newVerificationRequest": "New verification request!",
     "@newVerificationRequest": {

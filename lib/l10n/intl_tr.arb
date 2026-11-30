@@ -1115,10 +1115,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 FluffyChat'te yeni mesaj",
+    "newMessageInFluffyChat": "💬 {appName} uygulamasında yeni mesaj",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newVerificationRequest": "Yeni doğrulama isteği!",
     "@newVerificationRequest": {

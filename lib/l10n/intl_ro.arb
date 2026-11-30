@@ -1402,10 +1402,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Mesaj nou în FluffyChat",
+    "newMessageInFluffyChat": "💬 Mesaj nou în {appName}",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "sentAPicture": "🖼️ {username} a trimis o poză",
     "@sentAPicture": {

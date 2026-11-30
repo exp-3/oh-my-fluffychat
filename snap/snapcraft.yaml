@@ -1,5 +1,5 @@
 name: fluffychat
-title: FluffyChat Matrix Messenger
+title: FluffyChat+
 base: core24
 adopt-info: fluffychat
 license: AGPL-3.0
@@ -41,9 +41,9 @@ description: |
 
   FluffyChat is a non-profit project based on open standards and driven entirely by volunteers. Infrastructure is funded by donations, and participation is open to everyone.
 
-  Join the community: https://matrix.to/#/#fluffy-space:matrix.org
-  Website: http://fluffychat.im
-  Microblog: https://troet.cafe/@krille
+  Project: https://github.com/exp-3/oh-my-fluffychat
+  Downloads: https://github.com/exp-3/oh-my-fluffychat/releases
+  Issues: https://github.com/exp-3/oh-my-fluffychat/issues
 
 grade: stable
 confinement: strict

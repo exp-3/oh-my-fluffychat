@@ -150,7 +150,7 @@ class MatrixState extends State<Matrix> {
     }
     final candidate = _loginClientCandidate ??=
         await ClientManager.createClient(
-            '${AppSettings.applicationName.value}-${DateTime.now().millisecondsSinceEpoch}',
+            ClientManager.generateClientName(),
             store,
           )
           ..onLoginStateChanged.stream

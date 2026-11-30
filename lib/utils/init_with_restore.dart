@@ -63,13 +63,13 @@ extension InitWithRestoreExtension on Client {
         ? await getAppSecureStorage()
         : null;
     await storage?.delete(
-      key: '${AppSettings.applicationName.value}_session_backup_$clientName',
+      key: '${AppSettings.productName.value}_session_backup_$clientName',
     );
   }
 
   Future<void> initWithRestore({void Function()? onMigration}) async {
     final storageKey =
-        '${AppSettings.applicationName.value}_session_backup_$clientName';
+        '${AppSettings.productName.value}_session_backup_$clientName';
     final storage = PlatformInfos.isMobile || PlatformInfos.isLinux
         ? await getAppSecureStorage()
         : null;

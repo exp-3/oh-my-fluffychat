@@ -60,7 +60,7 @@ Source: fluffychat
 
 Package: fluffychat
 Architecture: any
-Description: Matrix messenger with end-to-end encryption
+Description: The cutest instant messenger in the [matrix]
 EOF
 
 elf_files=("-e$app_dir/fluffychat")
@@ -99,7 +99,7 @@ Maintainer: Oh-My-FluffyChat contributors <noreply@github.com>
 Depends: $dependencies
 Installed-Size: $installed_size
 Homepage: https://github.com/exp-3/oh-my-fluffychat
-Description: Matrix messenger with end-to-end encryption
+Description: The cutest instant messenger in the [matrix]
  Chat with friends using the decentralized Matrix network.
 EOF
 chmod 644 "$package_dir/DEBIAN/control"

@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import 'package:async/async.dart';
+import 'package:fluffychat/utils/legacy_migration.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -14,6 +15,9 @@ import 'package:matrix/matrix_api_lite/utils/logs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final ValueNotifier<bool> messageBubbleGradientNotifier = ValueNotifier(true);
+final ValueNotifier<String> applicationNameNotifier = ValueNotifier(
+  LegacyMigration.applicationDefault,
+);
 
 enum AppSettings<T> {
   textMessageMaxLength<int>('textMessageMaxLength', 16384),
@@ -59,7 +63,14 @@ enum AppSettings<T> {
   ),
   displayChatDetailsColumn('chat.fluffy.display_chat_details_column', false),
   // AppConfig-mirrored settings
-  applicationName<String>('chat.fluffy.application_name', 'FluffyChat'),
+  productName<String>(
+    LegacyMigration.productNameKey,
+    LegacyMigration.legacyProductDefault,
+  ),
+  applicationName<String>(
+    LegacyMigration.applicationNameKey,
+    LegacyMigration.applicationDefault,
+  ),
   defaultHomeserver<String>('chat.fluffy.default_homeserver', 'matrix.org'),
   // colorSchemeSeed stored as ARGB int
   colorSchemeSeedInt<int>('chat.fluffy.color_scheme_seed', 0xFF5625BA),
@@ -99,10 +110,12 @@ enum AppSettings<T> {
 
   static SharedPreferences get store => _store!;
   static SharedPreferences? _store;
+  static Future<SharedPreferences>? _initializing;
 
   static Map<String, Object?>? _platformConfiguration;
 
   T get defaultValue {
+    if (this == AppSettings.productName) return _defaultValue;
     final platformConfig = _platformConfiguration?[name];
     if (platformConfig is T) return platformConfig;
     return _defaultValue;
@@ -110,16 +123,36 @@ enum AppSettings<T> {
 
   static Future<void> reset({bool loadWebConfigFile = true}) async {
     for (final setting in AppSettings.values) {
+      if (setting == AppSettings.productName) continue;
       await AppSettings.store.remove(setting.key);
     }
+    applicationNameNotifier.value = AppSettings.applicationName.value;
     messageBubbleGradientNotifier.value =
         AppSettings.messageBubbleGradient.defaultValue;
     await init(loadWebConfigFile: loadWebConfigFile);
   }
 
   static Future<SharedPreferences> init({bool loadWebConfigFile = true}) async {
+    final initializing = _initializing;
+    if (initializing != null) return initializing;
     if (AppSettings._store != null) return AppSettings.store;
 
+    final operation = _initialize(loadWebConfigFile: loadWebConfigFile);
+    _initializing = operation;
+    try {
+      return await operation;
+    } catch (_) {
+      _store = null;
+      _platformConfiguration = null;
+      rethrow;
+    } finally {
+      _initializing = null;
+    }
+  }
+
+  static Future<SharedPreferences> _initialize({
+    required bool loadWebConfigFile,
+  }) async {
     final store = AppSettings._store = await SharedPreferences.getInstance();
     messageBubbleGradientNotifier.value =
         Result(
@@ -167,6 +200,16 @@ enum AppSettings<T> {
         Logs().v('[ConfigLoader] config.json not found', e);
       }
     }
+
+    final configuredApplicationName =
+        _platformConfiguration?['applicationName'];
+    await LegacyMigration.migrateSettings(
+      store,
+      configuredApplicationName: configuredApplicationName is String
+          ? configuredApplicationName
+          : null,
+    );
+    applicationNameNotifier.value = AppSettings.applicationName.value;
 
     // Web configuration may provide a value for this preference when the
     // local store did not contain one yet, so refresh the notifier after the
@@ -234,7 +277,12 @@ extension AppSettingsStringExtension on AppSettings<String> {
     return value.asValue?.value ?? defaultValue;
   }
 
-  Future<void> setItem(String value) => AppSettings.store.setString(key, value);
+  Future<void> setItem(String value) async {
+    await AppSettings.store.setString(key, value);
+    if (this == AppSettings.applicationName) {
+      applicationNameNotifier.value = value;
+    }
+  }
 }
 
 extension AppSettingsIntExtension on AppSettings<int> {

@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fluffychat/utils/legacy_migration.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
@@ -495,14 +496,15 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       // SDK clients can keep syncing while the router is gated. Subscribe
       // before reading the archive so edits and redactions queue cleanup.
       attachClients(clients);
-      if (await cache.needsUpgrade()) {
-        await onUpgrade();
-        await cache.upgrade(
+      await LegacyMigration.migrateTranslationCache(
+        needsUpgrade: cache.needsUpgrade,
+        onUpgrade: onUpgrade,
+        upgrade: () => cache.upgrade(
           (userId, roomId, eventId) =>
               _localSource(userId, roomId, eventId, strict: true),
           userIds: startupUserIds.values.toSet(),
-        );
-      }
+        ),
+      );
     } finally {
       try {
         // Do not drain inside upgrade: its serial cache operation must finish

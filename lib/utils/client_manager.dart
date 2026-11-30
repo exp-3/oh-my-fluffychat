@@ -25,6 +25,14 @@ import 'matrix_sdk_extensions/flutter_matrix_dart_sdk_database/cipher.dart';
 
 abstract class ClientManager {
   static const String clientNamespace = 'im.fluffychat.store.clients';
+  static int _lastClientTimestamp = 0;
+
+  static String generateClientName() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final timestamp = now > _lastClientTimestamp ? now : _lastClientTimestamp + 1;
+    _lastClientTimestamp = timestamp;
+    return '${AppSettings.productName.value}-$timestamp';
+  }
 
   static Future<List<Client>> getClients({
     bool initialize = true,
@@ -40,7 +48,7 @@ abstract class ClientManager {
       await store.remove(clientNamespace);
     }
     if (clientNames.isEmpty) {
-      clientNames.add(PlatformInfos.appDisplayName);
+      clientNames.add(generateClientName());
       await store.setStringList(clientNamespace, clientNames.toList());
     }
     final createdClients = <Client>[];

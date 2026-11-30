@@ -1191,10 +1191,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Teachtaireacht nua in FluffyChat",
+    "newMessageInFluffyChat": "💬 Teachtaireacht nua in {appName}",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "logInTo": "Logáil isteach chuig {homeserver}",
     "@logInTo": {

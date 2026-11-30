@@ -1093,10 +1093,14 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "Nova mesaĝo en FluffyChat",
+    "newMessageInFluffyChat": "Nova mesaĝo en {appName}",
     "@newMessageInFluffyChat": {
         "type": "String",
-        "placeholders": {}
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     },
     "newVerificationRequest": "Nova kontrolpeto!",
     "@newVerificationRequest": {

@@ -72,6 +72,8 @@ The macOS app uses the identifier `chat.fluffy.promax` and installs as `Oh-My-Fl
 
 On first use, macOS keeps any existing traditional keychain entries for this app. Otherwise it checks the Data Protection Keychain with a temporary write/read/delete probe and falls back to the traditional keychain only when Apple keychain authorization is missing. The selected backend is saved in plaintext in `secure_storage.json` within the application support directory; this file contains no secrets. Later launches reuse that choice without probing or switching backends, including after signing changes. Signing out, resetting settings, and resetting a database keep this choice. Keychain lock, authentication, or mode-file errors stop initialization and open the recovery page instead of selecting a different backend or creating an unencrypted database.
 
+New native account databases use `<productName>-<timestamp>.sqlite`, while existing registered database names remain supported and are not renamed.
+
 If an existing encrypted database's key is unavailable, initialization stops and preserves the database for recovery. A full-screen recovery page explains secure storage, key access, database opening, and other initialization failures, with retry and copyable technical details. Reset requires confirmation on that page and is unavailable while secure storage or the database key cannot be accessed.
 
 When a prerelease provides debug artifacts, download them from its corresponding [Release Builds workflow run](https://github.com/exp-3/oh-my-fluffychat/actions/workflows/release.yaml). These artifacts are retained temporarily.
