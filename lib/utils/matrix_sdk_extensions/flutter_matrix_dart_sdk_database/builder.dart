@@ -20,6 +20,7 @@ import 'package:universal_html/html.dart' as html;
 import 'cipher.dart';
 import 'failure.dart';
 import 'reset_database_store.dart';
+import 'sdk_secure_storage.dart';
 
 export 'failure.dart';
 
@@ -95,8 +96,12 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
     return await MatrixSdkDatabase.init(clientName);
   }
 
-  if (PlatformInfos.isMacOS) await getDatabaseSecureStorage();
+  return coordinateDatabaseInitialization(
+    () => _constructNativeDatabase(clientName),
+  );
+}
 
+Future<MatrixSdkDatabase> _constructNativeDatabase(String clientName) async {
   final path = await _getDatabasePath(clientName);
 
   // import the SQLite / SQLCipher shared objects / dynamic libraries
@@ -106,6 +111,7 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
   databaseFactory = factory;
 
   final cipher = await getDatabaseCipher(
+    databaseState: () => _getDatabaseState(clientName),
     requiresExistingCipher: () => _requiresExistingCipher(clientName),
   );
 
@@ -116,9 +122,14 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
 
   late final Database database;
   try {
-    final helper = cipher == null
+    final password = cipher.password;
+    final helper = password == null
         ? null
-        : SQfLiteEncryptionHelper(factory: factory, path: path, cipher: cipher);
+        : SQfLiteEncryptionHelper(
+            factory: factory,
+            path: path,
+            cipher: password,
+          );
     await helper?.ensureDatabaseFileEncrypted();
 
     final openDatabaseOptions = OpenDatabaseOptions(
@@ -139,34 +150,35 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
     );
   }
 
-  final secureStorage = cipher == null
-      ? null
-      : await getDatabaseSecureStorage();
-
   try {
-    return await MatrixSdkDatabase.init(
+    final secureStorage = DatabaseSdkSecureStorage(
+      clientName: clientName,
+      preferences: AppSettings.store,
+      storage: cipher.secureStorage,
+    );
+    final sdkDatabase = await MatrixSdkDatabase.init(
       clientName,
       database: database,
       maxFileSize: 1000 * 1000 * 10,
       fileStorageLocation: fileStorageLocation?.uri,
       deleteFilesAfterDuration: const Duration(days: 30),
-      secureStorage: secureStorage == null
-          ? null
-          : (
-              read: (key) => _accessSecureStorage(
-                clientName,
-                () => secureStorage.read(key: key),
-              ),
-              write: (key, value) => _accessSecureStorage(
-                clientName,
-                () => secureStorage.write(key: key, value: value),
-              ),
-              delete: (key) => _accessSecureStorage(
-                clientName,
-                () => secureStorage.delete(key: key),
-              ),
-            ),
+      secureStorage: (
+        read: (key) => _accessSecureStorage(
+          clientName,
+          () => secureStorage.callbacks.read(key),
+        ),
+        write: (key, value) => _accessSecureStorage(
+          clientName,
+          () => secureStorage.callbacks.write(key, value),
+        ),
+        delete: (key) => _accessSecureStorage(
+          clientName,
+          () => secureStorage.callbacks.delete(key),
+        ),
+      ),
     );
+    await secureStorage.initialize(sdkDatabase);
+    return sdkDatabase;
   } catch (e, s) {
     try {
       await database.close();
@@ -224,6 +236,27 @@ Future<String> _getDatabasePath(String clientName) async {
   return join(databaseDirectory, '$clientName.sqlite');
 }
 
+Future<DatabaseFileState> _getDatabaseState(String clientName) async {
+  final path = await _getDatabasePath(clientName);
+  final currentState = await _readDatabaseState(path);
+  if (currentState != DatabaseFileState.absent) return currentState;
+  return _readDatabaseState(await _getLegacyDatabasePath(clientName));
+}
+
+Future<DatabaseFileState> _readDatabaseState(String path) async {
+  final file = File(path);
+  if (!await file.exists()) return DatabaseFileState.absent;
+  final reader = await file.open();
+  try {
+    final header = await reader.read(16);
+    return listEquals(header, 'SQLite format 3\u0000'.codeUnits)
+        ? DatabaseFileState.plaintext
+        : DatabaseFileState.encrypted;
+  } finally {
+    await reader.close();
+  }
+}
+
 Future<bool> _requiresExistingCipher(String clientName) async {
   final clientNames = {
     ...?AppSettings.store.getStringList(ClientManager.clientNamespace),
@@ -235,15 +268,8 @@ Future<bool> _requiresExistingCipher(String clientName) async {
       await _getLegacyDatabasePath(name),
     };
     for (final path in paths) {
-      final file = File(path);
-      if (!await file.exists()) continue;
-
-      final reader = await file.open();
-      try {
-        final header = await reader.read(16);
-        if (!listEquals(header, 'SQLite format 3\u0000'.codeUnits)) return true;
-      } finally {
-        await reader.close();
+      if (await _readDatabaseState(path) == DatabaseFileState.encrypted) {
+        return true;
       }
     }
   }

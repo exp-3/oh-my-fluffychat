@@ -30,7 +30,9 @@ abstract class ClientManager {
 
   static String generateClientName() {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final timestamp = now > _lastClientTimestamp ? now : _lastClientTimestamp + 1;
+    final timestamp = now > _lastClientTimestamp
+        ? now
+        : _lastClientTimestamp + 1;
     _lastClientTimestamp = timestamp;
     return '${AppSettings.productName.value}-$timestamp';
   }
@@ -231,7 +233,11 @@ abstract class ClientManager {
     }
   }
 
-  static Future<bool> sendInitNotification(String title, String body) async {
+  static Future<bool> sendInitNotification(
+    String title,
+    String body, {
+    int id = 0,
+  }) async {
     if (!_notificationsInitialized) return false;
     try {
       if (kIsWeb &&
@@ -239,7 +245,7 @@ abstract class ClientManager {
         return false;
       }
       await FlutterLocalNotificationsPlugin().show(
-        id: 0,
+        id: id,
         title: title,
         body: body,
         notificationDetails: const NotificationDetails(

@@ -61,6 +61,28 @@ void main() {
     expect(received, [response]);
   });
 
+  test('startup warnings can use separate notification IDs', () async {
+    await ClientManager.initializeNotifications(
+      onDidReceiveNotificationResponse: (_) {},
+    );
+
+    expect(
+      await ClientManager.sendInitNotification('Plaintext database', ''),
+      isTrue,
+    );
+    expect(
+      await ClientManager.sendInitNotification(
+        'Database key storage unavailable',
+        '',
+        id: 1,
+      ),
+      isTrue,
+    );
+
+    expect(notifications.shownIds, [0, 1]);
+    expect(notifications.initializeCalls, 1);
+  });
+
   for (final throwOnInitialize in [false, true]) {
     test(
       'failed initialization (${throwOnInitialize ? 'exception' : 'false'})',
@@ -116,6 +138,7 @@ void main() {
 class _RecordingNotifications extends AndroidFlutterLocalNotificationsPlugin {
   var initializeCalls = 0;
   var showCalls = 0;
+  final shownIds = <int>[];
   var initializeResult = true;
   Object? initializeError;
   Object? showError;
@@ -146,6 +169,7 @@ class _RecordingNotifications extends AndroidFlutterLocalNotificationsPlugin {
     String? payload,
   }) async {
     showCalls++;
+    shownIds.add(id);
     final error = showError;
     if (error != null) throw error;
   }
