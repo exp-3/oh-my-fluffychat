@@ -9,10 +9,20 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../matrix_sdk_extensions/flutter_matrix_dart_sdk_database/cipher.dart';
 import 'translation_cache_backend_interface.dart';
 
-TranslationCacheBackend createTranslationCacheBackend() =>
-    NativeTranslationCacheBackend();
+TranslationCacheBackend createTranslationCacheBackend({bool legacy = false}) =>
+    NativeTranslationCacheBackend(legacy: legacy);
+
+Future<String?> translationDatabasePassword() =>
+    coordinateDatabaseInitialization(() async {
+      final cipher = await getDatabaseCipher(
+        databaseState: () async => DatabaseFileState.encrypted,
+        requiresExistingCipher: () async => true,
+      );
+      return cipher.password;
+    });
 
 class NativeTranslationCacheBackend implements TranslationCacheBackend {
   static final _coordination = <String, Future<void>>{};
@@ -20,16 +30,20 @@ class NativeTranslationCacheBackend implements TranslationCacheBackend {
   int? _openedVersion;
   String? _path;
   final DatabaseFactory _factory;
+  final bool legacy;
   final Map<String, Set<String>> _columns = {};
   NativeTranslationCacheBackend({
     String? databasePath,
     DatabaseFactory? factory,
+    this.legacy = false,
   }) : _path = databasePath,
        _factory = factory ?? createDatabaseFactoryFfi();
 
   Future<String> get _databasePath async => _path ??= path.join(
     (await getApplicationSupportDirectory()).path,
-    'fluffychat_translation_cache.db',
+    legacy
+        ? 'fluffychat_translation_cache.db'
+        : 'fluffychat_translation_cache_v5.db',
   );
   @override
   bool get supported => true;
@@ -167,6 +181,10 @@ class NativeTranslationCacheBackend implements TranslationCacheBackend {
       ),
     );
     _openedVersion = await _database!.getVersion();
+    if (legacy && _openedVersion! > 4) {
+      await close();
+      throw StateError('Unsupported legacy translation cache version');
+    }
     final tables = (await _database!.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
     )).map((row) => row['name']! as String).toSet();
@@ -176,6 +194,13 @@ class NativeTranslationCacheBackend implements TranslationCacheBackend {
       _columns[store.tableName] = (await _database!.rawQuery(
         'PRAGMA table_info(${store.tableName})',
       )).map((row) => row['name']! as String).toSet();
+    }
+    if (legacy &&
+        !_columns.containsKey(CacheStore.translations.tableName) &&
+        !_columns.containsKey(CacheStore.refs.tableName) &&
+        !_columns.containsKey(CacheStore.messageRefs.tableName)) {
+      await close();
+      throw StateError('Unrecognized legacy translation cache schema');
     }
     await _removeEncryptionBackup();
   }

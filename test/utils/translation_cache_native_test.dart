@@ -23,7 +23,7 @@ void main() {
   late Directory directory;
   late String dbPath, databaseKey;
   late MemorySecrets secrets;
-  late NativeTranslationCacheBackend backend;
+  late NativeTranslationCacheBackend backend, legacyBackend;
   late TranslationCache cache;
   late Uint8List master;
   final factory = createDatabaseFactoryFfi();
@@ -40,16 +40,27 @@ void main() {
       databasePath: dbPath,
       factory: factory,
     );
-    cache = TranslationCache(secrets, backend);
+    legacyBackend = NativeTranslationCacheBackend(
+      databasePath: '$dbPath.legacy',
+      factory: factory,
+      legacy: true,
+    );
+    cache = TranslationCache(
+      secrets,
+      backend,
+      legacyBackend,
+      () async => 'shared-main-database-password',
+    );
   });
   tearDown(() async {
     await backend.close();
+    await legacyBackend.close();
     await directory.delete(recursive: true);
   });
 
   Future<void> seedV2(List<CacheRow> rows, {bool encrypt = true}) async {
     final db = await factory.openDatabase(
-      dbPath,
+      '$dbPath.legacy',
       options: OpenDatabaseOptions(
         version: 2,
         onCreate: (db, _) => db.execute(
@@ -66,7 +77,7 @@ nonce TEXT NOT NULL, ciphertext TEXT NOT NULL, source_binding TEXT NOT NULL, aad
     if (encrypt) {
       await SQfLiteEncryptionHelper(
         factory: factory,
-        path: dbPath,
+        path: '$dbPath.legacy',
         cipher: databaseKey,
       ).ensureDatabaseFileEncrypted();
     }
@@ -84,9 +95,9 @@ nonce TEXT NOT NULL, ciphertext TEXT NOT NULL, source_binding TEXT NOT NULL, aad
       'native startup upgrade preserves v2 translation (encrypted: $encrypted)',
       () async {
         await seedV2([legacyEnvelope(master)], encrypt: encrypted);
-        expect(await backend.openExisting(databaseKey), isTrue);
+        expect(await legacyBackend.openExisting(databaseKey), isTrue);
         expect(
-          await backend.transaction(
+          await legacyBackend.transaction(
             (tx) async => tx.hasStore(CacheStore.sharedContents),
           ),
           isFalse,
@@ -94,7 +105,7 @@ nonce TEXT NOT NULL, ciphertext TEXT NOT NULL, source_binding TEXT NOT NULL, aad
         expect(await cache.needsUpgrade(), isTrue);
         if (!encrypted) {
           expect(
-            (await File(dbPath).readAsBytes()).take(16),
+            (await File('$dbPath.legacy').readAsBytes()).take(16),
             utf8.encode('SQLite format 3\u0000'),
           );
         }
@@ -105,6 +116,8 @@ nonce TEXT NOT NULL, ciphertext TEXT NOT NULL, source_binding TEXT NOT NULL, aad
         );
         expect(await cache.needsUpgrade(), isFalse);
         expect(await cache.read(key()), 'legacy');
+        expect(await File('$dbPath.legacy').exists(), isFalse);
+        expect(await legacyBackend.exists(), isFalse);
         expect(
           await backend.transaction(
             (tx) => tx.count(CacheStore.sharedContents),
@@ -120,6 +133,18 @@ nonce TEXT NOT NULL, ciphertext TEXT NOT NULL, source_binding TEXT NOT NULL, aad
       },
     );
   }
+
+  test('native migration deletes the old file without originals', () async {
+    await seedV2([legacyEnvelope(master)]);
+    await cache.upgrade(
+      (_, _, _) async => TranslationLocalSource.unavailable,
+      userIds: ['@alice:test'],
+    );
+    expect(await File('$dbPath.legacy').exists(), isFalse);
+    expect(await legacyBackend.exists(), isFalse);
+    expect(await cache.needsUpgrade(), isFalse);
+    expect(await cache.read(key()), isNull);
+  });
 
   test(
     'native transaction rollback and revision protect deleted message',

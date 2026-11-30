@@ -1199,8 +1199,12 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  String _contentKey(TranslationCacheKey key) =>
-      jsonEncode([key.userId, ...key.identity(key.source)]);
+  String _contentKey(TranslationCacheKey key) => jsonEncode([
+    key.userId,
+    ...key.identity(key.source),
+    key.sourceLanguage,
+    key.messageType,
+  ]);
 
   bool _displayTaskValid(Event event, TranslationCacheKey key) =>
       canTranslateEvent(event) &&
@@ -1500,14 +1504,18 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
 
   void _forgetCacheReads(TranslationCacheKey key) {
     final identity = jsonEncode(key.identity(key.source));
-    _cacheReads.removeWhere(
-      (stateKey, _) =>
-          _observed[stateKey] != null &&
-          jsonEncode(
-                _observed[stateKey]!.identity(_observed[stateKey]!.source),
-              ) ==
-              identity,
-    );
+    for (final entry in _observed.entries) {
+      if (jsonEncode(entry.value.identity(entry.value.source)) != identity) {
+        continue;
+      }
+      _cacheReads.remove(entry.key);
+      final state = _states[entry.key];
+      if (_contentKey(entry.value) != _contentKey(key) &&
+          state != null &&
+          state.value.status != TranslationStatus.loading) {
+        state.value = TranslationResultState.idle;
+      }
+    }
   }
 
   Future<void> _uploadRoaming(

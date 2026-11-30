@@ -15,18 +15,26 @@ external web.IDBFactory? get _indexedDb;
 external web.LockManager? get _locks;
 
 // ignore: unused-code
-TranslationCacheBackend createTranslationCacheBackend() =>
-    WebTranslationCacheBackend();
+TranslationCacheBackend createTranslationCacheBackend({bool legacy = false}) =>
+    WebTranslationCacheBackend(legacy: legacy);
+
+// ignore: unused-code
+Future<String?> translationDatabasePassword() async => null;
 
 class WebTranslationCacheBackend implements TranslationCacheBackend {
-  static const _name = 'fluffychat_translation_cache';
-  static const _marker = 'chat.fluffy.translation.cache_exists';
+  final bool legacy;
+  String get _name => legacy
+      ? 'fluffychat_translation_cache'
+      : 'fluffychat_translation_cache_v5';
+  String get _marker => legacy
+      ? 'chat.fluffy.translation.cache_exists'
+      : 'chat.fluffy.translation.cache_v5_exists';
   web.IDBDatabase? _database;
   final _changes = StreamController<void>.broadcast();
   web.BroadcastChannel? _channel;
   JSFunction? _reactivation;
 
-  WebTranslationCacheBackend() {
+  WebTranslationCacheBackend({this.legacy = false}) {
     try {
       _channel = web.BroadcastChannel('fluffychat.translation.cache');
       _channel!.onmessage = ((web.MessageEvent _) {
@@ -140,6 +148,23 @@ class WebTranslationCacheBackend implements TranslationCacheBackend {
     }).toJS;
     request.onsuccess = ((web.Event _) {
       final db = request.result as web.IDBDatabase;
+      if (legacy &&
+          (db.version > 4 ||
+              ![
+                CacheStore.translations,
+                CacheStore.refs,
+                CacheStore.messageRefs,
+              ].any(
+                (store) => db.objectStoreNames.contains(store.tableName),
+              ))) {
+        db.close();
+        if (!completer.isCompleted) {
+          completer.completeError(
+            StateError('Unrecognized legacy translation cache schema'),
+          );
+        }
+        return;
+      }
       db.onversionchange = ((web.IDBVersionChangeEvent _) {
         db.close();
         if (identical(_database, db)) _database = null;

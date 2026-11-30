@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Oh-My-FluffyChat Project
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -21,6 +22,7 @@ TranslationCacheKey key({
   String event = r'$event',
   String source = 'private source',
   String target = 'en',
+  String sourceLanguage = 'auto',
   String type = 'm.text',
   String model = 'first-model',
   String? originalId,
@@ -29,7 +31,7 @@ TranslationCacheKey key({
   roomId: room,
   eventId: event,
   source: source,
-  sourceLanguage: 'auto',
+  sourceLanguage: sourceLanguage,
   targetLanguage: target,
   messageType: type,
   model: model,
@@ -39,12 +41,13 @@ TranslationCacheKey key({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late MemorySecrets secrets;
-  late MemoryTranslationBackend backend;
+  late MemoryTranslationBackend backend, legacyBackend;
   late TranslationCache cache;
   setUp(() {
     secrets = MemorySecrets();
     backend = MemoryTranslationBackend();
-    cache = TranslationCache(secrets, backend);
+    legacyBackend = MemoryTranslationBackend();
+    cache = TranslationCache(secrets, backend, legacyBackend);
   });
 
   test(
@@ -224,7 +227,7 @@ void main() {
   );
 
   test(
-    'content shares across accounts, rooms and models; languages and types isolate',
+    'content shares across accounts, rooms, models, source languages and types',
     () async {
       await cache.write(key(), 'translated');
       expect(
@@ -237,7 +240,8 @@ void main() {
       expect(backend.records, hasLength(1));
       expect(backend.rows[CacheStore.messageRefs], hasLength(3));
       expect(await cache.read(key(target: 'de')), isNull);
-      expect(await cache.read(key(type: 'm.notice')), isNull);
+      expect(await cache.read(key(type: 'm.notice')), 'translated');
+      expect(await cache.read(key(sourceLanguage: 'zh')), 'translated');
       final persisted = jsonEncode(backend.records);
       expect(persisted, isNot(contains('private source')));
       expect(persisted, isNot(contains('translated')));
@@ -248,6 +252,140 @@ void main() {
     },
   );
 
+  test('V5 ID and ciphertext retain the original-source binding', () async {
+    final root = Uint8List.fromList(List.generate(32, (i) => i));
+    secrets.values[masterKeyName] = base64UrlEncode(root);
+    await cache.write(key(), 'translated');
+    final row = backend.records.single;
+    final idKey = Hmac(
+      sha256,
+      root,
+    ).convert(utf8.encode('fluffychat-translation-v5-id')).bytes;
+    final expectedId = base64UrlEncode(
+      Hmac(
+        sha1,
+        idKey,
+      ).convert(utf8.encode(jsonEncode(['en', 'private source']))).bytes,
+    ).replaceAll('=', '');
+    expect(row['cache_key'], expectedId);
+    expect(expectedId.length, 27);
+    expect(row.keys.toSet(), {
+      'cache_key',
+      'target_language',
+      'nonce',
+      'ciphertext',
+    });
+    final derived = Hmac(sha256, root)
+        .convert(
+          utf8.encode(
+            jsonEncode(['fluffychat-translation-v5-text', 'private source']),
+          ),
+        )
+        .bytes;
+    final cipher = GCMBlockCipher(AESEngine())
+      ..init(
+        false,
+        AEADParameters(
+          KeyParameter(Uint8List.fromList(derived)),
+          128,
+          Uint8List.fromList(base64Url.decode(row['nonce']! as String)),
+          Uint8List.fromList(utf8.encode(jsonEncode([5, expectedId, 'en']))),
+        ),
+      );
+    final payload =
+        jsonDecode(
+              utf8.decode(
+                cipher.process(
+                  Uint8List.fromList(
+                    base64Url.decode(row['ciphertext']! as String),
+                  ),
+                ),
+              ),
+            )
+            as Map<String, Object?>;
+    expect(payload['v'], 5);
+    expect(payload['text'], 'translated');
+    final firstNonce = row['nonce'];
+    await cache.write(key(), 'updated');
+    expect(backend.records.single['nonce'], isNot(firstNonce));
+    expect(await cache.read(key(source: 'different source')), isNull);
+  });
+
+  test(
+    'queued aliases share a transaction but register every reference',
+    () async {
+      await cache.write(key(), 'translated');
+      final before = backend.transactions;
+      final results = await Future.wait([
+        cache.lookup(key()),
+        cache.lookup(
+          key(event: r'$alias', type: 'm.notice', sourceLanguage: 'zh'),
+        ),
+      ]);
+      expect(results.map((result) => result.translation), [
+        'translated',
+        'translated',
+      ]);
+      expect(backend.transactions - before, 1);
+      expect(backend.rows[CacheStore.messageRefs], hasLength(2));
+    },
+  );
+
+  test('one stale write does not reject another item in the batch', () async {
+    final validKey = key(event: r'$valid', source: 'valid source');
+    await cache.write(key(), 'original');
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    var valid = true;
+    backend.beforePutAll = () async {
+      if (entered.isCompleted) return;
+      entered.complete();
+      await release.future;
+    };
+    final writes = Future.wait([
+      expectLater(
+        cache.write(key(), 'expired', isValid: () => valid),
+        throwsStateError,
+      ),
+      cache.write(validKey, 'valid'),
+    ]);
+    await entered.future;
+    valid = false;
+    release.complete();
+    await writes;
+    expect(await cache.read(key()), 'original');
+    expect(await cache.read(validKey), 'valid');
+  });
+
+  test(
+    'main database password is reused and survives cache deletion',
+    () async {
+      secrets.values['database_password'] = 'main-password';
+      final native = TranslationCache(
+        secrets,
+        backend,
+        null,
+        () async => secrets.values['database_password'],
+      );
+      await native.write(key(), 'translated');
+      expect(backend.lastDatabaseKey, 'main-password');
+      expect(secrets.values.containsKey(masterKeyName), isFalse);
+      await native.deleteIfExists();
+      expect(secrets.values['database_password'], 'main-password');
+      final unavailable = TranslationCache(
+        secrets,
+        backend,
+        null,
+        () async => null,
+      );
+      await expectLater(
+        unavailable.write(key(), 'replacement'),
+        throwsStateError,
+      );
+      expect(backend.present, isFalse);
+    },
+  );
+
   test(
     'redaction removes the message for all accounts but retains other references',
     () async {
@@ -255,7 +393,7 @@ void main() {
       await cache.read(key(user: '@bob:test'));
       await cache.read(key(room: '!other:test', event: r'$alias'));
       await cache.write(key(target: 'de'), 'übersetzt');
-      await cache.write(key(type: 'm.notice'), 'notice');
+      await cache.write(key(type: 'm.notice'), 'translated');
       final restarted = TranslationCache(secrets, backend);
       await restarted.invalidateEventIfExists('!room:test', r'$event');
       expect(backend.records, hasLength(1));
@@ -582,7 +720,7 @@ void main() {
     () async {
       final master = Uint8List.fromList(List.generate(32, (i) => i));
       secrets.values[masterKeyName] = base64UrlEncode(master);
-      seedAccountCache(backend, master, [
+      seedAccountCache(legacyBackend, master, [
         accountEnvelope(
           master,
           text: 'older',
@@ -617,7 +755,7 @@ void main() {
   );
 
   test(
-    'startup upgrade discards missing originals and invalid ciphertext',
+    'startup upgrade drops unavailable originals and deletes the legacy database',
     () async {
       final master = Uint8List.fromList(List.generate(32, (i) => i));
       secrets.values[masterKeyName] = base64UrlEncode(master);
@@ -626,7 +764,7 @@ void main() {
         event: r'$corrupt',
         source: 'corrupt source',
       )..['ciphertext'] = 'invalid';
-      seedAccountCache(backend, master, [
+      seedAccountCache(legacyBackend, master, [
         accountEnvelope(master),
         accountEnvelope(master, event: r'$missing', source: 'missing source'),
         corrupt,
@@ -642,7 +780,82 @@ void main() {
       expect(await cache.needsUpgrade(), isFalse);
       expect(await cache.read(key()), 'legacy account translation');
       expect(backend.records, hasLength(1));
-      expect(backend.rows[CacheStore.contents], isEmpty);
+      expect(legacyBackend.rows[CacheStore.contents], isEmpty);
+      expect(legacyBackend.present, isFalse);
+    },
+  );
+
+  test(
+    'V4 types and source languages merge by write time and retain references',
+    () async {
+      final root = Uint8List.fromList(List.generate(32, (i) => i));
+      secrets.values[masterKeyName] = base64UrlEncode(root);
+      seedV4Cache(legacyBackend, root, [
+        (key(), 'older', '2026-01-01T00:00:00Z'),
+        (
+          key(event: r'$other', type: 'm.notice', sourceLanguage: 'zh'),
+          'latest',
+          '2026-02-01T00:00:00Z',
+        ),
+      ]);
+      await cache.upgrade(
+        (_, _, _) async => const TranslationLocalSource.valid('private source'),
+        pageSize: 1,
+      );
+      expect(await cache.read(key()), 'latest');
+      expect(backend.records, hasLength(1));
+      expect(backend.rows[CacheStore.messageRefs], hasLength(2));
+      expect(legacyBackend.present, isFalse);
+    },
+  );
+
+  test('missing originals do not leave a legacy database to retry', () async {
+    final root = Uint8List.fromList(List.generate(32, (i) => i));
+    secrets.values[masterKeyName] = base64UrlEncode(root);
+    seedAccountCache(legacyBackend, root, [accountEnvelope(root)]);
+    await cache.upgrade((_, _, _) async => TranslationLocalSource.unavailable);
+    expect(legacyBackend.present, isFalse);
+    expect(backend.records, isEmpty);
+    expect(backend.rows[CacheStore.messageRefs], isEmpty);
+    expect(await cache.needsUpgrade(), isFalse);
+    await cache.upgrade((_, _, _) async {
+      throw StateError('Deleted legacy cache must not be scanned again');
+    });
+  });
+
+  test(
+    'interrupted migration cannot overwrite a newly refreshed translation',
+    () async {
+      final root = Uint8List.fromList(List.generate(32, (i) => i));
+      secrets.values[masterKeyName] = base64UrlEncode(root);
+      seedV4Cache(legacyBackend, root, [
+        (key(), 'old', '2026-01-01T00:00:00Z'),
+        (
+          key(event: r'$interrupted', type: 'm.notice'),
+          'newer',
+          '2026-02-01T00:00:00Z',
+        ),
+      ]);
+      var writes = 0;
+      backend.beforePutAll = () async {
+        if (++writes == 2) throw StateError('disk full');
+      };
+      await expectLater(
+        cache.upgrade(
+          (_, _, _) async =>
+              const TranslationLocalSource.valid('private source'),
+          pageSize: 1,
+        ),
+        throwsStateError,
+      );
+      expect(legacyBackend.present, isTrue);
+      backend.beforePutAll = null;
+      await cache.write(key(), 'refreshed');
+      await cache.upgrade(
+        (_, _, _) async => const TranslationLocalSource.valid('private source'),
+      );
+      expect(await cache.read(key()), 'refreshed');
+      expect(legacyBackend.present, isFalse);
     },
   );
 
@@ -651,7 +864,7 @@ void main() {
     () async {
       final master = Uint8List.fromList(List.generate(32, (i) => i));
       secrets.values[masterKeyName] = base64UrlEncode(master);
-      seedAccountCache(backend, master, [accountEnvelope(master)]);
+      seedAccountCache(legacyBackend, master, [accountEnvelope(master)]);
       backend.beforePutAll = () async => throw StateError('disk full');
       await expectLater(
         cache.upgrade(
@@ -661,10 +874,10 @@ void main() {
         throwsStateError,
       );
       expect(await cache.needsUpgrade(), isTrue);
-      expect(backend.rows[CacheStore.contents], hasLength(1));
+      expect(legacyBackend.rows[CacheStore.contents], hasLength(1));
 
       backend.beforePutAll = null;
-      await TranslationCache(secrets, backend).upgrade(
+      await TranslationCache(secrets, backend, legacyBackend).upgrade(
         (_, _, _) async => const TranslationLocalSource.valid('private source'),
       );
       expect(await cache.read(key()), 'legacy account translation');
@@ -856,4 +1069,91 @@ CacheRow legacyEnvelope(
       cipher.process(Uint8List.fromList(utf8.encode(text))),
     ),
   };
+}
+
+void seedV4Cache(
+  MemoryTranslationBackend backend,
+  Uint8List master,
+  List<(TranslationCacheKey, String, String)> entries,
+) {
+  backend.present = true;
+  for (final (key, text, writtenAt) in entries) {
+    final binding = base64UrlEncode(
+      Hmac(
+        sha256,
+        master,
+      ).convert(utf8.encode('source-binding:${key.source}')).bytes,
+    );
+    final identity = [
+      binding,
+      key.sourceLanguage,
+      key.targetLanguage,
+      key.messageType,
+    ];
+    final id = base64UrlEncode(
+      Hmac(sha256, master).convert(utf8.encode(jsonEncode(identity))).bytes,
+    );
+    final aad = jsonEncode([3, ...identity]);
+    final hkdf = HKDFKeyDerivator(SHA256Digest())
+      ..init(
+        HkdfParameters(
+          master,
+          32,
+          Uint8List.fromList(sha256.convert(utf8.encode(key.source)).bytes),
+          Uint8List.fromList(utf8.encode('fluffychat-translation-v1')),
+        ),
+      );
+    final derived = Uint8List(32);
+    hkdf.deriveKey(null, 0, derived, 0);
+    final nonce = Uint8List.fromList(
+      sha256.convert(utf8.encode(id)).bytes.take(12).toList(),
+    );
+    final cipher = GCMBlockCipher(AESEngine())
+      ..init(
+        true,
+        AEADParameters(
+          KeyParameter(derived),
+          128,
+          nonce,
+          Uint8List.fromList(utf8.encode(aad)),
+        ),
+      );
+    backend.rows[CacheStore.sharedContents]![id] = {
+      'cache_key': id,
+      'source_binding': binding,
+      'source_language': key.sourceLanguage,
+      'target_language': key.targetLanguage,
+      'message_type': key.messageType,
+      'aad': aad,
+      'nonce': base64UrlEncode(nonce),
+      'ciphertext': base64UrlEncode(
+        cipher.process(
+          Uint8List.fromList(
+            utf8.encode(
+              jsonEncode({'v': 3, 'text': text, 'written_at': writtenAt}),
+            ),
+          ),
+        ),
+      ),
+    };
+    final reference = {
+      'cache_key': jsonEncode([
+        key.userId,
+        key.roomId,
+        key.eventId,
+        key.sourceLanguage,
+        key.targetLanguage,
+        key.messageType,
+      ]),
+      'user_id': key.userId,
+      'room_id': key.roomId,
+      'event_id': key.eventId,
+      'original_event_id': key.originalEventId ?? key.eventId,
+      'source_language': key.sourceLanguage,
+      'target_language': key.targetLanguage,
+      'message_type': key.messageType,
+      'content_key': id,
+    };
+    backend.rows[CacheStore.messageRefs]![reference['cache_key']!] = reference;
+  }
 }
