@@ -1215,6 +1215,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "קוד ה־PIN שגוי. אפשר לנסות שוב בעוד {seconds} שנ׳.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "pin": "קוד pin",
     "@pin": {
         "type": "String",
@@ -1888,14 +1897,6 @@
         "placeholders": {
             "user": {
                 "type": "String"
-            }
-        }
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
             }
         }
     },

@@ -417,6 +417,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "PIN არასწორია. სცადეთ ხელახლა {seconds} წამში.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "archive": "არქივი",
     "@archive": {
         "type": "String",
@@ -1727,14 +1736,6 @@
     "@encryptionNotEnabled": {
         "type": "String",
         "placeholders": {}
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
-            }
-        }
     },
     "@lightTheme": {
         "type": "String",

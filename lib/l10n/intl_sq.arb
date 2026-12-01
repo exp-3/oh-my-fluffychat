@@ -1567,6 +1567,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Kodi PIN është i pasaktë. Riprovoni pas {seconds, plural, one{{seconds} sekonde} other{{seconds} sekondash}}.",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {

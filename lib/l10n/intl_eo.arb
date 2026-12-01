@@ -1261,6 +1261,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Malĝusta PIN-kodo. Provu denove post {seconds} s.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "pleaseEnterYourUsername": "Bonvolu enigi vian uzantonomon",
     "@pleaseEnterYourUsername": {
         "type": "String",
@@ -2083,14 +2092,6 @@
         "placeholders": {
             "user": {
                 "type": "String"
-            }
-        }
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
             }
         }
     },

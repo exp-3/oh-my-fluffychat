@@ -2060,7 +2060,7 @@
     "invite": "Пригласить",
     "inviteGroupChat": "📨 Вас пригласили в групповой чат",
     "invalidInput": "Недопустимый ввод!",
-    "wrongPinEntered": "Wrong pin entered! Try again in {seconds} seconds...",
+    "wrongPinEntered": "Неверный ПИН-код. Повторите попытку через {seconds, plural, one{{seconds} секунду} few{{seconds} секунды} many{{seconds} секунд} other{{seconds} секунд}}.",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {

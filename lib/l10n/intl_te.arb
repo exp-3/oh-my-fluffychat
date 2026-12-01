@@ -1570,6 +1570,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "తప్పు పిన్ నమోదు చేశారు. {seconds, plural, one{{seconds} సెకను} other{{seconds} సెకన్ల}} తర్వాత మళ్లీ ప్రయత్నించండి.",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {

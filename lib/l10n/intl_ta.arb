@@ -886,7 +886,7 @@
     "openLinkInBrowser": "உலாவியில் திறந்த இணைப்பை திறக்கவும்",
     "reportErrorDescription": "😭 ஓ இல்லை. ஏதோ தவறு நடந்தது. நீங்கள் விரும்பினால், இந்த பிழையை டெவலப்பர்களிடம் புகாரளிக்கலாம்.",
     "invite": "அழைக்கவும்",
-    "wrongPinEntered": "தவறான முள் நுழைந்தது! {seconds} விநாடிகளில் மீண்டும் முயற்சிக்கவும் ...",
+    "wrongPinEntered": "தவறான PIN குறியீடு. {seconds, plural, one{{seconds} விநாடி} other{{seconds} விநாடிகள்}} கழித்து மீண்டும் முயலவும்.",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {

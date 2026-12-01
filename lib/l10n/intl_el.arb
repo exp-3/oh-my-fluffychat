@@ -303,6 +303,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Λανθασμένος κωδικός PIN. Δοκιμάστε ξανά σε {seconds} δευτ.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "sendTypingNotifications": "Αποστολή ειδοποιήσεων πληκτρολόγησης",
     "importEmojis": "Εισαγωγή Emojis",
     "confirmMatrixId": "Παρακαλούμε επιβεβαίωσε το Matrix ID σου για να διαγράψεις τον λογαριασμό σου.",
@@ -1566,14 +1575,6 @@
     "@encryptionNotEnabled": {
         "type": "String",
         "placeholders": {}
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
-            }
-        }
     },
     "@lightTheme": {
         "type": "String",

@@ -1498,6 +1498,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Forkert PIN-kode. Prøv igen om {seconds} sek.",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {

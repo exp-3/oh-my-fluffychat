@@ -215,5 +215,14 @@
         }
     },
     "formattedMessages": "Monstra nuntios formatos",
-    "changeTheme": "Aspectus"
+    "changeTheme": "Aspectus",
+    "wrongPinEntered": "Codex PIN falsus est. Iterum tempta {seconds, plural, =1{post {seconds} secundum} other{post {seconds} secunda}}.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    }
 }

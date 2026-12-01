@@ -304,6 +304,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "รหัส PIN ไม่ถูกต้อง โปรดลองใหม่ในอีก {seconds} วินาที",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "sendTypingNotifications": "ส่งการแจ้งเตือนการพิมพ์",
     "importEmojis": "นำเข้าอ๊โมจิ",
     "confirmMatrixId": "กรุณายืนยัน Matrix ID ของคุณเพื่อลบบัญชีของคุณ",
@@ -1527,14 +1536,6 @@
     "@encryptionNotEnabled": {
         "type": "String",
         "placeholders": {}
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
-            }
-        }
     },
     "@lightTheme": {
         "type": "String",

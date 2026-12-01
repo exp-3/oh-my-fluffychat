@@ -1467,6 +1467,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "পিন ভুল হয়েছে। {seconds} সেকেন্ড পরে আবার চেষ্টা করুন।",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {
