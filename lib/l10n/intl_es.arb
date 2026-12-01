@@ -1930,7 +1930,7 @@
             }
         }
     },
-    "messagesStyle": "Mensajes:",
+    "messagesStyle": "Mensajes",
     "chatDescription": "Descripción del chat",
     "storeInAppleKeyChain": "Almacenar en la KeyChain de Apple",
     "hydrate": "Restaurar desde fichero de copia de seguridad",
@@ -2082,7 +2082,7 @@
     "blockUsername": "Ignorar nombre de usuario",
     "noMoreChatsFound": "No se encontraron más chats...",
     "disableEncryptionWarning": "Por motivos de seguridad no es posible deshabilitar el cifrado en un chat si ha sido habilitado previamente.",
-    "setColorTheme": "Poner tema de color:",
+    "setColorTheme": "Poner tema de color",
     "inviteGroupChat": "📨 Invitar a grupo",
     "invalidInput": "¡Entrada no válida!",
     "wrongPinEntered": "¡Pin erróneo! Vuelve a intenrarlo en {seconds} segundos...",
@@ -2094,7 +2094,7 @@
             }
         }
     },
-    "thisDevice": "Este dispositivo:",
+    "thisDevice": "Este dispositivo",
     "verifyOtherDevice": "🔐 Verificar otro dispositivo",
     "chatPermissionsDescription": "Definir el nivel necesario para ciertas acciones en este chat. Los niveles 0, 50 y 100 habitualmente representan usuarios, moderadores y administradores, pero se puede establecer cualquier escala.",
     "updateInstalled": "¡🎉 Actualización {version} instalada!",
@@ -2311,11 +2311,11 @@
     "changeGeneralChatSettings": "Cambiar los ajustes generales de chat",
     "inviteOtherUsers": "Invitar a otros usuarios a este chat",
     "calculatingFileSize": "Calculando tamaño de archivo...",
-    "blur": "Difuminar:",
+    "blur": "Difuminar",
     "continueText": "Continuar",
-    "opacity": "Opacidad:",
+    "opacity": "Opacidad",
     "version": "Versión",
-    "serverInformation": "Información del servidor:",
+    "serverInformation": "Información del servidor",
     "website": "Web",
     "name": "Nombre",
     "passwordRecoverySettings": "Ajustes de recuperación de clave",
@@ -2609,9 +2609,9 @@
         }
     },
     "federationBaseUrl": "URL de la Federación Base",
-    "clientWellKnownInformation": "Información conocida del cliente:",
+    "clientWellKnownInformation": "Información conocida del cliente",
     "baseUrl": "URL Base",
-    "identityServer": "Identidad del Servidor:",
+    "identityServer": "Identidad del Servidor",
     "versionWithNumber": "Versión: {version}",
     "@versionWithNumber": {
         "type": "String",

@@ -105,7 +105,7 @@ abstract class PlatformInfos {
           height: 64,
         ),
       ),
-      applicationName: AppSettings.applicationName.value,
+      applicationName: 'Oh My FluffyChat!',
     );
   }
 }

@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat and Oh-My-Fluffy
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Oh-My-FluffyChat
+# Oh My FluffyChat!
 
 [FluffyChat](https://fluffychat.im) is an open source, nonprofit and cute [[matrix](https://matrix.org)] client written in [Flutter](https://flutter.dev). The goal of the app is to create an easy to use instant messenger which is open source and accessible for everyone.
 
@@ -41,7 +41,7 @@ The source code and distributed binaries are provided "as is", without warrantie
 - 😀 Emoji verification & cross signing
   ... and much more.
 
-## Oh-My-FluffyChat features
+## Oh-My-FluffyChat specials
 
 - 🌐 Manual and automatic message translation, input translation, and customizable bilingual display
 - 🔌 Configurable translation providers using Chat Completions, Responses, or Anthropic Messages APIs

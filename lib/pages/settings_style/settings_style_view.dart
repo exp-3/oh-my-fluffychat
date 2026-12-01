@@ -163,16 +163,6 @@ class SettingsStyleView extends StatelessWidget {
                   ),
                 ),
               ),
-              ValueListenableBuilder<bool>(
-                valueListenable: messageBubbleGradientNotifier,
-                builder: (context, enabled, _) => SwitchListTile.adaptive(
-                  value: enabled,
-                  onChanged: controller.setMessageBubbleGradient,
-                  secondary: const Icon(Icons.gradient_outlined),
-                  title: Text(L10n.of(context).messageBubbleGradient),
-                  contentPadding: const EdgeInsets.only(left: 16, right: 8),
-                ),
-              ),
               StreamBuilder(
                 stream: client.onSync.stream.where(
                   (syncUpdate) =>
@@ -324,29 +314,53 @@ class SettingsStyleView extends StatelessWidget {
                           ),
                         ),
                       ),
+                      ValueListenableBuilder<bool>(
+                        valueListenable: messageBubbleGradientNotifier,
+                        builder: (context, enabled, _) =>
+                            SwitchListTile.adaptive(
+                              value: enabled,
+                              onChanged: controller.setMessageBubbleGradient,
+                              secondary: const Icon(Icons.gradient_outlined),
+                              title: Text(
+                                L10n.of(context).messageBubbleGradient,
+                              ),
+                              contentPadding: const EdgeInsets.only(
+                                left: 16,
+                                right: 8,
+                              ),
+                            ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          SettingsSpacing.inset,
+                          SettingsSpacing.related,
+                          SettingsSpacing.inset,
+                          0,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                L10n.of(context).fontSize,
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                            ),
+                            const SizedBox(width: SettingsSpacing.actions),
+                            Text('× ${AppSettings.fontSizeFactor.value}'),
+                          ],
+                        ),
+                      ),
+                      Slider.adaptive(
+                        min: 0.5,
+                        max: 2.5,
+                        divisions: 20,
+                        value: AppSettings.fontSizeFactor.value,
+                        semanticFormatterCallback: (d) => d.toString(),
+                        onChanged: controller.changeFontSizeFactor,
+                      ),
                       Divider(
                         height: SettingsSpacing.section,
                         color: theme.dividerColor,
-                      ),
-                      ListTile(
-                        title: TextButton.icon(
-                          style: TextButton.styleFrom(
-                            backgroundColor:
-                                theme.colorScheme.secondaryContainer,
-                            foregroundColor:
-                                theme.colorScheme.onSecondaryContainer,
-                          ),
-                          onPressed: controller.setWallpaper,
-                          icon: const Icon(Icons.edit_outlined),
-                          label: Text(L10n.of(context).setWallpaper),
-                        ),
-                        trailing: accountConfig.wallpaperUrl == null
-                            ? null
-                            : IconButton(
-                                icon: const Icon(Icons.delete_outlined),
-                                color: theme.colorScheme.error,
-                                onPressed: controller.deleteChatWallpaper,
-                              ),
                       ),
                       if (accountConfig.wallpaperUrl != null) ...[
                         ListTile(title: Text(L10n.of(context).opacity)),
@@ -370,25 +384,29 @@ class SettingsStyleView extends StatelessWidget {
                           onChangeEnd: controller.saveWallpaperBlur,
                         ),
                       ],
+                      ListTile(
+                        title: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            backgroundColor:
+                                theme.colorScheme.secondaryContainer,
+                            foregroundColor:
+                                theme.colorScheme.onSecondaryContainer,
+                          ),
+                          onPressed: controller.setWallpaper,
+                          icon: const Icon(Icons.edit_outlined),
+                          label: Text(L10n.of(context).setWallpaper),
+                        ),
+                        trailing: accountConfig.wallpaperUrl == null
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.delete_outlined),
+                                color: theme.colorScheme.error,
+                                onPressed: controller.deleteChatWallpaper,
+                              ),
+                      ),
                     ],
                   );
                 },
-              ),
-              Divider(
-                height: SettingsSpacing.section,
-                color: theme.dividerColor,
-              ),
-              ListTile(
-                title: Text(L10n.of(context).fontSize),
-                trailing: Text('× ${AppSettings.fontSizeFactor.value}'),
-              ),
-              Slider.adaptive(
-                min: 0.5,
-                max: 2.5,
-                divisions: 20,
-                value: AppSettings.fontSizeFactor.value,
-                semanticFormatterCallback: (d) => d.toString(),
-                onChanged: controller.changeFontSizeFactor,
               ),
             ],
           ),

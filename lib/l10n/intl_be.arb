@@ -1211,7 +1211,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "messagesStyle": "Паведамленні:",
+    "messagesStyle": "Паведамленні",
     "moderator": "Мадэратар",
     "@moderator": {
         "type": "String",
@@ -1645,7 +1645,7 @@
     "contactServerAdmin": "Звязацца з адміністратарам сервера",
     "contactServerSecurity": "Звязацца з сервернай бяспекай",
     "supportPage": "Падтрымка",
-    "serverInformation": "Серверная інфармацыя:",
+    "serverInformation": "Серверная інфармацыя",
     "name": "Імя",
     "version": "Версія",
     "website": "Сайт",
@@ -2217,7 +2217,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "setColorTheme": "Каляровая схема:",
+    "setColorTheme": "Каляровая схема",
     "invite": "Запрасіць",
     "inviteGroupChat": "📨 Запрашэнне ў групавы чат",
     "invalidInput": "Недапушчальны ўвод!",
@@ -2291,7 +2291,7 @@
     "joinSpace": "Далучыцца да прасторы",
     "publicSpaces": "Публічныя прасторы",
     "addChatOrSubSpace": "Дадаць чат ці пад-прастору",
-    "thisDevice": "Гэта прылада:",
+    "thisDevice": "Гэта прылада",
     "initAppError": "Адбылася памылка пры ініцыялізацыі праграмы",
     "searchIn": "Пошук у чаце \"{chat}\"...",
     "@searchIn": {
@@ -2454,8 +2454,8 @@
     "calculatingFileSize": "Вылічэнне памеру файла...",
     "oneOfYourDevicesIsNotVerified": "Адна з вашых прылад не спраўджана",
     "noticeChatBackupDeviceVerification": "Заўвага: Калі вы падключыце ўсе свае прылады да рэзервовага капіравання, яны аўтаматычна спраўдзяцца.",
-    "blur": "Размыццё:",
-    "opacity": "Празрыстасць:",
+    "blur": "Размыццё",
+    "opacity": "Празрыстасць",
     "setWallpaper": "Задаць шпалеры",
     "notificationRuleMemberEvent": "Падзеі ўдзельніцтва",
     "notificationRuleMemberEventDescription": "Спыніць усе паведамленні пра ўдзельніцтва.",
@@ -2588,9 +2588,9 @@
         }
     },
     "federationBaseUrl": "Асноўны URL федэрацыі",
-    "clientWellKnownInformation": "Client-Well-Known інфармацыя:",
+    "clientWellKnownInformation": "Client-Well-Known інфармацыя",
     "baseUrl": "Базавы URL",
-    "identityServer": "Сервер профілей:",
+    "identityServer": "Сервер профілей",
     "versionWithNumber": "Версія: {version}",
     "@versionWithNumber": {
         "type": "String",
@@ -2909,7 +2909,7 @@
     "loadingMessages": "Загрузка паведамленняў...",
     "buildDoesNotSupportFirebase": "Гэтая зборка не падтрымлівае firebase cloud messaging.",
     "unableToRegisterDeviceForFirebase": "Немагчыма зарэгістраваць прыладу для firebase cloud messaging.",
-    "unifiedPushDistributors": "Дыстрыб'ютары Unified Push:",
+    "unifiedPushDistributors": "Дыстрыб'ютары Unified Push",
     "doubleTapToReact": "Двайны націск для рэакцыі",
     "doubleTapToReactDescription": "Двайны націск на паведамленне, каб адрэагаваць замест выбару тэксту",
     "doubleTapReaction": "Рэакцыя пры двайным ціску",

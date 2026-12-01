@@ -2032,7 +2032,7 @@
     "invalidServerName": "Недопустимое имя сервера",
     "optionalRedactReason": "(Необязательно) Причина редактирования...",
     "redactMessageDescription": "Сообщение будет отредактировано для всех участников. Это необратимо.",
-    "messagesStyle": "Сообщения:",
+    "messagesStyle": "Сообщения",
     "shareInviteLink": "Поделиться приглашением",
     "redactedBy": "{username} отредактировал это событие",
     "@redactedBy": {
@@ -2056,7 +2056,7 @@
         }
     },
     "setChatDescription": "Установить описание чата",
-    "setColorTheme": "Цветовая тема:",
+    "setColorTheme": "Цветовая тема",
     "invite": "Пригласить",
     "inviteGroupChat": "📨 Вас пригласили в групповой чат",
     "invalidInput": "Недопустимый ввод!",
@@ -2125,7 +2125,7 @@
     "leaveEmptyToClearStatus": "Чтобы очистить статус, оставьте поле пустым.",
     "joinSpace": "Присоединиться к пространству",
     "searchForUsers": "Поиск @пользователей...",
-    "thisDevice": "Данное устройство:",
+    "thisDevice": "Данное устройство",
     "initAppError": "Произошла ошибка при запуске приложения",
     "sessionLostBody": "Ваш сеанс утерян. Пожалуйста, сообщите об этой ошибке разработчикам по адресу {url}. Сообщение об ошибке: {error}",
     "@sessionLostBody": {
@@ -2320,7 +2320,7 @@
     "noticeChatBackupDeviceVerification": "Примечание: Если вы подключите все свои устройства к резервному копированию чатов, то они автоматически станут подтверждёнными.",
     "changeTheCanonicalRoomAlias": "Изменить основной общедоступный адрес чата",
     "loginWithMatrixId": "Войти через Matrix ID",
-    "serverInformation": "Информация о сервере:",
+    "serverInformation": "Информация о сервере",
     "noContactInformationProvided": "Сервер не предоставляет никакой правдивой контактной информации",
     "aboutHomeserver": "О сервере {homeserver}",
     "@aboutHomeserver": {
@@ -2339,8 +2339,8 @@
     "italicText": "Italic",
     "unableToJoinChat": "Невозможно присоединиться к чату. Возможно, другая сторона уже закончила разговор.",
     "continueText": "Продолжить",
-    "blur": "Размытие:",
-    "opacity": "Прозрачность:",
+    "blur": "Размытие",
+    "opacity": "Прозрачность",
     "setWallpaper": "Установить обои",
     "manageAccount": "Управление аккаунтом",
     "contactServerAdmin": "Админ сервера",
@@ -2618,9 +2618,9 @@
         }
     },
     "federationBaseUrl": "Основной URL федерации",
-    "clientWellKnownInformation": "Client-Well-Known Информация:",
+    "clientWellKnownInformation": "Client-Well-Known Информация",
     "baseUrl": "URL ссылка базы",
-    "identityServer": "Сервер профилей:",
+    "identityServer": "Сервер профилей",
     "signIn": "Войти",
     "searchOrEnterHomeserverAddress": "Искать или ввести адрес сервера",
     "matrixId": "Идентификатор Matrix",
@@ -2983,7 +2983,7 @@
         }
     },
     "download": "Загрузить",
-    "unifiedPushDistributors": "Дистрибьюторы Unified Push:",
+    "unifiedPushDistributors": "Дистрибьюторы Unified Push",
     "sharedLocation": "Общие геометки",
     "chatSearchSearching": "Поиск сообщений…",
     "chatSearchPaused": "Поиск сообщений приостановлен",

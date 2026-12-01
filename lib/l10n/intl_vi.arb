@@ -532,7 +532,7 @@
     "newSpaceDescription": "Không gian cho phép bạn hợp nhất các cuộc trò chuyện của mình và xây dựng cộng đồng riêng tư hoặc công khai.",
     "disableEncryptionWarning": "Vì lý do bảo mật, bạn không thể tắt tính năng mã hóa trong cuộc trò chuyện đã được bật tính năng này trước đó.",
     "makeAdminDescription": "Khi bạn đặt người dùng này làm quản trị viên, bạn không thể hoàn tác việc này vì khi đó họ sẽ có quyền ngang bạn.",
-    "setColorTheme": "Chọn màu giao diện:",
+    "setColorTheme": "Chọn màu giao diện",
     "openLinkInBrowser": "Mở đường dẫn trong trình duyệt",
     "inviteGroupChat": "📨 Mời nhóm trò chuyện",
     "addToSpace": "Thêm vào không gian",

@@ -334,7 +334,7 @@
             }
         }
     },
-    "setColorTheme": "Iestatīt krāsu izskatu:",
+    "setColorTheme": "Iestatīt krāsu izskatu",
     "commandHint_create": "Izveidot tukšu kopas tērzēšanu\nLai atspējotu šifrēšanu, jāizmanto --no-encryption",
     "@commandHint_create": {
         "type": "String",
@@ -534,7 +534,7 @@
         }
     },
     "youRejectedTheInvitation": "Tu noraidīji uzaicinājumu",
-    "messagesStyle": "Ziņas:",
+    "messagesStyle": "Ziņas",
     "couldNotDecryptMessage": "Nevarēja atšifrēt ziņu: {error}",
     "@couldNotDecryptMessage": {
         "type": "String",
@@ -2191,7 +2191,7 @@
     "leaveEmptyToClearStatus": "Atstāt tukšu, lai notīrītu savu stāvokli.",
     "pleaseChooseAStrongPassword": "Lūgums izvēlēties spēcīgu paroli",
     "passwordIsWrong": "Ievadītā parole ir nepareiza",
-    "thisDevice": "Šī ierīce:",
+    "thisDevice": "Šī ierīce",
     "acceptedKeyVerification": "{sender} apstiprināja atslēgas apliecināšanu",
     "@acceptedKeyVerification": {
         "type": "String",
@@ -2338,12 +2338,12 @@
     "oneOfYourDevicesIsNotVerified": "Viena no ierīcēm nav apliecināta",
     "noticeChatBackupDeviceVerification": "Piezīme: kad visas ierīces tiek savienotas ar tērzēšanu rezerves kopiju, tās tiek automātiski apliecinātas.",
     "continueText": "Turpināt",
-    "blur": "Aizmiglojums:",
+    "blur": "Aizmiglojums",
     "setWallpaper": "Iestatīt ekrāntapeti",
-    "opacity": "Necaurredzamība:",
+    "opacity": "Necaurredzamība",
     "manageAccount": "Pārvaldīt kontu",
     "noContactInformationProvided": "Serveris nesniedz nekādu derīgu saziņas informāciju",
-    "serverInformation": "Informācija par serveri:",
+    "serverInformation": "Informācija par serveri",
     "aboutHomeserver": "Par {homeserver}",
     "@aboutHomeserver": {
         "type": "String",
@@ -2584,9 +2584,9 @@
         }
     },
     "federationBaseUrl": "Federācijas pamata URL",
-    "clientWellKnownInformation": "Client-Well-Known informācija:",
+    "clientWellKnownInformation": "Client-Well-Known informācija",
     "baseUrl": "Pamata URL",
-    "identityServer": "Identitāšu serveris:",
+    "identityServer": "Identitāšu serveris",
     "versionWithNumber": "Versija: {version}",
     "@versionWithNumber": {
         "type": "String",
@@ -2751,7 +2751,7 @@
     "useAppLock": "Izmantot lietotnes aizslēgšanu",
     "unlockWithBiometrics": "Atslēgt ar biometrisko autentificēšanos",
     "resetPin": "Atiestatīt PIN",
-    "unifiedPushDistributors": "Vienotās pašpiegādes nodrošinātāji:",
+    "unifiedPushDistributors": "Vienotās pašpiegādes nodrošinātāji",
     "editImage": "Labot attēlu",
     "@editImage": {
         "type": "String",
