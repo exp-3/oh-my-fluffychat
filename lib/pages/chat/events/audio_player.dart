@@ -22,6 +22,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../utils/matrix_sdk_extensions/event_extension.dart';
 import '../../../widgets/fluffy_chat_app.dart';
 import '../../../widgets/matrix.dart';
+import '../../../widgets/play_pause_icon.dart';
 import 'file_caption.dart';
 
 class AudioPlayerWidget extends StatefulWidget {
@@ -82,9 +83,10 @@ class AudioPlayerState extends State<AudioPlayerWidget> {
                       audioPlayer.play();
                     }
                   },
-                  icon: audioPlayer.playing && !audioPlayer.isAtEndPosition
-                      ? const Icon(Icons.pause_outlined)
-                      : const Icon(Icons.play_arrow_outlined),
+                  icon: PlayPauseIcon(
+                    playing:
+                        audioPlayer.playing && !audioPlayer.isAtEndPosition,
+                  ),
                 ),
               ),
               content: StreamBuilder(
@@ -368,13 +370,14 @@ class AudioPlayerState extends State<AudioPlayerWidget> {
                                   child: Material(
                                     color: widget.color.withAlpha(64),
                                     borderRadius: BorderRadius.circular(64),
-                                    child: Icon(
-                                      audioPlayer?.playing == true &&
-                                              audioPlayer?.isAtEndPosition ==
-                                                  false
-                                          ? Icons.pause_outlined
-                                          : Icons.play_arrow_outlined,
-                                      color: widget.color,
+                                    child: Center(
+                                      child: PlayPauseIcon(
+                                        playing:
+                                            audioPlayer?.playing == true &&
+                                            audioPlayer?.isAtEndPosition ==
+                                                false,
+                                        color: widget.color,
+                                      ),
                                     ),
                                   ),
                                 ),
