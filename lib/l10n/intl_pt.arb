@@ -933,11 +933,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Cópia cifrada de chaves",
+    "chatBackup": "Usar cópia de segurança de chaves na nuvem",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Cópia de segurança",
+    "keyBackupDescription": "Este dispositivo cifra as chaves das tuas conversas antes de guardar uma cópia no teu servidor Matrix. A chave de recuperação fica contigo, por isso o servidor não consegue ler as mensagens apenas com a cópia de segurança. Quem obtiver a cópia poderá ler as mensagens que ela abrange se também obtiver a tua chave de recuperação ou adivinhar a tua senha de recuperação.",
+    "disableKeyBackup": "Desativar a cópia de segurança de chaves na nuvem?",
+    "disableKeyBackupDescription": "Isto apaga do teu servidor as cópias de segurança de chaves da conta e desativa a cópia na nuvem em todos os teus dispositivos. As chaves que já estão nos dispositivos são mantidas. Podes perder o acesso às mensagens cujas chaves só existem na cópia de segurança.",
+    "finishDisablingKeyBackup": "Concluir a desativação da cópia de segurança de chaves na nuvem",
+    "keyBackupMissingSecret": "Esta cópia não tem os dados necessários para a recuperação. Podes criar uma nova cópia desativando e reativando a cópia de segurança na nuvem.",
+    "resetBackupRecoveryKeyDescription": "Isto substitui a tua chave de recuperação e limpa o estado de verificação dos dispositivos. Poderás ter de verificar novamente os teus outros dispositivos.",
+    "restoreDeviceVerificationDescription": "Introduz a senha de recuperação ou a chave de recuperação para verificar este dispositivo.",
+    "deviceVerificationPassphraseDescription": "Escolhe uma senha forte para proteger as tuas chaves de verificação de dispositivos.",
+    "storeDeviceVerificationKeyDescription": "Guarda esta chave de recuperação para verificar novos dispositivos.",
     "@redactedBy": {
         "type": "String",
         "placeholders": {

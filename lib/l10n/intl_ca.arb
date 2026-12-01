@@ -1520,11 +1520,21 @@
         "type": "String",
         "placeholder": {}
     },
-    "chatBackup": "Còpia xifrada de claus",
+    "chatBackup": "Fes servir la còpia de claus al núvol",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Còpia de seguretat",
+    "keyBackupDescription": "Aquest dispositiu xifra les claus dels teus xats abans de desar-ne una còpia de seguretat al teu servidor de Matrix. La clau de recuperació queda en mans teves, de manera que el servidor no pot llegir els missatges només amb la còpia. Si algú aconsegueix la còpia i també obté la teva clau de recuperació o endevina la contrasenya de recuperació, podria llegir els missatges que cobreix la còpia.",
+    "disableKeyBackup": "Desactivar la còpia de claus al núvol?",
+    "disableKeyBackupDescription": "S’eliminaran les còpies de seguretat de les claus del compte del teu servidor i s’aturarà la còpia de claus al núvol en tots els teus dispositius. Es conservaran les claus que ja hi hagi als dispositius. Podries perdre l’accés als missatges amb claus desades només a la còpia de seguretat.",
+    "finishDisablingKeyBackup": "Acaba de desactivar la còpia de claus al núvol",
+    "keyBackupMissingSecret": "A aquesta còpia de seguretat li falta la informació de recuperació. Pots crear-ne una de nova desactivant i tornant a activar la còpia al núvol.",
+    "resetBackupRecoveryKeyDescription": "Això substituirà la clau de recuperació i restablirà la verificació dels dispositius. És possible que hagis de tornar a verificar els altres dispositius.",
+    "restoreDeviceVerificationDescription": "Introdueix la contrasenya o la clau de recuperació per verificar aquest dispositiu.",
+    "deviceVerificationPassphraseDescription": "Tria una contrasenya robusta per protegir les claus de verificació dels dispositius.",
+    "storeDeviceVerificationKeyDescription": "Desa aquesta clau de recuperació per verificar dispositius nous.",
     "blocked": "Blocat",
     "@blocked": {
         "type": "String",

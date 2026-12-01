@@ -181,13 +181,13 @@ class SettingsView extends StatelessWidget {
                   );
                 },
               ),
-              SwitchListTile.adaptive(
-                controlAffinity: ListTileControlAffinity.trailing,
-                value: controller.cryptoIdentityConnected == true,
-                secondary: const Icon(Icons.backup_outlined),
-                title: Text(L10n.of(context).chatBackup),
-                onChanged: controller.firstRunBootstrapAction,
-                contentPadding: EdgeInsets.only(left: 16, right: 8),
+              ListTile(
+                leading: const Icon(Icons.backup_outlined),
+                title: Text(L10n.of(context).backupSettings),
+                tileColor: activeRoute.startsWith('/rooms/settings/backup')
+                    ? theme.colorScheme.surfaceContainerHigh
+                    : null,
+                onTap: () => context.go('/rooms/settings/backup'),
               ),
               FutureBuilder(
                 future: Result.capture(
@@ -285,12 +285,13 @@ class SettingsView extends StatelessWidget {
                     ? theme.colorScheme.surfaceContainerHigh
                     : null,
               ),
-              ListTile(
-                leading: const Icon(Icons.favorite, color: Colors.red),
-                title: Text(L10n.of(context).supportFluffyChat),
-                trailing: const Icon(Icons.open_in_new_outlined),
-                onTap: () => launchUrlString(AppConfig.helpUrl),
-              ),
+              if (AppSettings.showSupportFluffyChat.value)
+                ListTile(
+                  leading: const Icon(Icons.favorite, color: Colors.red),
+                  title: Text(L10n.of(context).supportFluffyChat),
+                  trailing: const Icon(Icons.open_in_new_outlined),
+                  onTap: () => launchUrlString(AppConfig.helpUrl),
+                ),
               Divider(
                 height: SettingsSpacing.section,
                 color: theme.dividerColor,

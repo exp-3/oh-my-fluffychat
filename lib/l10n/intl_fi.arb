@@ -449,11 +449,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Avainten salattu varmuuskopio",
+    "chatBackup": "Käytä avainten pilvivarmuuskopiointia",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Varmuuskopiointi",
+    "keyBackupDescription": "Tämä laite salaa keskusteluavaimesi ennen niiden varmuuskopiointia Matrix-kotipalvelimellesi. Palautusavain pysyy hallussasi, joten palvelin ei voi lukea viestejä pelkän varmuuskopion avulla. Jos joku saa varmuuskopion haltuunsa ja saa myös palautusavaimesi tai arvaa palautussalalauseesi, hän voi lukea viestit, joiden avaimet ovat varmuuskopiossa.",
+    "disableKeyBackup": "Poistetaanko avainten pilvivarmuuskopiointi käytöstä?",
+    "disableKeyBackupDescription": "Tämä poistaa tilisi avainten varmuuskopiot kotipalvelimeltasi ja lopettaa avainten pilvivarmuuskopioinnin kaikilta laitteiltasi. Laitteillasi jo olevat avaimet säilytetään. Saatat menettää pääsyn viesteihin, joiden avaimet ovat vain varmuuskopiossa.",
+    "finishDisablingKeyBackup": "Viimeistele avainten pilvivarmuuskopioinnin poistaminen käytöstä",
+    "keyBackupMissingSecret": "Tästä varmuuskopiosta puuttuvat palautustiedot. Voit luoda uuden varmuuskopion poistamalla pilvivarmuuskopioinnin käytöstä ja ottamalla sen uudelleen käyttöön.",
+    "resetBackupRecoveryKeyDescription": "Tämä vaihtaa palautusavaimesi ja nollaa laitteiden vahvistuksen. Saatat joutua vahvistamaan muut laitteesi uudelleen.",
+    "restoreDeviceVerificationDescription": "Vahvista tämä laite kirjoittamalla palautussalalause tai palautusavain.",
+    "deviceVerificationPassphraseDescription": "Valitse vahva salalause suojaamaan laitteiden vahvistusavaimia.",
+    "storeDeviceVerificationKeyDescription": "Säilytä tämä palautusavain uusien laitteiden vahvistamista varten.",
     "chatDetails": "Keskustelun tiedot",
     "@chatDetails": {
         "type": "String",

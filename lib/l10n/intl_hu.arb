@@ -1528,11 +1528,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Titkosított kulcsmentés",
+    "chatBackup": "Felhőalapú kulcsmentés használata",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Biztonsági mentés",
+    "keyBackupDescription": "Ez az eszköz titkosítja a csevegések kulcsait, mielőtt biztonsági mentést készít róluk a Matrix-kiszolgálón. A visszaállítási kulcs Önnél marad, így a kiszolgáló pusztán a mentésből nem tudja elolvasni az üzeneteket. Aki megszerzi a mentést, és a visszaállítási kulcsához is hozzájut vagy kitalálja a visszaállítási jelmondatát, elolvashatja a mentésben szereplő kulcsokhoz tartozó üzeneteket.",
+    "disableKeyBackup": "Kikapcsolja a felhőalapú kulcsmentést?",
+    "disableKeyBackupDescription": "Ezzel törli a fiók kulcsmentéseit a Matrix-kiszolgálóról, és minden eszközén leállítja a felhőalapú kulcsmentést. Az eszközein már meglévő kulcsok megmaradnak. Elveszítheti a hozzáférést azokhoz az üzenetekhez, amelyek kulcsai csak a mentésben vannak meg.",
+    "finishDisablingKeyBackup": "A felhőalapú kulcsmentés kikapcsolásának befejezése",
+    "keyBackupMissingSecret": "Ebből a mentésből hiányoznak a visszaállítási adatok. Új mentést indíthat a felhőalapú mentés ki-, majd újbóli bekapcsolásával.",
+    "resetBackupRecoveryKeyDescription": "Ez lecseréli a visszaállítási kulcsot, és alaphelyzetbe állítja az eszközök ellenőrzését. Előfordulhat, hogy újra ellenőriznie kell a többi eszközét.",
+    "restoreDeviceVerificationDescription": "Az eszköz ellenőrzéséhez adja meg a visszaállítási jelmondatát vagy kulcsát.",
+    "deviceVerificationPassphraseDescription": "Válasszon erős jelmondatot az eszközök ellenőrzésére szolgáló kulcsok védelméhez.",
+    "storeDeviceVerificationKeyDescription": "Mentse el ezt a visszaállítási kulcsot az új eszközök ellenőrzéséhez.",
     "ignore": "Figyelmen kívül hagyás",
     "@ignore": {
         "type": "String",

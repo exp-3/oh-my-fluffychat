@@ -474,11 +474,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Sauvegarde chiffrée des clés",
+    "chatBackup": "Utiliser la sauvegarde des clés dans le cloud",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Sauvegarde",
+    "keyBackupDescription": "Cet appareil chiffre les clés de vos conversations avant de les sauvegarder sur votre serveur Matrix. Vous gardez votre clé de récupération. Ainsi, le serveur ne peut pas lire les messages à partir de la seule sauvegarde. Toute personne qui obtient la sauvegarde et met aussi la main sur votre clé de récupération ou devine votre phrase de passe de récupération pourrait lire les messages couverts par cette sauvegarde.",
+    "disableKeyBackup": "Désactiver la sauvegarde des clés dans le cloud ?",
+    "disableKeyBackupDescription": "Cette action supprimera les sauvegardes des clés de votre compte de votre serveur et désactivera la sauvegarde des clés dans le cloud pour tous vos appareils. Les clés déjà présentes sur vos appareils seront conservées. Vous pourriez perdre l’accès aux messages dont les clés se trouvent uniquement dans la sauvegarde.",
+    "finishDisablingKeyBackup": "Terminer la désactivation de la sauvegarde des clés dans le cloud",
+    "keyBackupMissingSecret": "Les informations de récupération de cette sauvegarde sont manquantes. Pour créer une nouvelle sauvegarde, désactivez puis réactivez la sauvegarde dans le cloud.",
+    "resetBackupRecoveryKeyDescription": "Cette action remplacera votre clé de récupération et réinitialisera la vérification des appareils. Il vous faudra peut-être vérifier à nouveau vos autres appareils.",
+    "restoreDeviceVerificationDescription": "Saisissez votre phrase de passe ou votre clé de récupération pour vérifier cet appareil.",
+    "deviceVerificationPassphraseDescription": "Choisissez une phrase de passe robuste pour protéger les clés de vérification de vos appareils.",
+    "storeDeviceVerificationKeyDescription": "Conservez cette clé de récupération pour vérifier de nouveaux appareils.",
     "chatDetails": "Détails de la discussion",
     "@chatDetails": {
         "type": "String",

@@ -691,12 +691,22 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Encrypted key backup",
+    "chatBackup": "Use cloud key backup",
     "@chatBackup": {
-        "description": "Label for an encrypted backup of message decryption keys. The keys are encrypted on the device before upload. Used in settings and as the backup status dialog title.",
+        "description": "Label for the switch controlling encrypted cloud backups of chat keys.",
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Backup",
+    "keyBackupDescription": "This device encrypts your chat keys before backing them up to your Matrix homeserver. Your recovery key stays with you, so the server cannot read messages using the backup alone. Someone who obtains the backup and your recovery key or guesses your recovery passphrase could read the messages it covers.",
+    "disableKeyBackup": "Turn off cloud key backup?",
+    "disableKeyBackupDescription": "This deletes the account’s key backups from your homeserver and stops cloud key backup for all your devices. Keys already on your devices are kept. You may lose access to messages whose keys are only in the backup.",
+    "finishDisablingKeyBackup": "Finish turning off cloud key backup",
+    "keyBackupMissingSecret": "This backup is missing its recovery information. You can start a new backup by turning cloud backup off and on again.",
+    "resetBackupRecoveryKeyDescription": "This replaces your recovery key and resets device verification. You may need to verify your other devices again.",
+    "restoreDeviceVerificationDescription": "Enter your recovery passphrase or recovery key to verify this device.",
+    "deviceVerificationPassphraseDescription": "Choose a strong passphrase to protect your device verification keys.",
+    "storeDeviceVerificationKeyDescription": "Save this recovery key to verify new devices.",
     "chatDetails": "Chat details",
     "@chatDetails": {
         "type": "String",

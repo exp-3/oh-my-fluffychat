@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:async/async.dart' show Result;
 import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -15,8 +16,7 @@ import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/encryption.dart';
-import 'package:matrix/matrix.dart';
+import 'package:matrix/matrix.dart' hide Result;
 
 import '../../widgets/matrix.dart';
 import 'settings_view.dart';
@@ -68,12 +68,17 @@ class SettingsController extends State<Settings> {
   Future<void> logoutAction() async {
     final l10n = L10n.of(context);
     final matrix = Matrix.of(context);
+    final keyManager = matrix.client.encryption?.keyManager;
+    final hasBackupKey =
+        keyManager != null &&
+        (await Result.capture(keyManager.isCached())).asValue?.value == true;
+    if (!mounted) return;
     final consent = await showOkCancelAlertDialog(
       useRootNavigator: false,
       context: context,
       title: l10n.areYouSureYouWantToLogout,
       message: l10n.noBackupWarning,
-      isDestructive: cryptoIdentityConnected == false,
+      isDestructive: !hasBackupKey,
       okLabel: l10n.logout,
       cancelLabel: l10n.cancel,
     );
@@ -122,51 +127,6 @@ class SettingsController extends State<Settings> {
     if (success.error == null) {
       updateProfile();
     }
-  }
-
-  @override
-  void initState() {
-    WidgetsBinding.instance.addPostFrameCallback((_) => checkBootstrap());
-
-    super.initState();
-  }
-
-  Future<void> checkBootstrap() async {
-    final client = Matrix.of(context).client;
-    if (!client.encryptionEnabled) return;
-    if (!client.isLogged()) return;
-    await client.accountDataLoading;
-    await client.userDeviceKeysLoading;
-    if (client.prevBatch == null) {
-      await client.onSync.stream.first;
-    }
-
-    final state = await client.getCryptoIdentityState();
-    if (!mounted) return;
-    setState(() {
-      cryptoIdentityConnected = state.initialized && state.connected;
-    });
-  }
-
-  bool? cryptoIdentityConnected;
-
-  Future<void> firstRunBootstrapAction([_]) async {
-    if (cryptoIdentityConnected == true) {
-      final action = await showOkCancelAlertDialog(
-        context: context,
-        title: L10n.of(context).chatBackup,
-        message: L10n.of(context).onlineKeyBackupEnabled,
-        okLabel: L10n.of(context).resetRecoveryKey,
-        cancelLabel: L10n.of(context).close,
-        isDestructive: true,
-      );
-      if (action != OkCancelResult.ok) return;
-      if (!mounted) return;
-      await context.push('/backup?reset=true');
-      return;
-    }
-    await context.push('/backup');
-    checkBootstrap();
   }
 
   @override

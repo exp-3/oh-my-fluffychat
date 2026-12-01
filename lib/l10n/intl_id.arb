@@ -533,11 +533,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Cadangan terenkripsi untuk kunci",
+    "chatBackup": "Gunakan cadangan kunci di awan",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Cadangan",
+    "keyBackupDescription": "Perangkat ini mengenkripsi kunci obrolanmu sebelum mencadangkannya ke homeserver Matrix milikmu. Kunci pemulihan tetap kamu pegang, sehingga server tidak dapat membaca pesan hanya dengan cadangan. Orang yang mendapatkan cadangan dan kunci pemulihanmu, atau mendapatkan cadangan dan berhasil menebak frasa sandi pemulihanmu, dapat membaca pesan yang dilindungi oleh kunci tersebut.",
+    "disableKeyBackup": "Nonaktifkan pencadangan kunci di awan?",
+    "disableKeyBackupDescription": "Tindakan ini menghapus cadangan kunci akunmu dari homeserver dan menghentikan pencadangan kunci di awan untuk semua perangkatmu. Kunci yang sudah ada di perangkat tetap disimpan. Kamu mungkin tidak dapat lagi mengakses pesan yang kuncinya hanya ada di cadangan.",
+    "finishDisablingKeyBackup": "Selesaikan penonaktifan pencadangan kunci di awan",
+    "keyBackupMissingSecret": "Cadangan ini tidak memiliki informasi pemulihan. Kamu dapat memulai cadangan baru dengan menonaktifkan lalu mengaktifkan kembali pencadangan di awan.",
+    "resetBackupRecoveryKeyDescription": "Tindakan ini mengganti kunci pemulihan dan menyetel ulang verifikasi perangkat. Kamu mungkin perlu memverifikasi kembali perangkatmu yang lain.",
+    "restoreDeviceVerificationDescription": "Masukkan frasa sandi pemulihan atau kunci pemulihan untuk memverifikasi perangkat ini.",
+    "deviceVerificationPassphraseDescription": "Pilih frasa sandi yang kuat untuk melindungi kunci verifikasi perangkatmu.",
+    "storeDeviceVerificationKeyDescription": "Simpan kunci pemulihan ini untuk memverifikasi perangkat baru.",
     "chat": "Obrolan",
     "@chat": {
         "type": "String",

@@ -334,11 +334,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Naka-encrypt na backup ng mga susi",
+    "chatBackup": "Gamitin ang cloud backup ng mga susi",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Pag-backup",
+    "keyBackupDescription": "Ine-encrypt ng device na ito ang mga susi ng iyong mga chat bago mag-save ng backup sa iyong Matrix homeserver. Nananatili sa iyo ang susi sa pagbawi, kaya hindi mababasa ng server ang mga mensahe gamit lang ang backup. Maaaring mabasa ng sinumang makakakuha ng backup ang mga mensaheng saklaw nito kung makukuha rin niya ang iyong susi sa pagbawi o mahuhulaan niya ang iyong passphrase sa pagbawi.",
+    "disableKeyBackup": "I-off ang cloud backup ng mga susi?",
+    "disableKeyBackupDescription": "Buburahin nito sa iyong homeserver ang mga backup ng mga susi ng iyong account at ihihinto ang cloud backup ng mga susi sa lahat ng iyong device. Mananatili ang mga susi na nasa mga device mo na. Maaaring hindi mo na mabasa ang mga mensaheng nasa backup lamang ang mga susi.",
+    "finishDisablingKeyBackup": "Tapusin ang pag-off ng cloud backup ng mga susi",
+    "keyBackupMissingSecret": "Walang impormasyon sa pagbawi ang backup na ito. Makakagawa ka ng bagong backup kung io-off mo ang cloud backup at io-on itong muli.",
+    "resetBackupRecoveryKeyDescription": "Papalitan nito ang iyong susi sa pagbawi at ire-reset ang pag-verify ng mga device. Maaaring kailanganin mong i-verify muli ang iba mo pang device.",
+    "restoreDeviceVerificationDescription": "Ilagay ang iyong passphrase o susi sa pagbawi upang i-verify ang device na ito.",
+    "deviceVerificationPassphraseDescription": "Pumili ng matibay na passphrase upang protektahan ang mga susi sa pag-verify ng iyong mga device.",
+    "storeDeviceVerificationKeyDescription": "Itabi ang susi sa pagbawi na ito upang ma-verify mo ang mga bagong device.",
     "chatDetails": "Mga detalye ng chat",
     "@chatDetails": {
         "type": "String",

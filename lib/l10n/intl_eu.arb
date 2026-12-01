@@ -1521,11 +1521,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Gakoen babeskopia zifratua",
+    "chatBackup": "Erabili gakoen hodeiko babeskopia",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Babeskopia",
+    "keyBackupDescription": "Gailu honek zure txatetako gakoak zifratzen ditu, zure Matrix zerbitzarian babeskopia egin aurretik. Berreskuratze-gakoa zure esku geratzen da. Horregatik, zerbitzariak ezin ditu mezuak irakurri babeskopia hutsarekin. Norbaitek babeskopia eta zure berreskuratze-gakoa eskuratzen baditu, edo babeskopia eskuratu eta zure berreskuratze-pasaesaldia asmatzen badu, babeskopian gakoak dituzten mezuak irakur ditzake.",
+    "disableKeyBackup": "Gakoen hodeiko babeskopia desaktibatu?",
+    "disableKeyBackupDescription": "Honek zure kontuko gakoen babeskopiak ezabatuko ditu zerbitzaritik, eta gakoen hodeiko babeskopia geldituko du zure gailu guztietan. Gailuetan lehendik dauden gakoak gordeko dira. Babeskopian soilik dauden gakoak dituzten mezuetarako sarbidea gal dezakezu.",
+    "finishDisablingKeyBackup": "Amaitu gakoen hodeiko babeskopia desaktibatzen",
+    "keyBackupMissingSecret": "Babeskopia honek ez du berreskuratzeko informaziorik. Babeskopia berria sortzeko, desaktibatu hodeiko babeskopia eta aktibatu berriro.",
+    "resetBackupRecoveryKeyDescription": "Honek berreskuratze-gakoa ordezkatu eta gailuen egiaztapena berrezarriko du. Baliteke beste gailuak berriro egiaztatu behar izatea.",
+    "restoreDeviceVerificationDescription": "Sartu berreskuratze-pasaesaldia edo berreskuratze-gakoa gailu hau egiaztatzeko.",
+    "deviceVerificationPassphraseDescription": "Aukeratu pasaesaldi sendo bat gailuak egiaztatzeko gakoak babesteko.",
+    "storeDeviceVerificationKeyDescription": "Gorde berreskuratze-gako hau gailu berriak egiaztatzeko.",
     "configureChat": "Txata konfiguratu",
     "@configureChat": {
         "type": "String",

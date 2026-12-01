@@ -123,7 +123,9 @@ class RestoreBootstrapView extends StatelessWidget {
           ),
         ] else ...[
           Text(
-            L10n.of(context).restoreBootstrapEmptyDevicesDescription,
+            viewModel.value.restoresVerificationOnly
+                ? L10n.of(context).restoreDeviceVerificationDescription
+                : L10n.of(context).restoreBootstrapEmptyDevicesDescription,
             textAlign: .center,
           ),
           const SizedBox(height: 32),

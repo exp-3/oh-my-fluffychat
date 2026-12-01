@@ -1572,11 +1572,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Krypterad nyckelbackup",
+    "chatBackup": "Använd säkerhetskopiering av nycklar i molnet",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Säkerhetskopiering",
+    "keyBackupDescription": "Den här enheten krypterar dina chattnycklar innan de säkerhetskopieras till din Matrix-hemserver. Du behåller din återställningsnyckel, så servern kan inte läsa meddelandena med enbart säkerhetskopian. Den som får tag i säkerhetskopian kan läsa de meddelanden vars nycklar finns i kopian om personen även får tag i din återställningsnyckel eller gissar din lösenfras för återställning.",
+    "disableKeyBackup": "Stänga av säkerhetskopiering av nycklar i molnet?",
+    "disableKeyBackupDescription": "Detta tar bort kontots säkerhetskopior av nycklarna från hemservern och stänger av säkerhetskopieringen i molnet på alla dina enheter. Nycklar som redan finns på dina enheter sparas. Du kan förlora åtkomsten till meddelanden vars nycklar bara finns i säkerhetskopian.",
+    "finishDisablingKeyBackup": "Slutför avstängningen av säkerhetskopiering av nycklar i molnet",
+    "keyBackupMissingSecret": "Återställningsinformation saknas i säkerhetskopian. Du kan skapa en ny kopia genom att stänga av och sedan slå på säkerhetskopiering i molnet igen.",
+    "resetBackupRecoveryKeyDescription": "Din återställningsnyckel ersätts och enhetsverifieringen återställs. Du kan behöva verifiera dina andra enheter igen.",
+    "restoreDeviceVerificationDescription": "Ange lösenfrasen eller nyckeln för återställning för att verifiera den här enheten.",
+    "deviceVerificationPassphraseDescription": "Välj en stark lösenfras för att skydda dina nycklar för enhetsverifiering.",
+    "storeDeviceVerificationKeyDescription": "Spara återställningsnyckeln så att du kan verifiera nya enheter.",
     "changeYourAvatar": "Ändra din avatar",
     "@changeYourAvatar": {
         "type": "String",

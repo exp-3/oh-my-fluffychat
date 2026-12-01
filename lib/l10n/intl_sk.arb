@@ -1302,11 +1302,21 @@
             }
         }
     },
-    "chatBackup": "Šifrovaná záloha kľúčov",
+    "chatBackup": "Používať cloudové zálohovanie kľúčov",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Zálohovanie",
+    "keyBackupDescription": "Toto zariadenie zašifruje kľúče konverzácií pred ich zálohovaním na váš domovský server Matrix. Kľúč na obnovenie zostáva u vás, takže server nedokáže čítať správy len pomocou zálohy. Kto získa zálohu, môže prečítať správy, ktorých kľúče sú v nej uložené, ak získa aj váš kľúč na obnovenie alebo uhádne vašu prístupovú frázu na obnovenie.",
+    "disableKeyBackup": "Vypnúť cloudové zálohovanie kľúčov?",
+    "disableKeyBackupDescription": "Týmto sa z domovského servera odstránia zálohy kľúčov účtu a cloudové zálohovanie kľúčov sa zastaví na všetkých vašich zariadeniach. Kľúče, ktoré už sú na vašich zariadeniach, zostanú zachované. Môžete stratiť prístup k správam, ktorých kľúče sú len v zálohe.",
+    "finishDisablingKeyBackup": "Dokončiť vypnutie cloudového zálohovania kľúčov",
+    "keyBackupMissingSecret": "V tejto zálohe chýbajú údaje na obnovenie. Novú zálohu môžete vytvoriť tak, že cloudové zálohovanie vypnete a znova zapnete.",
+    "resetBackupRecoveryKeyDescription": "Týmto sa nahradí váš kľúč na obnovenie a zruší sa overenie zariadení. Možno budete musieť znova overiť ostatné zariadenia.",
+    "restoreDeviceVerificationDescription": "Na overenie tohto zariadenia zadajte prístupovú frázu alebo kľúč na obnovenie.",
+    "deviceVerificationPassphraseDescription": "Zvoľte silnú prístupovú frázu na ochranu kľúčov na overovanie zariadení.",
+    "storeDeviceVerificationKeyDescription": "Uložte si tento kľúč na obnovenie, aby ste mohli overovať nové zariadenia.",
     "addToSpace": "Pridať do priestoru",
     "cantOpenUri": "Nemožno otvoriť identifikátor prostriedku {uri}",
     "@cantOpenUri": {

@@ -467,11 +467,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Ĉifrita savkopio de ŝlosiloj",
+    "chatBackup": "Uzi nubajn savkopiojn de ŝlosiloj",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Savkopioj",
+    "keyBackupDescription": "Ĉi tiu aparato ĉifras la ŝlosilojn de viaj babiloj antaŭ ol konservi savkopion ĉe via Matrix-servilo. Via rehava ŝlosilo restas ĉe vi, do la servilo ne povas legi la mesaĝojn per la savkopio sola. Se iu akirus la savkopion kaj vian rehavan ŝlosilon, aŭ akirus la savkopion kaj divenus vian rehavan pasfrazon, tiu povus legi la mesaĝojn, kies ŝlosilojn la savkopio enhavas.",
+    "disableKeyBackup": "Ĉu malŝalti nubajn savkopiojn de ŝlosiloj?",
+    "disableKeyBackupDescription": "Tio forigos de via servilo la savkopiojn de viaj kontaj ŝlosiloj kaj ĉesigos la nuban savkopiadon de ŝlosiloj por ĉiuj viaj aparatoj. La ŝlosiloj jam konservitaj en viaj aparatoj restos tie. Vi eble perdos aliron al mesaĝoj, kies ŝlosiloj estas nur en la savkopio.",
+    "finishDisablingKeyBackup": "Fini malŝalti nubajn savkopiojn de ŝlosiloj",
+    "keyBackupMissingSecret": "En ĉi tiu savkopio mankas la rehavaj informoj. Vi povas krei novan savkopion malŝaltante kaj poste reŝaltante nuban savkopiadon.",
+    "resetBackupRecoveryKeyDescription": "Tio anstataŭigos vian rehavan ŝlosilon kaj nuligos la ĝisnunajn aparatajn kontrolojn. Eble vi devos denove kontroli viajn aliajn aparatojn.",
+    "restoreDeviceVerificationDescription": "Enigu vian rehavan pasfrazon aŭ rehavan ŝlosilon por kontroli ĉi tiun aparaton.",
+    "deviceVerificationPassphraseDescription": "Elektu fortan pasfrazon por protekti viajn ŝlosilojn por kontroli aparatojn.",
+    "storeDeviceVerificationKeyDescription": "Konservu ĉi tiun rehavan ŝlosilon por kontroli novajn aparatojn.",
     "chatDetails": "Detaloj pri babilo",
     "@chatDetails": {
         "type": "String",

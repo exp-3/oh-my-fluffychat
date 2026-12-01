@@ -850,11 +850,21 @@
         "placeholders": {}
     },
     "storeSecurlyOnThisDevice": "Droši uzglabāt šajā ierīcē",
-    "chatBackup": "Šifrēta atslēgu rezerves kopija",
+    "chatBackup": "Izmantot atslēgu dublēšanu mākonī",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Rezerves kopija",
+    "keyBackupDescription": "Šī ierīce šifrē jūsu sarunu atslēgas, pirms saglabā to rezerves kopiju jūsu Matrix mājasserverī. Atkopes atslēga paliek pie jums, tāpēc serveris nevar nolasīt ziņas tikai ar rezerves kopiju. Ja kāds iegūst rezerves kopiju un jūsu atkopes atslēgu vai iegūst rezerves kopiju un uzmin jūsu atkopes paroles vārdkopu, šī persona varētu nolasīt ziņas, kas aizsargātas ar šīm atslēgām.",
+    "disableKeyBackup": "Vai izslēgt atslēgu dublēšanu mākonī?",
+    "disableKeyBackupDescription": "Tādējādi konta atslēgu rezerves kopijas tiks izdzēstas no mājasservera un atslēgu dublēšana mākonī tiks izslēgta visās jūsu ierīcēs. Ierīcēs jau esošās atslēgas tiks saglabātas. Jūs varat zaudēt piekļuvi ziņām, kuru atslēgas ir tikai rezerves kopijā.",
+    "finishDisablingKeyBackup": "Pabeigt atslēgu dublēšanas izslēgšanu mākonī",
+    "keyBackupMissingSecret": "Šai rezerves kopijai trūkst atkopes informācijas. Varat izveidot jaunu rezerves kopiju, izslēdzot un vēlreiz ieslēdzot dublēšanu mākonī.",
+    "resetBackupRecoveryKeyDescription": "Tādējādi jūsu atkopes atslēga tiks aizstāta un ierīču verifikācija tiks atiestatīta. Iespējams, būs vēlreiz jāverificē citas jūsu ierīces.",
+    "restoreDeviceVerificationDescription": "Ievadiet atkopes paroles vārdkopu vai atkopes atslēgu, lai verificētu šo ierīci.",
+    "deviceVerificationPassphraseDescription": "Izvēlieties drošu paroles vārdkopu, lai aizsargātu ierīču verifikācijas atslēgas.",
+    "storeDeviceVerificationKeyDescription": "Saglabājiet šo atkopes atslēgu, lai varētu pārbaudīt jaunas ierīces.",
     "redactedBy": "Laboja {username}",
     "@redactedBy": {
         "type": "String",

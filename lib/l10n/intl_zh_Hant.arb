@@ -468,11 +468,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "金鑰加密備份",
+    "chatBackup": "使用金鑰雲端備份",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "備份",
+    "keyBackupDescription": "聊天金鑰會在裝置上加密，再備份到你的 Matrix 伺服器。復原金鑰不會上傳，伺服器僅憑備份無法解密訊息。若復原金鑰外洩或復原密語遭猜中，取得備份的人可能解密備份所涵蓋的訊息。",
+    "disableKeyBackup": "關閉金鑰雲端備份？",
+    "disableKeyBackupDescription": "這會刪除帳號在伺服器上的金鑰備份，並停止所有裝置的雲端備份。裝置上已有的金鑰會保留。若部分金鑰只存在於備份中，你可能無法再讀取相應的訊息。",
+    "finishDisablingKeyBackup": "完成關閉金鑰雲端備份",
+    "keyBackupMissingSecret": "這份備份缺少復原資訊。可以先關閉雲端備份，再重新開啟以建立新備份。",
+    "resetBackupRecoveryKeyDescription": "這會更換復原金鑰並重設裝置驗證。你可能需要重新驗證其他裝置。",
+    "restoreDeviceVerificationDescription": "請輸入復原密語或復原金鑰以驗證此裝置。",
+    "deviceVerificationPassphraseDescription": "請選擇高強度的密語來保護你的裝置驗證金鑰。",
+    "storeDeviceVerificationKeyDescription": "請儲存此復原金鑰，以便驗證新裝置。",
     "chatDetails": "對話詳細",
     "@chatDetails": {
         "type": "String",

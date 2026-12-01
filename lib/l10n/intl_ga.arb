@@ -438,11 +438,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Cúltaca criptithe eochracha",
+    "chatBackup": "Úsáid cúltaca eochracha sa néal",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Cúltaca",
+    "keyBackupDescription": "Criptíonn an gléas seo eochracha do chomhráite sula ndéanann sé cúltaca díobh ar do fhreastalaí Matrix. Fanann d’eochair téarnaimh agat féin, mar sin ní féidir leis an bhfreastalaí na teachtaireachtaí a léamh leis an gcúltaca amháin. Dá bhfaigheadh duine éigin an cúltaca agus d’eochair téarnaimh, nó dá bhfaigheadh sé nó sí an cúltaca agus do phasfhrása téarnaimh a thomhas i gceart, d’fhéadfadh an duine sin na teachtaireachtaí a chumhdaíonn an cúltaca a léamh.",
+    "disableKeyBackup": "Cúltaca eochracha sa néal a mhúchadh?",
+    "disableKeyBackupDescription": "Scriosfar cúltacaí eochracha do chuntais ó do fhreastalaí agus stopfar cúltaca eochracha sa néal ar do ghléasanna go léir. Coinneofar na heochracha atá ar do ghléasanna cheana féin. Seans nach mbeidh rochtain agat a thuilleadh ar theachtaireachtaí nach bhfuil a n-eochracha ach sa chúltaca.",
+    "finishDisablingKeyBackup": "Críochnaigh múchadh an chúltaca eochracha sa néal",
+    "keyBackupMissingSecret": "Tá an fhaisnéis téarnaimh ar iarraidh ón gcúltaca seo. Is féidir leat cúltaca nua a chruthú tríd an gcúltaca sa néal a mhúchadh agus a chur ar siúl arís.",
+    "resetBackupRecoveryKeyDescription": "Cuirfear eochair téarnaimh nua in áit na heochrach atá agat, agus athshocrófar fíorú gléasanna. Seans go mbeidh ort do ghléasanna eile a fhíorú arís.",
+    "restoreDeviceVerificationDescription": "Cuir isteach do phasfhrása téarnaimh nó d’eochair téarnaimh chun an gléas seo a fhíorú.",
+    "deviceVerificationPassphraseDescription": "Roghnaigh pasfhrása láidir chun eochracha fíoraithe do ghléasanna a chosaint.",
+    "storeDeviceVerificationKeyDescription": "Coinnigh an eochair téarnaimh seo chun gléasanna nua a fhíorú.",
     "changedTheChatAvatar": "D'athraigh {username} abhatár an chomhrá",
     "@changedTheChatAvatar": {
         "type": "String",
