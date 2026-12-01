@@ -113,11 +113,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   bool _privacyAccepted = false;
   TranslationScope _scope = TranslationScope.none;
   TranslationDisplayMode _displayMode = TranslationDisplayMode.bilingual;
-  bool _swapOriginalAndTranslation = false;
-  SecondMessageTextColor _secondMessageTextColor =
-      SecondMessageTextColor.tertiary;
-  SecondMessageTextStyle _secondMessageTextStyle =
-      SecondMessageTextStyle.divider;
+  TranslationBilingualColor _bilingualColor =
+      TranslationBilingualColor.tertiary;
+  TranslationBilingualStyle _bilingualStyle = TranslationBilingualStyle.divider;
   TranslationBatchSettings _batchSettings = TranslationBatchSettings.defaults;
   String _sourceLanguage = 'auto';
   String _targetLanguage = systemTranslationLanguageCode;
@@ -141,9 +139,8 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   bool get privacyAccepted => _privacyAccepted;
   TranslationScope get scope => _scope;
   TranslationDisplayMode get displayMode => _displayMode;
-  bool get swapOriginalAndTranslation => _swapOriginalAndTranslation;
-  SecondMessageTextColor get secondMessageTextColor => _secondMessageTextColor;
-  SecondMessageTextStyle get secondMessageTextStyle => _secondMessageTextStyle;
+  TranslationBilingualColor get bilingualColor => _bilingualColor;
+  TranslationBilingualStyle get bilingualStyle => _bilingualStyle;
   TranslationBatchSettings get batchSettings => _batchSettings;
   String get sourceLanguage => _sourceLanguage;
   String get targetLanguage => _targetLanguage;
@@ -410,9 +407,8 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     _preferRoomLanguageForInputTarget =
         preferences.preferRoomLanguageForInputTarget;
     _displayMode = preferences.displayMode;
-    _secondMessageTextColor = preferences.secondMessageTextColor;
-    _secondMessageTextStyle = preferences.secondMessageTextStyle;
-    _swapOriginalAndTranslation = preferences.swapOriginalAndTranslation;
+    _bilingualColor = preferences.bilingualColor;
+    _bilingualStyle = preferences.bilingualStyle;
     _batchSettings = preferences.batchSettings.isValid
         ? preferences.batchSettings
         : TranslationBatchSettings.defaults;
@@ -696,24 +692,17 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> setSecondMessageTextStyle(SecondMessageTextStyle value) async {
-    if (value == _secondMessageTextStyle) return;
-    _secondMessageTextStyle = value;
-    await preferences.setSecondMessageTextStyle(value);
+  Future<void> setBilingualStyle(TranslationBilingualStyle value) async {
+    if (value == _bilingualStyle) return;
+    _bilingualStyle = value;
+    await preferences.setBilingualStyle(value);
     notifyListeners();
   }
 
-  Future<void> setSwapOriginalAndTranslation(bool value) async {
-    if (value == _swapOriginalAndTranslation) return;
-    _swapOriginalAndTranslation = value;
-    await preferences.setSwapOriginalAndTranslation(value);
-    notifyListeners();
-  }
-
-  Future<void> setSecondMessageTextColor(SecondMessageTextColor value) async {
-    if (value == _secondMessageTextColor) return;
-    _secondMessageTextColor = value;
-    await preferences.setSecondMessageTextColor(value);
+  Future<void> setBilingualColor(TranslationBilingualColor value) async {
+    if (value == _bilingualColor) return;
+    _bilingualColor = value;
+    await preferences.setBilingualColor(value);
     notifyListeners();
   }
 

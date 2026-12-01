@@ -6,7 +6,6 @@
 import 'dart:convert';
 
 import 'package:fluffychat/config/app_config.dart';
-import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/event_checkbox_extension.dart';
@@ -17,17 +16,7 @@ import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-import 'file_caption_text.dart';
 import 'html_message.dart';
-
-typedef OriginalMessageTextBuilder =
-    Widget Function({
-      required Color textColor,
-      required Color linkColor,
-      required double fontSize,
-      List<Shadow>? textShadows,
-      ValueChanged<int>? onFoldedLineCountChanged,
-    });
 
 final _whitespacePattern = RegExp(r'\s+', unicode: true);
 
@@ -51,17 +40,6 @@ String? _visibleTranslation(Event event, TranslationResultState state) {
 bool _needsTranslationPlaceholder(TranslationResultState state, bool waiting) =>
     state.translation == null && waiting;
 
-String originalHtmlForEvent(Event event) {
-  final description = event.fileDescription;
-  if (description != null) {
-    return const HtmlEscape(HtmlEscapeMode.element).convert(description);
-  }
-  final html = AppSettings.renderHtml.value && event.isRichMessage
-      ? event.formattedText
-      : event.body.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  return event.messageType == MessageTypes.Emote ? '* $html' : html;
-}
-
 @visibleForTesting
 String translationHtmlForEvent(Event event, String translation) {
   if (event.fileDescription != null) {
@@ -73,20 +51,20 @@ String translationHtmlForEvent(Event event, String translation) {
       : translation;
 }
 
-Color _secondMessageTextColor(
-  SecondMessageTextColor color,
+Color _translationTextColor(
+  TranslationBilingualColor color,
   Color textColor,
   ColorScheme colorScheme, {
   bool ownMessage = false,
 }) => switch (color) {
-  SecondMessageTextColor.body => textColor,
-  SecondMessageTextColor.accent =>
+  TranslationBilingualColor.body => textColor,
+  TranslationBilingualColor.accent =>
     ownMessage ? colorScheme.primaryFixed : colorScheme.primary,
-  SecondMessageTextColor.secondary =>
+  TranslationBilingualColor.secondary =>
     ownMessage ? colorScheme.secondaryFixed : colorScheme.secondary,
-  SecondMessageTextColor.tertiary =>
+  TranslationBilingualColor.tertiary =>
     ownMessage ? colorScheme.tertiaryFixed : colorScheme.tertiary,
-  SecondMessageTextColor.muted => textColor.withAlpha(170),
+  TranslationBilingualColor.muted => textColor.withAlpha(170),
 };
 
 int _placeholderLineCount(int count) => count < 1
@@ -97,53 +75,50 @@ int _placeholderLineCount(int count) => count < 1
 
 class _OriginalMessageLayout extends InheritedWidget {
   final ValueNotifier<int> foldedLines;
+  final bool showOriginal;
 
   const _OriginalMessageLayout({
     required this.foldedLines,
+    this.showOriginal = false,
     required super.child,
   });
 
-  static ValueNotifier<int>? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<_OriginalMessageLayout>()
-      ?.foldedLines;
+  static _OriginalMessageLayout? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OriginalMessageLayout>();
 
   @override
   bool updateShouldNotify(_OriginalMessageLayout oldWidget) =>
-      foldedLines != oldWidget.foldedLines;
+      foldedLines != oldWidget.foldedLines ||
+      showOriginal != oldWidget.showOriginal;
 }
 
-class OutsideBubbleSecondMessageText extends StatefulWidget {
+class TranslationBubble extends StatefulWidget {
   final Event event;
   final Timeline timeline;
   final Widget child;
+  final bool ownMessage;
   final VoidCallback? onLongPress;
   final List<Shadow>? textShadows;
-  final double originalFontSize;
+  final bool selectionMode;
 
-  const OutsideBubbleSecondMessageText({
+  const TranslationBubble({
     super.key,
     required this.event,
     required this.timeline,
+    required this.ownMessage,
     required this.child,
     this.onLongPress,
     this.textShadows,
-    this.originalFontSize = AppConfig.messageFontSize,
+    this.selectionMode = false,
   });
 
   @override
-  State<OutsideBubbleSecondMessageText> createState() =>
-      _OutsideBubbleSecondMessageTextState();
+  State<TranslationBubble> createState() => _TranslationBubbleState();
 }
 
-class _OutsideBubbleSecondMessageTextState
-    extends State<OutsideBubbleSecondMessageText> {
+class _TranslationBubbleState extends State<TranslationBubble> {
   final _bubbleKey = GlobalKey();
   final _foldedLines = ValueNotifier<int>(1);
-
-  void _updateFoldedLines(int count) {
-    if (!mounted) return;
-    _foldedLines.value = _placeholderLineCount(count);
-  }
 
   @override
   void dispose() {
@@ -155,21 +130,37 @@ class _OutsideBubbleSecondMessageTextState
   Widget build(BuildContext context) {
     final runtime = TranslationRuntime.instance;
     final event = widget.event;
+    final bubble = KeyedSubtree(key: _bubbleKey, child: widget.child);
     final child = _OriginalMessageLayout(
       foldedLines: _foldedLines,
-      child: KeyedSubtree(key: _bubbleKey, child: widget.child),
+      child: bubble,
     );
     return AnimatedBuilder(
       animation: runtime,
       builder: (context, _) {
-        if (!runtime.canTranslateEvent(event) ||
-            runtime.displayMode != TranslationDisplayMode.bilingual ||
-            runtime.secondMessageTextStyle !=
-                SecondMessageTextStyle.outsideBubble) {
+        final style = runtime.bilingualStyle;
+        if (runtime.displayMode != TranslationDisplayMode.bilingual ||
+            (style != TranslationBilingualStyle.flip &&
+                style != TranslationBilingualStyle.outside) ||
+            !runtime.canTranslateEvent(event)) {
           return child;
         }
-        runtime.scheduleRestoreEvent(event);
         final state = runtime.stateForEvent(event);
+        if (style == TranslationBilingualStyle.flip) {
+          return ValueListenableBuilder<TranslationResultState>(
+            valueListenable: state,
+            builder: (context, result, _) {
+              if (_visibleTranslation(event, result) == null) return child;
+              return _TapToSwitchBubble(
+                key: ObjectKey(state),
+                enabled: !widget.selectionMode,
+                foldedLines: _foldedLines,
+                child: bubble,
+              );
+            },
+          );
+        }
+        runtime.scheduleRestoreEvent(event);
         final waiting = runtime.waitingForEvent(event);
         return AnimatedBuilder(
           animation: Listenable.merge([state, waiting]),
@@ -181,50 +172,21 @@ class _OutsideBubbleSecondMessageTextState
             );
             if (translation == null && !placeholder) return child;
             final colorScheme = Theme.of(context).colorScheme;
-            final secondColor = _secondMessageTextColor(
-              runtime.secondMessageTextColor,
+            final translationColor = _translationTextColor(
+              runtime.bilingualColor,
               colorScheme.onSurface,
               colorScheme,
             );
             const padding = EdgeInsets.symmetric(horizontal: 16, vertical: 4);
-            final description = event.fileDescription;
-            final secondMessageText = runtime.swapOriginalAndTranslation
-                ? description != null
-                      ? Padding(
-                          padding: padding,
-                          child: FileCaptionText(
-                            description: description,
-                            textColor: secondColor,
-                            linkColor: colorScheme.primary,
-                            fontSize: widget.originalFontSize,
-                            textShadows: widget.textShadows,
-                            onFoldedLineCountChanged: placeholder
-                                ? _updateFoldedLines
-                                : null,
-                          ),
-                        )
-                      : _MessageTextHtml(
-                          event: event,
-                          html: originalHtmlForEvent(event),
-                          textColor: secondColor,
-                          linkColor: colorScheme.primary,
-                          fontSize: widget.originalFontSize,
-                          timeline: widget.timeline,
-                          padding: padding,
-                          textShadows: widget.textShadows,
-                          onFoldedLineCountChanged: placeholder
-                              ? _updateFoldedLines
-                              : null,
-                        )
-                : placeholder
+            final translatedContent = translation == null
                 ? Padding(
                     padding: padding,
                     child: _TranslationPlaceholder(foldedLines: _foldedLines),
                   )
-                : _MessageTextHtml(
+                : _TranslationHtml(
                     event: event,
-                    html: translationHtmlForEvent(event, translation!),
-                    textColor: secondColor,
+                    html: translationHtmlForEvent(event, translation),
+                    textColor: translationColor,
                     linkColor: colorScheme.primary,
                     fontSize: AppConfig.messageFontSize,
                     timeline: widget.timeline,
@@ -235,18 +197,19 @@ class _OutsideBubbleSecondMessageTextState
               constraints: const BoxConstraints(
                 maxWidth: FluffyThemes.columnWidth * 1.5,
               ),
-              child: IntrinsicWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    child,
-                    GestureDetector(
-                      onLongPress: widget.onLongPress,
-                      child: secondMessageText,
-                    ),
-                  ],
-                ),
+              child: Column(
+                textDirection: TextDirection.ltr,
+                crossAxisAlignment: widget.ownMessage
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  child,
+                  GestureDetector(
+                    onLongPress: widget.onLongPress,
+                    child: translatedContent,
+                  ),
+                ],
               ),
             );
           },
@@ -256,10 +219,100 @@ class _OutsideBubbleSecondMessageTextState
   }
 }
 
+class MessageBubbleContent extends StatelessWidget {
+  final Event event;
+  final Widget? reply;
+  final Widget child;
+
+  const MessageBubbleContent({
+    super.key,
+    required this.event,
+    this.reply,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reply = this.reply;
+    if (reply == null ||
+        !const {
+          MessageTypes.Text,
+          MessageTypes.Notice,
+          MessageTypes.Emote,
+        }.contains(event.messageType)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [?reply, child],
+      );
+    }
+
+    final runtime = TranslationRuntime.instance;
+    return AnimatedBuilder(
+      animation: runtime,
+      builder: (context, _) {
+        final stretch =
+            runtime.displayMode == TranslationDisplayMode.bilingual &&
+            runtime.bilingualStyle == TranslationBilingualStyle.duotone &&
+            runtime.canTranslateEvent(event);
+        return IntrinsicWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: stretch
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.start,
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                widthFactor: 1,
+                child: reply,
+              ),
+              child,
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TapToSwitchBubble extends StatefulWidget {
+  final bool enabled;
+  final ValueNotifier<int> foldedLines;
+  final Widget child;
+
+  const _TapToSwitchBubble({
+    super.key,
+    required this.enabled,
+    required this.foldedLines,
+    required this.child,
+  });
+
+  @override
+  State<_TapToSwitchBubble> createState() => _TapToSwitchBubbleState();
+}
+
+class _TapToSwitchBubbleState extends State<_TapToSwitchBubble> {
+  bool _showOriginal = false;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: widget.enabled
+        ? () => setState(() => _showOriginal = !_showOriginal)
+        : null,
+    child: _OriginalMessageLayout(
+      foldedLines: widget.foldedLines,
+      showOriginal: _showOriginal,
+      child: widget.child,
+    ),
+  );
+}
+
 class TranslatedMessage extends StatefulWidget {
   final Event event;
   final String originalHtml;
-  final OriginalMessageTextBuilder? originalChildBuilder;
+  final Widget? originalChild;
   final Color textColor;
   final Color linkColor;
   final double originalFontSize;
@@ -269,7 +322,7 @@ class TranslatedMessage extends StatefulWidget {
     super.key,
     required this.event,
     required this.originalHtml,
-    this.originalChildBuilder,
+    this.originalChild,
     required this.textColor,
     required this.linkColor,
     required this.originalFontSize,
@@ -292,14 +345,13 @@ class _TranslatedMessageState extends State<TranslatedMessage> {
 
   @override
   Widget build(BuildContext context) {
-    final foldedLines = _OriginalMessageLayout.maybeOf(context) ?? _foldedLines;
     return AnimatedBuilder(
       animation: runtime,
       builder: (context, _) {
-        final original = _OriginalMessageText(
+        final original = _OriginalTranslation(
           event: widget.event,
           originalHtml: widget.originalHtml,
-          originalChildBuilder: widget.originalChildBuilder,
+          originalChild: widget.originalChild,
           textColor: widget.textColor,
           linkColor: widget.linkColor,
           originalFontSize: widget.originalFontSize,
@@ -312,28 +364,31 @@ class _TranslatedMessageState extends State<TranslatedMessage> {
         return AnimatedBuilder(
           animation: Listenable.merge([state, waiting]),
           builder: (context, _) {
+            final layout = _OriginalMessageLayout.maybeOf(context);
             final result = state.value;
             final translation = _visibleTranslation(widget.event, result);
-            final placeholder =
+            final showBoth =
                 runtime.displayMode == TranslationDisplayMode.bilingual &&
-                _needsTranslationPlaceholder(result, waiting.value);
-            final content = translation != null || placeholder
+                runtime.bilingualStyle != TranslationBilingualStyle.flip;
+            final placeholder =
+                showBoth && _needsTranslationPlaceholder(result, waiting.value);
+            final showTranslation =
+                layout?.showOriginal != true &&
+                (translation != null || placeholder);
+            final content = showTranslation
                 ? _TranslatedContent(
                     event: widget.event,
                     originalHtml: widget.originalHtml,
-                    originalChildBuilder: widget.originalChildBuilder,
+                    originalChild: widget.originalChild,
                     textColor: widget.textColor,
                     linkColor: widget.linkColor,
                     originalFontSize: widget.originalFontSize,
                     timeline: widget.timeline,
                     translation: translation,
                     displayMode: runtime.displayMode,
-                    secondMessageTextColor: runtime.secondMessageTextColor,
-                    secondMessageTextStyle: runtime.secondMessageTextStyle,
-                    swapOriginalAndTranslation:
-                        runtime.swapOriginalAndTranslation,
-                    showPlaceholder: placeholder,
-                    foldedLines: foldedLines,
+                    bilingualColor: runtime.bilingualColor,
+                    bilingualStyle: runtime.bilingualStyle,
+                    foldedLines: layout?.foldedLines ?? _foldedLines,
                   )
                 : original;
             if (result.status != TranslationStatus.loading &&
@@ -341,6 +396,7 @@ class _TranslatedMessageState extends State<TranslatedMessage> {
               return content;
             }
             return Stack(
+              fit: StackFit.passthrough,
               children: [
                 content,
                 Positioned(
@@ -372,33 +428,29 @@ class _TranslatedMessageState extends State<TranslatedMessage> {
 class _TranslatedContent extends StatelessWidget {
   final Event event;
   final String originalHtml;
-  final OriginalMessageTextBuilder? originalChildBuilder;
+  final Widget? originalChild;
   final Color textColor;
   final Color linkColor;
   final double originalFontSize;
   final Timeline timeline;
   final String? translation;
   final TranslationDisplayMode displayMode;
-  final SecondMessageTextColor secondMessageTextColor;
-  final SecondMessageTextStyle secondMessageTextStyle;
-  final bool swapOriginalAndTranslation;
-  final bool showPlaceholder;
+  final TranslationBilingualColor bilingualColor;
+  final TranslationBilingualStyle bilingualStyle;
   final ValueNotifier<int> foldedLines;
 
   const _TranslatedContent({
     required this.event,
     required this.originalHtml,
-    this.originalChildBuilder,
+    this.originalChild,
     required this.textColor,
     required this.linkColor,
     required this.originalFontSize,
     required this.timeline,
     required this.translation,
     required this.displayMode,
-    required this.secondMessageTextColor,
-    required this.secondMessageTextStyle,
-    required this.swapOriginalAndTranslation,
-    required this.showPlaceholder,
+    required this.bilingualColor,
+    required this.bilingualStyle,
     required this.foldedLines,
   });
 
@@ -407,32 +459,41 @@ class _TranslatedContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final translatedHtml = translation == null
-        ? null
-        : translationHtmlForEvent(event, translation!);
-    if (displayMode == TranslationDisplayMode.translatedOnly) {
-      return _MessageTextHtml(
+    final translation = this.translation;
+    final translatedOnly = displayMode == TranslationDisplayMode.translatedOnly;
+    late final translationColor = _translationTextColor(
+      bilingualColor,
+      textColor,
+      Theme.of(context).colorScheme,
+      ownMessage: event.senderId == event.room.client.userID,
+    );
+    if (translatedOnly || bilingualStyle == TranslationBilingualStyle.flip) {
+      return _TranslationHtml(
         event: event,
-        html: translatedHtml!,
-        textColor: textColor,
+        html: translationHtmlForEvent(event, translation!),
+        textColor: translatedOnly ? textColor : translationColor,
         linkColor: linkColor,
         fontSize: AppConfig.messageFontSize,
         timeline: timeline,
       );
     }
-    final outside =
-        secondMessageTextStyle == SecondMessageTextStyle.outsideBubble;
-    final colorScheme = Theme.of(context).colorScheme;
-    final backgroundColor = textColor.withAlpha(38);
-    final secondColor = _secondMessageTextColor(
-      secondMessageTextColor,
-      textColor,
-      colorScheme,
-      ownMessage: event.senderId == event.room.client.userID,
+    final outside = bilingualStyle == TranslationBilingualStyle.outside;
+    final glow = bilingualStyle == TranslationBilingualStyle.glow;
+    final original = _OriginalTranslation(
+      event: event,
+      originalHtml: originalHtml,
+      originalChild: originalChild,
+      textColor: textColor,
+      linkColor: linkColor,
+      originalFontSize: originalFontSize,
+      timeline: timeline,
+      padding: outside
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+          : EdgeInsets.fromLTRB(16, 8, 16, glow ? 3 : 4),
+      onFoldedLineCountChanged: translation == null ? _updateFoldedLines : null,
     );
-    final background =
-        secondMessageTextStyle == SecondMessageTextStyle.background;
-    final glow = secondMessageTextStyle == SecondMessageTextStyle.glow;
+    if (outside) return original;
+    final backgroundColor = textColor.withAlpha(38);
     final glowShadows = glow
         ? [
             for (final offset in const [
@@ -449,55 +510,36 @@ class _TranslatedContent extends StatelessWidget {
             Shadow(color: backgroundColor, blurRadius: 4),
           ]
         : null;
-    final firstPadding = outside
-        ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
-        : EdgeInsets.fromLTRB(16, 8, 16, glow ? 3 : 4);
-    final secondPadding = background
+    final background = bilingualStyle == TranslationBilingualStyle.background;
+    final translationPadding = background
         ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
         : EdgeInsets.fromLTRB(16, glow ? 3 : 4, 16, 8);
-    final original = _OriginalMessageText(
-      event: event,
-      originalHtml: originalHtml,
-      originalChildBuilder: originalChildBuilder,
-      textColor: swapOriginalAndTranslation ? secondColor : textColor,
-      linkColor: linkColor,
-      originalFontSize: originalFontSize,
-      timeline: timeline,
-      padding: swapOriginalAndTranslation ? secondPadding : firstPadding,
-      textShadows: swapOriginalAndTranslation ? glowShadows : null,
-      onFoldedLineCountChanged: showPlaceholder ? _updateFoldedLines : null,
-    );
-    final translated = showPlaceholder
+    final translatedContent = translation == null
         ? Padding(
-            padding: swapOriginalAndTranslation ? firstPadding : secondPadding,
+            padding: translationPadding,
             child: _TranslationPlaceholder(foldedLines: foldedLines),
           )
-        : _MessageTextHtml(
+        : _TranslationHtml(
             event: event,
-            html: translatedHtml!,
-            textColor: swapOriginalAndTranslation ? textColor : secondColor,
+            html: translationHtmlForEvent(event, translation),
+            textColor: translationColor,
             linkColor: linkColor,
             fontSize: AppConfig.messageFontSize,
             timeline: timeline,
-            textShadows: swapOriginalAndTranslation ? null : glowShadows,
-            padding: swapOriginalAndTranslation ? firstPadding : secondPadding,
+            textShadows: glowShadows,
+            padding: translationPadding,
           );
-    final firstMessageText = swapOriginalAndTranslation ? translated : original;
-    if (outside) return firstMessageText;
-    final secondMessageText = swapOriginalAndTranslation
-        ? original
-        : translated;
     const backgroundInset = 8.0;
     return IntrinsicWidth(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          firstMessageText,
-          if (secondMessageTextStyle == SecondMessageTextStyle.divider)
-            Divider(height: 1, color: secondColor.withAlpha(64)),
-          switch (secondMessageTextStyle) {
-            SecondMessageTextStyle.background => Padding(
+          original,
+          if (bilingualStyle == TranslationBilingualStyle.divider)
+            Divider(height: 1, color: translationColor.withAlpha(64)),
+          switch (bilingualStyle) {
+            TranslationBilingualStyle.background => Padding(
               padding: const EdgeInsets.fromLTRB(
                 backgroundInset,
                 2,
@@ -511,14 +553,14 @@ class _TranslatedContent extends StatelessWidget {
                     AppConfig.borderRadius - backgroundInset,
                   ),
                 ),
-                child: secondMessageText,
+                child: translatedContent,
               ),
             ),
-            SecondMessageTextStyle.duotone => DecoratedBox(
+            TranslationBilingualStyle.duotone => DecoratedBox(
               decoration: BoxDecoration(color: backgroundColor),
-              child: secondMessageText,
+              child: translatedContent,
             ),
-            _ => secondMessageText,
+            _ => translatedContent,
           },
         ],
       ),
@@ -552,47 +594,44 @@ class _TranslationPlaceholder extends StatelessWidget {
   );
 }
 
-class _OriginalMessageText extends StatelessWidget {
+class _OriginalTranslation extends StatelessWidget {
   final Event event;
   final String originalHtml;
-  final OriginalMessageTextBuilder? originalChildBuilder;
+  final Widget? originalChild;
   final Color textColor;
   final Color linkColor;
   final double originalFontSize;
   final Timeline timeline;
   final EdgeInsetsGeometry padding;
-  final List<Shadow>? textShadows;
   final ValueChanged<int>? onFoldedLineCountChanged;
 
-  const _OriginalMessageText({
+  const _OriginalTranslation({
     required this.event,
     required this.originalHtml,
-    this.originalChildBuilder,
+    this.originalChild,
     required this.textColor,
     required this.linkColor,
     required this.originalFontSize,
     required this.timeline,
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    this.textShadows,
     this.onFoldedLineCountChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    final builder = originalChildBuilder;
-    if (builder != null) {
+    final child = originalChild;
+    if (child != null) {
       return Padding(
         padding: padding,
-        child: builder(
-          textColor: textColor,
-          linkColor: linkColor,
-          fontSize: originalFontSize,
-          textShadows: textShadows,
-          onFoldedLineCountChanged: onFoldedLineCountChanged,
-        ),
+        child: onFoldedLineCountChanged == null
+            ? child
+            : MessageTextLayoutProbe(
+                onFoldedLineCountChanged: onFoldedLineCountChanged,
+                child: child,
+              ),
       );
     }
-    return _MessageTextHtml(
+    return _TranslationHtml(
       event: event,
       html: originalHtml,
       textColor: textColor,
@@ -600,13 +639,12 @@ class _OriginalMessageText extends StatelessWidget {
       fontSize: originalFontSize,
       timeline: timeline,
       padding: padding,
-      textShadows: textShadows,
       onFoldedLineCountChanged: onFoldedLineCountChanged,
     );
   }
 }
 
-class _MessageTextHtml extends StatelessWidget {
+class _TranslationHtml extends StatelessWidget {
   final Event event;
   final String html;
   final Color textColor;
@@ -617,7 +655,7 @@ class _MessageTextHtml extends StatelessWidget {
   final List<Shadow>? textShadows;
   final ValueChanged<int>? onFoldedLineCountChanged;
 
-  const _MessageTextHtml({
+  const _TranslationHtml({
     required this.event,
     required this.html,
     required this.textColor,

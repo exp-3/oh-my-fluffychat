@@ -23,15 +23,16 @@ enum InputTranslationSendMode {
 
 enum TranslationDisplayMode { translatedOnly, bilingual }
 
-enum SecondMessageTextColor { body, accent, secondary, tertiary, muted }
+enum TranslationBilingualColor { body, accent, secondary, tertiary, muted }
 
-enum SecondMessageTextStyle {
+enum TranslationBilingualStyle {
   divider,
   background,
   glow,
   plain,
   duotone,
-  outsideBubble,
+  outside,
+  flip,
 }
 
 class TranslationRequestMessage {

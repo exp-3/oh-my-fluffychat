@@ -7,14 +7,16 @@ import 'dart:convert';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/pages/chat/events/file_caption_text.dart';
+import 'package:fluffychat/pages/chat/events/file_caption.dart';
 import 'package:fluffychat/pages/chat/events/html_message.dart';
+import 'package:fluffychat/pages/chat/events/message_content.dart';
 import 'package:fluffychat/pages/chat/events/translated_message.dart';
 import 'package:fluffychat/utils/translation/translation_cache.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -28,6 +30,9 @@ void main() {
   const bubbleKey = ValueKey('bubble');
   const availableKey = ValueKey('available');
   final runtime = TranslationRuntime.instance;
+  final simultaneousStyles = TranslationBilingualStyle.values.where(
+    (style) => style != TranslationBilingualStyle.flip,
+  );
   late final _LayoutCache cache;
   final room = Room(id: '!layout:test', client: _LayoutClient());
   var nextId = 0;
@@ -36,6 +41,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'chat.fluffy.translation.enabled': true,
       'chat.fluffy.translation.privacy_accepted': true,
+      'chat.fluffy.translation.swap_original_and_translation': true,
     });
     await AppSettings.init(loadWebConfigFile: false);
     final secrets = _LayoutSecrets();
@@ -45,7 +51,7 @@ void main() {
 
   setUp(() async {
     await AppSettings.messagePreviewMaxLines.setItem(0);
-    await runtime.setSecondMessageTextColor(SecondMessageTextColor.tertiary);
+    await runtime.setBilingualColor(TranslationBilingualColor.tertiary);
   });
 
   tearDownAll(runtime.dispose);
@@ -122,20 +128,20 @@ void main() {
     WidgetTester tester,
     Event event, {
     String? translation,
-    SecondMessageTextStyle style = SecondMessageTextStyle.divider,
+    TranslationBilingualStyle style = TranslationBilingualStyle.divider,
     TranslationDisplayMode mode = TranslationDisplayMode.bilingual,
-    bool swap = false,
     TranslationResultState? initialState,
     double width = 480,
     double textScale = 1,
     Widget? originalChild,
-    OriginalMessageTextBuilder? originalChildBuilder,
-    VoidCallback? onOutsideLongPress,
+    Widget? messageContent,
+    Widget? reply,
+    bool selectionMode = false,
+    VoidCallback? onLongPress,
     VoidCallback? onBubbleDoubleTap,
   }) async {
     await runtime.setDisplayMode(mode);
-    await runtime.setSecondMessageTextStyle(style);
-    await runtime.setSwapOriginalAndTranslation(swap);
+    await runtime.setBilingualStyle(style);
     setTranslation(event, translation);
     if (initialState != null) {
       (runtime.stateForEvent(event) as ValueNotifier<TranslationResultState>)
@@ -145,6 +151,8 @@ void main() {
     if (initialState?.status == TranslationStatus.loading) {
       cache.hold(event);
     }
+    final ownMessage = event.senderId == '@self:test';
+    final timeline = _LayoutTimeline();
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -158,17 +166,20 @@ void main() {
                 key: availableKey,
                 width: width,
                 child: Align(
-                  alignment: event.senderId == '@self:test'
+                  alignment: ownMessage
                       ? Alignment.topRight
                       : Alignment.topLeft,
                   child: DefaultTextStyle(
                     style: const TextStyle(fontFamily: 'Ahem', height: 1),
-                    child: OutsideBubbleSecondMessageText(
+                    child: TranslationBubble(
                       event: event,
-                      timeline: _LayoutTimeline(),
-                      onLongPress: onOutsideLongPress,
+                      timeline: timeline,
+                      ownMessage: ownMessage,
+                      selectionMode: selectionMode,
+                      onLongPress: onLongPress,
                       child: GestureDetector(
                         onDoubleTap: onBubbleDoubleTap,
+                        onLongPress: onLongPress,
                         child: DecoratedBox(
                           key: bubbleKey,
                           decoration: const BoxDecoration(color: Colors.blue),
@@ -176,24 +187,20 @@ void main() {
                             constraints: const BoxConstraints(
                               maxWidth: FluffyThemes.columnWidth * 1.5,
                             ),
-                            child: TranslatedMessage(
+                            child: MessageBubbleContent(
                               event: event,
-                              originalHtml: event.body,
-                              originalChildBuilder:
-                                  originalChildBuilder ??
-                                  (originalChild == null
-                                      ? null
-                                      : ({
-                                          required textColor,
-                                          required linkColor,
-                                          required fontSize,
-                                          textShadows,
-                                          onFoldedLineCountChanged,
-                                        }) => originalChild),
-                              textColor: Colors.black,
-                              linkColor: Colors.blue,
-                              originalFontSize: 16,
-                              timeline: _LayoutTimeline(),
+                              reply: reply,
+                              child:
+                                  messageContent ??
+                                  TranslatedMessage(
+                                    event: event,
+                                    originalHtml: event.body,
+                                    originalChild: originalChild,
+                                    textColor: Colors.black,
+                                    linkColor: Colors.blue,
+                                    originalFontSize: 16,
+                                    timeline: timeline,
+                                  ),
                             ),
                           ),
                         ),
@@ -224,111 +231,158 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  for (final style in SecondMessageTextStyle.values) {
-    for (final swap in [false, true]) {
-      testLayout('${style.name} styles the second text (swap: $swap)', (
+  for (final style in simultaneousStyles) {
+    testLayout('${style.name} keeps original first with legacy swap enabled', (
+      tester,
+    ) async {
+      await runtime.setBilingualColor(TranslationBilingualColor.accent);
+      await showMessage(
         tester,
-      ) async {
-        await runtime.setSecondMessageTextColor(SecondMessageTextColor.accent);
-        await showMessage(
-          tester,
-          event('original text'),
-          translation: 'translated',
-          style: style,
-          swap: swap,
-        );
-        final first = find.byWidgetPredicate(
+        event('original text'),
+        translation: 'translated',
+        style: style,
+      );
+      final original = find.byWidgetPredicate(
+        (widget) => widget is HtmlMessage && widget.html == 'original text',
+      );
+      final translated = find.byWidgetPredicate(
+        (widget) => widget is HtmlMessage && widget.html == 'translated',
+      );
+      final accent = Theme.of(tester.element(original)).colorScheme.primary;
+      expect(tester.widget<HtmlMessage>(original).textColor, Colors.black);
+      expect(tester.widget<HtmlMessage>(translated).textColor, accent);
+      expect(
+        tester.getRect(original).bottom,
+        lessThanOrEqualTo(tester.getRect(translated).top),
+      );
+      expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(240, 1));
+      expect(tester.widget<HtmlMessage>(original).textShadows, isNull);
+      expect(
+        tester.widget<HtmlMessage>(translated).textShadows,
+        style == TranslationBilingualStyle.glow ? isNotEmpty : isNull,
+      );
+      if (style == TranslationBilingualStyle.background ||
+          style == TranslationBilingualStyle.duotone) {
+        final background = find.byWidgetPredicate(
           (widget) =>
-              widget is HtmlMessage &&
-              widget.html == (swap ? 'translated' : 'original text'),
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color ==
+                  Colors.black.withAlpha(38),
         );
-        final second = find.byWidgetPredicate(
-          (widget) =>
-              widget is HtmlMessage &&
-              widget.html == (swap ? 'original text' : 'translated'),
-        );
-        final accent = Theme.of(tester.element(first)).colorScheme.primary;
-        expect(tester.widget<HtmlMessage>(first).textColor, Colors.black);
-        expect(tester.widget<HtmlMessage>(second).textColor, accent);
+        expect(find.ancestor(of: original, matching: background), findsNothing);
         expect(
-          tester.getRect(first).bottom,
-          lessThanOrEqualTo(tester.getRect(second).top),
+          find.ancestor(of: translated, matching: background),
+          findsOneWidget,
         );
-        expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(240, 1));
-        expect(tester.widget<HtmlMessage>(first).textShadows, isNull);
+      }
+      if (style == TranslationBilingualStyle.outside) {
         expect(
-          tester.widget<HtmlMessage>(second).textShadows,
-          style == SecondMessageTextStyle.glow ? isNotEmpty : isNull,
+          find.descendant(of: find.byKey(bubbleKey), matching: original),
+          findsOneWidget,
         );
-        if (style == SecondMessageTextStyle.background ||
-            style == SecondMessageTextStyle.duotone) {
-          final background = find.byWidgetPredicate(
-            (widget) =>
-                widget is DecoratedBox &&
-                widget.decoration is BoxDecoration &&
-                (widget.decoration as BoxDecoration).color ==
-                    Colors.black.withAlpha(38),
-          );
-          expect(find.ancestor(of: first, matching: background), findsNothing);
-          expect(
-            find.ancestor(of: second, matching: background),
-            findsOneWidget,
-          );
-        }
-        if (style == SecondMessageTextStyle.outsideBubble) {
-          expect(
-            find.descendant(of: find.byKey(bubbleKey), matching: first),
-            findsOneWidget,
-          );
-          expect(
-            find.descendant(of: find.byKey(bubbleKey), matching: second),
-            findsNothing,
-          );
-        }
-      });
+        expect(
+          find.descendant(of: find.byKey(bubbleKey), matching: translated),
+          findsNothing,
+        );
+      }
+    });
 
-      testLayout('${style.name} reserves height without width (swap: $swap)', (
+    testLayout('${style.name} reserves height without width', (tester) async {
+      final message = event('short\nshort\nshort');
+      await showMessage(
         tester,
-      ) async {
-        final message = event('short\nshort\nshort');
-        await showMessage(
-          tester,
-          message,
-          style: style,
-          swap: swap,
-          initialState: TranslationResultState.loading,
-        );
-        final placeholder = find.byKey(
-          const ValueKey('translation-placeholder'),
-        );
-        expect(placeholder, findsOneWidget);
-        expect(
-          tester.getSize(placeholder).height,
-          closeTo(48, 1),
-          reason: placeholderLayoutDetails(tester),
-        );
-        expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(112, 1));
-        final original = find.byType(HtmlMessage);
-        expect(original, findsOneWidget);
-        expect(
-          swap
-              ? tester.getRect(placeholder).bottom
-              : tester.getRect(original).bottom,
-          lessThanOrEqualTo(
-            swap
-                ? tester.getRect(original).top
-                : tester.getRect(placeholder).top,
-          ),
-        );
+        message,
+        style: style,
+        initialState: TranslationResultState.loading,
+      );
+      final placeholder = find.byKey(const ValueKey('translation-placeholder'));
+      expect(placeholder, findsOneWidget);
+      expect(
+        tester.getSize(placeholder).height,
+        closeTo(48, 1),
+        reason: placeholderLayoutDetails(tester),
+      );
+      expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(112, 1));
+      final original = find.byType(HtmlMessage);
+      expect(original, findsOneWidget);
+      expect(
+        tester.getRect(original).bottom,
+        lessThanOrEqualTo(tester.getRect(placeholder).top),
+      );
 
-        setTranslation(message, 'translated');
-        await tester.pumpAndSettle();
-        expect(placeholder, findsNothing);
-        expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(192, 1));
-        expect(tester.takeException(), isNull);
-      });
-    }
+      setTranslation(message, 'translated');
+      await tester.pumpAndSettle();
+      expect(placeholder, findsNothing);
+      expect(
+        tester.getSize(find.byKey(bubbleKey)).width,
+        closeTo(style == TranslationBilingualStyle.outside ? 112 : 192, 1),
+      );
+      expect(tester.takeException(), isNull);
+    });
   }
+
+  testLayout('duotone fills the width of a wider reply', (tester) async {
+    final message = event('short');
+    const replyKey = ValueKey('wide-reply');
+    const placeholderKey = ValueKey('translation-placeholder');
+    await showMessage(
+      tester,
+      message,
+      style: TranslationBilingualStyle.duotone,
+      initialState: TranslationResultState.loading,
+      reply: const SizedBox(key: replyKey, width: 280, height: 40),
+    );
+
+    final bubble = find.byKey(bubbleKey);
+    final reply = find.byKey(replyKey);
+    final stripe = find.descendant(
+      of: bubble,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).color ==
+                Colors.black.withAlpha(38),
+      ),
+    );
+    final replyElement = tester.element(reply);
+
+    void expectFullStripe() {
+      expect(tester.getSize(bubble).width, tester.getSize(reply).width);
+      expect(tester.getTopLeft(stripe).dx, tester.getTopLeft(bubble).dx);
+      expect(tester.getTopRight(stripe).dx, tester.getTopRight(bubble).dx);
+    }
+
+    expect(find.byKey(placeholderKey), findsOneWidget);
+    expectFullStripe();
+
+    setTranslation(message, 'brief');
+    cache.release(message);
+    await tester.pumpAndSettle();
+    expect(find.byKey(placeholderKey), findsNothing);
+    expectFullStripe();
+
+    final state =
+        runtime.stateForEvent(message) as ValueNotifier<TranslationResultState>;
+    state.value = TranslationResultState.failed(
+      StateError('unavailable'),
+      previous: 'brief',
+    );
+    await tester.pumpAndSettle();
+    expectFullStripe();
+
+    await runtime.setBilingualStyle(TranslationBilingualStyle.plain);
+    await tester.pumpAndSettle();
+    expect(stripe, findsNothing);
+    expect(tester.element(reply), same(replyElement));
+
+    await runtime.setBilingualStyle(TranslationBilingualStyle.duotone);
+    await tester.pumpAndSettle();
+    expectFullStripe();
+    expect(tester.element(reply), same(replyElement));
+    expect(tester.takeException(), isNull);
+  });
 
   for (final lineCount in [1, 5, 8]) {
     testLayout('placeholder caps $lineCount original lines at five', (
@@ -387,8 +441,7 @@ void main() {
       await showMessage(
         tester,
         message,
-        swap: true,
-        style: SecondMessageTextStyle.outsideBubble,
+        style: TranslationBilingualStyle.outside,
         initialState: TranslationResultState.loading,
       );
       (runtime.stateForEvent(message) as ValueNotifier<TranslationResultState>)
@@ -415,8 +468,7 @@ void main() {
     await showMessage(
       tester,
       message,
-      swap: true,
-      style: SecondMessageTextStyle.outsideBubble,
+      style: TranslationBilingualStyle.outside,
       initialState: TranslationResultState.loading,
     );
     final placeholder = find.byKey(const ValueKey('translation-placeholder'));
@@ -445,7 +497,6 @@ void main() {
     await showMessage(
       tester,
       event('short'),
-      swap: true,
       initialState: const TranslationResultState.refreshing('translated'),
     );
     expect(find.byType(HtmlMessage), findsNWidgets(2));
@@ -459,7 +510,6 @@ void main() {
     await showMessage(
       tester,
       event('short'),
-      swap: true,
       mode: TranslationDisplayMode.translatedOnly,
       initialState: TranslationResultState.loading,
     );
@@ -468,49 +518,61 @@ void main() {
     expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(112, 1));
   });
 
-  testLayout('original caption receives the second text color and glow', (
+  testLayout('caption keeps its links during and after translation', (
     tester,
   ) async {
-    await runtime.setSecondMessageTextColor(SecondMessageTextColor.accent);
-    await showMessage(
-      tester,
-      event('caption'),
-      translation: 'translated',
-      swap: true,
-      style: SecondMessageTextStyle.glow,
-      originalChildBuilder:
-          ({
-            required textColor,
-            required linkColor,
-            required fontSize,
-            textShadows,
-            onFoldedLineCountChanged,
-          }) => FileCaptionText(
-            description: 'caption',
-            textColor: textColor,
-            linkColor: linkColor,
-            fontSize: fontSize,
-            textShadows: textShadows,
-            onFoldedLineCountChanged: onFoldedLineCountChanged,
+    const description = 'caption\nhttps://example.com\nlast line';
+    final message = event(description);
+    await runtime.setDisplayMode(TranslationDisplayMode.bilingual);
+    await runtime.setBilingualStyle(TranslationBilingualStyle.glow);
+    await runtime.setBilingualColor(TranslationBilingualColor.accent);
+    cache.hold(message);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: Scaffold(
+          body: FileCaption(
+            event: message,
+            description: description,
+            textColor: Colors.black,
+            linkColor: Colors.blue,
+            fontSize: 16,
+            timeline: _LayoutTimeline(),
           ),
+        ),
+      ),
     );
-    final caption = tester.widget<FileCaptionText>(
-      find.byType(FileCaptionText),
-    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    final placeholder = find.byKey(const ValueKey('translation-placeholder'));
     expect(
-      caption.textColor,
-      Theme.of(
-        tester.element(find.byType(FileCaptionText)),
-      ).colorScheme.primary,
+      find.descendant(of: placeholder, matching: find.text(' \n \n ')),
+      findsOneWidget,
     );
-    expect(caption.textShadows, isNotEmpty);
+
+    setTranslation(message, 'translated');
+    cache.release(message);
+    await tester.pumpAndSettle();
+    expect(placeholder, findsNothing);
+    final caption = tester.widget<Linkify>(find.byType(Linkify));
+    expect(caption.text, description);
+    expect(caption.style?.color, Colors.black);
+    expect(caption.linkStyle?.color, Colors.blue);
+    expect(caption.onOpen, isNotNull);
+    final translation = find.byType(HtmlMessage);
+    expect(tester.widget<HtmlMessage>(translation).html, 'translated');
     expect(
-      tester.widget<HtmlMessage>(find.byType(HtmlMessage)).textColor,
-      Colors.black,
+      tester.widget<HtmlMessage>(translation).textColor,
+      Theme.of(tester.element(translation)).colorScheme.primary,
     );
+    expect(tester.widget<HtmlMessage>(translation).textShadows, isNotEmpty);
   });
 
-  for (final style in SecondMessageTextStyle.values) {
+  for (final style in simultaneousStyles.where(
+    (style) => style != TranslationBilingualStyle.outside,
+  )) {
     for (final originalWider in [true, false]) {
       testLayout('${style.name} uses the wider visible text ($originalWider)', (
         tester,
@@ -549,27 +611,145 @@ void main() {
     expect(find.byType(HtmlMessage), findsOneWidget);
   });
 
-  for (final own in [false, true]) {
-    testLayout('outside translation shares the bubble edges (own: $own)', (
-      tester,
-    ) async {
-      await showMessage(
-        tester,
-        event('short', own: own),
-        translation: 'translated',
-        style: SecondMessageTextStyle.outsideBubble,
-      );
+  testLayout('tap to switch sizes the bubble to the visible language', (
+    tester,
+  ) async {
+    const style = TranslationBilingualStyle.flip;
+    final message = event('original');
+    await showMessage(tester, message, translation: 'brief', style: style);
+    final bubble = find.byKey(bubbleKey);
+    final text = find.byType(HtmlMessage);
+    final color = Theme.of(tester.element(text)).colorScheme.tertiary;
+    expect(tester.widget<HtmlMessage>(text).html, 'brief');
+    expect(tester.widget<HtmlMessage>(text).textColor, color);
+    expect(tester.getSize(bubble).width, closeTo(112, 1));
 
-      final bubble = tester.getRect(find.byKey(bubbleKey));
-      final available = tester.getRect(find.byKey(availableKey));
-      final translation = tester.getRect(find.byType(HtmlMessage).last);
-      expect(translation.left, closeTo(bubble.left + 16, 1));
-      expect(translation.right, closeTo(bubble.right - 16, 1));
+    await tester.tapAt(tester.getTopLeft(bubble) + const Offset(4, 4));
+    await tester.pump();
+    expect(tester.widget<HtmlMessage>(text).html, 'original');
+    expect(tester.widget<HtmlMessage>(text).textColor, Colors.black);
+    expect(tester.getSize(bubble).width, closeTo(160, 1));
+
+    setTranslation(message, 'updated');
+    await tester.pump();
+    expect(tester.widget<HtmlMessage>(text).html, 'original');
+    await tester.tap(bubble);
+    await tester.pump();
+    expect(tester.widget<HtmlMessage>(text).html, 'updated');
+
+    await tester.tap(bubble);
+    await tester.pump();
+    await showMessage(tester, event('next'), translation: 'new', style: style);
+    expect(tester.widget<HtmlMessage>(text).html, 'new');
+  });
+
+  testLayout('tap to switch waits for a distinct translation', (tester) async {
+    final message = event('short');
+    await showMessage(
+      tester,
+      message,
+      style: TranslationBilingualStyle.flip,
+      initialState: TranslationResultState.loading,
+    );
+    final bubble = find.byKey(bubbleKey);
+    final text = find.byType(HtmlMessage);
+    expect(find.byKey(const ValueKey('translation-placeholder')), findsNothing);
+    expect(tester.widget<HtmlMessage>(text).html, 'short');
+    await tester.tap(bubble);
+    cache.release(message);
+    for (final translation in [null, ' short ', 'translated']) {
+      setTranslation(message, translation);
+      await tester.pumpAndSettle();
       expect(
-        own ? bubble.right : bubble.left,
-        closeTo(own ? available.right : available.left, 1),
+        tester.widget<HtmlMessage>(text).html,
+        translation == 'translated' ? 'translated' : 'short',
       );
-    });
+      await tester.tap(bubble);
+      await tester.pump();
+      expect(tester.widget<HtmlMessage>(text).html, 'short');
+    }
+  });
+
+  testLayout('tap to switch respects other bubble actions and selection', (
+    tester,
+  ) async {
+    final message = event('original');
+    const style = TranslationBilingualStyle.flip;
+    var doubleTaps = 0;
+    var longPresses = 0;
+    var childTaps = 0;
+    await showMessage(
+      tester,
+      message,
+      translation: 'translated',
+      style: style,
+      originalChild: TextButton(
+        onPressed: () => childTaps++,
+        child: const Text('Open link'),
+      ),
+      onBubbleDoubleTap: () => doubleTaps++,
+      onLongPress: () => longPresses++,
+    );
+    final bubble = find.byKey(bubbleKey);
+    await tester.longPress(bubble);
+    await tester.tap(bubble);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(bubble);
+    await tester.pumpAndSettle();
+    expect(longPresses, 1);
+    expect(doubleTaps, 1);
+    final text = find.byType(HtmlMessage);
+    expect(tester.widget<HtmlMessage>(text).html, 'translated');
+
+    await tester.tap(bubble);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Open link'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(childTaps, 1);
+    expect(find.text('Open link'), findsOneWidget);
+
+    await showMessage(
+      tester,
+      event('next'),
+      translation: 'another',
+      style: style,
+      selectionMode: true,
+    );
+    await tester.tap(bubble);
+    await tester.pump();
+    expect(tester.widget<HtmlMessage>(text).html, 'another');
+  });
+
+  for (final own in [false, true]) {
+    for (final translationWider in [false, true]) {
+      testLayout(
+        'outside widths are independent (own: $own, wider: $translationWider)',
+        (tester) async {
+          final source = translationWider ? 'short' : 'original';
+          final translatedText = translationWider ? 'translated' : 'brief';
+          await showMessage(
+            tester,
+            event(source, own: own),
+            translation: translatedText,
+            style: TranslationBilingualStyle.outside,
+          );
+
+          final bubble = tester.getRect(find.byKey(bubbleKey));
+          final available = tester.getRect(find.byKey(availableKey));
+          final translation = tester.getRect(find.byType(HtmlMessage).last);
+          expect(bubble.width, closeTo(source.length * 16 + 32, 1));
+          expect(translation.width, closeTo(translatedText.length * 16, 1));
+          expect(
+            own ? translation.right : translation.left,
+            closeTo(own ? bubble.right - 16 : bubble.left + 16, 1),
+          );
+          expect(
+            own ? bubble.right : bubble.left,
+            closeTo(own ? available.right : available.left, 1),
+          );
+        },
+      );
+    }
   }
 
   testLayout('missing or identical translations preserve the original width', (
@@ -581,7 +761,7 @@ void main() {
         tester,
         message,
         translation: translation,
-        style: SecondMessageTextStyle.outsideBubble,
+        style: TranslationBilingualStyle.outside,
       );
 
       expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(112, 1));
@@ -589,7 +769,7 @@ void main() {
     }
   });
 
-  testLayout('clearing an outside translation shrinks the existing bubble', (
+  testLayout('clearing an outside translation preserves the bubble width', (
     tester,
   ) async {
     final message = event('short');
@@ -597,9 +777,10 @@ void main() {
       tester,
       message,
       translation: 'translated',
-      style: SecondMessageTextStyle.outsideBubble,
+      style: TranslationBilingualStyle.outside,
     );
-    expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(192, 1));
+    expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(112, 1));
+    expect(find.byType(HtmlMessage), findsNWidgets(2));
 
     setTranslation(message, null);
     await tester.pumpAndSettle(
@@ -612,16 +793,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testLayout('switching styles keeps the shared content width', (tester) async {
+  testLayout('switching styles updates the bubble width', (tester) async {
     await showMessage(tester, event('short'), translation: 'translated');
-    for (final style in SecondMessageTextStyle.values) {
-      await runtime.setSecondMessageTextStyle(style);
+    for (final style in simultaneousStyles) {
+      await runtime.setBilingualStyle(style);
       await tester.pumpAndSettle(
         const Duration(milliseconds: 100),
         EnginePhase.sendSemanticsUpdate,
         const Duration(seconds: 5),
       );
-      expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(192, 1));
+      expect(
+        tester.getSize(find.byKey(bubbleKey)).width,
+        closeTo(style == TranslationBilingualStyle.outside ? 112 : 192, 1),
+      );
       expect(tester.takeException(), isNull);
     }
   });
@@ -633,17 +817,16 @@ void main() {
     var mounts = 0;
     var disposals = 0;
     await runtime.setDisplayMode(TranslationDisplayMode.bilingual);
-    await runtime.setSecondMessageTextStyle(
-      SecondMessageTextStyle.outsideBubble,
-    );
+    await runtime.setBilingualStyle(TranslationBilingualStyle.outside);
     setTranslation(message, null);
     await tester.pumpWidget(
       MaterialApp(
         home: Align(
           alignment: Alignment.topLeft,
-          child: OutsideBubbleSecondMessageText(
+          child: TranslationBubble(
             event: message,
             timeline: _LayoutTimeline(),
+            ownMessage: false,
             child: _TrackedBubble(
               onMount: () => mounts++,
               onDispose: () => disposals++,
@@ -668,21 +851,12 @@ void main() {
       expect(mounts, 1);
       expect(disposals, 0);
     }
-    for (final swap in [true, false]) {
-      await runtime.setSwapOriginalAndTranslation(swap);
-      await tester.pumpAndSettle(
-        const Duration(milliseconds: 100),
-        EnginePhase.sendSemanticsUpdate,
-        const Duration(seconds: 5),
-      );
-      expect(mounts, 1);
-      expect(disposals, 0);
-    }
     for (final style in [
-      SecondMessageTextStyle.plain,
-      SecondMessageTextStyle.outsideBubble,
+      TranslationBilingualStyle.plain,
+      TranslationBilingualStyle.flip,
+      TranslationBilingualStyle.outside,
     ]) {
-      await runtime.setSecondMessageTextStyle(style);
+      await runtime.setBilingualStyle(style);
       await tester.pumpAndSettle(
         const Duration(milliseconds: 100),
         EnginePhase.sendSemanticsUpdate,
@@ -703,8 +877,8 @@ void main() {
       tester,
       event('short'),
       translation: 'translated',
-      style: SecondMessageTextStyle.outsideBubble,
-      onOutsideLongPress: () => longPresses++,
+      style: TranslationBilingualStyle.outside,
+      onLongPress: () => longPresses++,
       onBubbleDoubleTap: () => doubleTaps++,
     );
 
@@ -731,8 +905,8 @@ void main() {
   });
 
   for (final style in [
-    SecondMessageTextStyle.divider,
-    SecondMessageTextStyle.outsideBubble,
+    TranslationBilingualStyle.divider,
+    TranslationBilingualStyle.outside,
   ]) {
     testLayout('${style.name} respects narrow width and text scaling', (
       tester,
@@ -746,11 +920,13 @@ void main() {
         textScale: 1.5,
       );
 
-      expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(240, 1));
       expect(
-        tester.getSize(find.byType(OutsideBubbleSecondMessageText)).height,
-        greaterThan(40),
+        tester.getSize(find.byKey(bubbleKey)).width,
+        closeTo(style == TranslationBilingualStyle.outside ? 152 : 240, 1),
       );
+      final translationSize = tester.getSize(find.byType(HtmlMessage).last);
+      expect(translationSize.width, closeTo(208, 1));
+      expect(translationSize.height, greaterThan(24));
     });
 
     testLayout('${style.name} retains the bubble width limit on wide screens', (
@@ -766,10 +942,14 @@ void main() {
         width: 1000,
       );
 
+      const maxWidth = FluffyThemes.columnWidth * 1.5;
       expect(
         tester.getSize(find.byKey(bubbleKey)).width,
-        closeTo(FluffyThemes.columnWidth * 1.5, 1),
+        closeTo(style == TranslationBilingualStyle.outside ? 112 : maxWidth, 1),
       );
+      final translationSize = tester.getSize(find.byType(HtmlMessage).last);
+      expect(translationSize.width, closeTo(maxWidth - 32, 1));
+      expect(translationSize.height, greaterThan(16));
     });
   }
 
@@ -821,18 +1001,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testLayout('outside translation preserves an existing fixed content width', (
+  testLayout('long outside translation preserves the image bubble width', (
     tester,
   ) async {
+    final image = _LayoutEvent(
+      room: room,
+      body: 'caption',
+      eventId: 'layout-${nextId++}',
+      senderId: '@sender:test',
+      messageType: MessageTypes.Image,
+      content: const {
+        'msgtype': MessageTypes.Image,
+        'body': 'caption',
+        'filename': 'example.jpg',
+        'info': {'w': 100, 'h': 200},
+      },
+    );
     await showMessage(
       tester,
-      event('caption'),
-      translation: 'brief',
-      style: SecondMessageTextStyle.outsideBubble,
-      originalChild: const SizedBox(width: 256, height: 100),
+      image,
+      style: TranslationBilingualStyle.outside,
+      messageContent: MessageContent(
+        image,
+        timeline: _LayoutTimeline(),
+        textColor: Colors.black,
+        linkColor: Colors.blue,
+        borderRadius: BorderRadius.zero,
+        selected: false,
+        bigEmojis: const {},
+      ),
     );
 
-    expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(288, 1));
+    final bubble = find.byKey(bubbleKey);
+    expect(tester.getSize(bubble).width, closeTo(128, 1));
+    expect(find.byType(HtmlMessage), findsNothing);
+
+    setTranslation(image, List.filled(10, 'translated').join(' '));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(bubble).width, closeTo(128, 1));
+    expect(tester.getSize(find.byType(FileCaption)).width, closeTo(128, 1));
+    final translationSize = tester.getSize(find.byType(HtmlMessage));
+    expect(translationSize.width, greaterThan(128));
+    expect(translationSize.height, greaterThan(16));
+
+    setTranslation(image, null);
+    await tester.pumpAndSettle();
+    expect(find.byType(HtmlMessage), findsNothing);
+    expect(tester.getSize(bubble).width, closeTo(128, 1));
+    expect(tester.takeException(), isNull);
   });
 }
 
@@ -872,30 +1088,43 @@ class _LayoutEvent implements Event {
   final String eventId;
   @override
   final String senderId;
+  @override
+  final String messageType;
+  @override
+  final Map<String, Object?> content;
 
   _LayoutEvent({
     required this.room,
     required this.body,
     required this.eventId,
     required this.senderId,
+    this.messageType = MessageTypes.Text,
+    this.content = const {},
   });
 
   @override
   String get type => EventTypes.Message;
-  @override
-  String get messageType => MessageTypes.Text;
   @override
   bool get redacted => false;
   @override
   bool get isRichMessage => false;
   @override
   String? get relationshipType => null;
+  @override
+  String? get transactionId => null;
+  @override
+  Map<String, Object?> get infoMap =>
+      content.tryGetMap<String, Object?>('info') ?? const {};
 
   @override
-  Object? noSuchMethod(Invocation invocation) {
-    if (invocation.memberName == #aggregatedEvents) return <Event>{};
-    throw StateError('Unexpected event call: ${invocation.memberName}');
-  }
+  Object? noSuchMethod(Invocation invocation) =>
+      switch (invocation.memberName) {
+        #aggregatedEvents => <Event>{},
+        #calcUnlocalizedBody => body,
+        _ => throw StateError(
+          'Unexpected event call: ${invocation.memberName}',
+        ),
+      };
 }
 
 class _LayoutClient implements Client {
