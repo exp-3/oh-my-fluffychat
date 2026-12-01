@@ -747,8 +747,8 @@
             }
         }
     },
-    "opacity": "ஒளிபுகாநிலை:",
-    "blur": "மங்கலானது:",
+    "opacity": "ஒளிபுகாநிலை",
+    "blur": "மங்கலானது",
     "setWallpaper": "வால்பேப்பரை அமைக்கவும்",
     "statusExampleMessage": "இன்று நீங்கள் எப்படி இருக்கிறீர்கள்?",
     "@statusExampleMessage": {
@@ -1106,7 +1106,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "messagesStyle": "செய்திகள்:",
+    "messagesStyle": "செய்திகள்",
     "newMessageInFluffyChat": "{appName} புதிய செய்தி",
     "@newMessageInFluffyChat": {
         "type": "String",
@@ -2149,7 +2149,7 @@
     "contactServerAdmin": "சேவையக நிர்வாகி தொடர்பு",
     "contactServerSecurity": "சேவையக பாதுகாப்பைத் தொடர்பு கொள்ளுங்கள்",
     "supportPage": "உதவி பக்கம்",
-    "serverInformation": "சேவையக தகவல்:",
+    "serverInformation": "சேவையக தகவல்",
     "version": "பதிப்பு",
     "website": "வலைத்தளம்",
     "compress": "சுருக்க",
@@ -2229,7 +2229,7 @@
         "placeholders": {}
     },
     "unsupportedAndroidVersionLong": "இந்த அம்சத்திற்கு புதிய ஆண்ட்ராய்டு பதிப்பு தேவைப்படுகிறது. புதுப்பிப்புகள் அல்லது பரம்பரை OS ஆதரவை சரிபார்க்கவும்.",
-    "setColorTheme": "வண்ண கருப்பொருள் அமைக்கவும்:",
+    "setColorTheme": "வண்ண கருப்பொருள் அமைக்கவும்",
     "roomUpgradeDescription": "அரட்டை பின்னர் புதிய அறை பதிப்பில் மீண்டும் உருவாக்கப்படும். பங்கேற்பாளர்கள் அனைவருக்கும் புதிய அரட்டைக்கு மாற வேண்டும் என்று அறிவிக்கப்படும். அறை பதிப்புகள் பற்றி மேலும் அறிய https://spec.matrix.org/latest/rooms/",
     "account": "கணக்கு",
     "@account": {
@@ -2243,7 +2243,7 @@
     },
     "blockedUsers": "தடுக்கப்பட்ட பயனர்கள்",
     "leaveEmptyToClearStatus": "உங்கள் நிலையை அழிக்க காலியாக விடவும்.",
-    "thisDevice": "இந்த சாதனம்:",
+    "thisDevice": "இந்த சாதனம்",
     "gallery": "கேலரி",
     "files": "கோப்புகள்",
     "noDatabaseEncryption": "இந்த மேடையில் தரவுத்தள குறியாக்கம் ஆதரிக்கப்படவில்லை",
@@ -2593,9 +2593,9 @@
         }
     },
     "federationBaseUrl": "கூட்டமைப்பு அடிப்படை முகவரி",
-    "clientWellKnownInformation": "வாடிக்கையாளர் நன்கு அறியப்பட்ட தகவல்:",
+    "clientWellKnownInformation": "வாடிக்கையாளர் நன்கு அறியப்பட்ட தகவல்",
     "baseUrl": "அடிப்படை முகவரி",
-    "identityServer": "அடையாள சேவையகம்:",
+    "identityServer": "அடையாள சேவையகம்",
     "versionWithNumber": "பதிப்பு: {version}",
     "@versionWithNumber": {
         "type": "String",
@@ -2891,7 +2891,7 @@
     "loadingMessages": "செய்திகளை ஏற்றுகிறது...",
     "buildDoesNotSupportFirebase": "இந்த பில்ட் ஃபயர்பேச் முகில் மெசேசிங்கை ஆதரிக்காது.",
     "unableToRegisterDeviceForFirebase": "ஃபயர்பேச் முகில் மெசேசிங்கிற்கான சாதனத்தைப் பதிவு செய்ய முடியவில்லை.",
-    "unifiedPushDistributors": "ஒருங்கிணைந்த புச் விநியோகச்தர்கள்:",
+    "unifiedPushDistributors": "ஒருங்கிணைந்த புச் விநியோகச்தர்கள்",
     "chatSearchSearching": "செய்திகளைத் தேடுகிறது…",
     "chatSearchPaused": "செய்தி தேடல் இடைநிறுத்தப்பட்டது",
     "chatSearchFailed": "செய்தி தேடல் தோல்வியடைந்தது",

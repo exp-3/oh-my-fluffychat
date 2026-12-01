@@ -1566,7 +1566,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "setColorTheme": "Definir tema de cor:",
+    "setColorTheme": "Definir tema de cor",
     "@warning": {
         "type": "String",
         "placeholders": {}

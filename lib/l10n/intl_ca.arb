@@ -1811,7 +1811,7 @@
     },
     "unsupportedAndroidVersion": "Aquesta versió d'Android és incompatible",
     "oneClientLoggedOut": "Una de les teves aplicacions ha tancat la sessió",
-    "setColorTheme": "Tria el color del tema:",
+    "setColorTheme": "Tria el color del tema",
     "supposedMxid": "Això hauria de ser {mxid}",
     "@supposedMxid": {
         "type": "String",
@@ -1856,7 +1856,7 @@
     },
     "unbanUserDescription": "L'usuàrïi ja pot tornar a entrar al xat.",
     "youRejectedTheInvitation": "Has rebutjat la invitació",
-    "messagesStyle": "Missatges:",
+    "messagesStyle": "Missatges",
     "newSpaceDescription": "Els espais et permeten consolidar els teus xats i construir comunitats públiques o privades.",
     "chatDescription": "Descripció del xat",
     "editRoomAliases": "Canvia els àlies de la sala",
@@ -2199,7 +2199,7 @@
     "passwordIsWrong": "La contrasenya introduïda és incorrecta",
     "joinSpace": "Fica't a l'espai",
     "publicSpaces": "Espais públics",
-    "thisDevice": "Aquest dispositiu:",
+    "thisDevice": "Aquest dispositiu",
     "sessionLostBody": "S'ha perdut la teva sessió. Si us plau, comunica aquest error a l'equip de desenvolupament a {url}. El missatge d'error és: {error}",
     "@sessionLostBody": {
         "type": "String",
@@ -2367,8 +2367,8 @@
         }
     },
     "oneOfYourDevicesIsNotVerified": "Un dels teus dispositius no està verificat",
-    "blur": "Difumina:",
-    "opacity": "Opacitat:",
+    "blur": "Difumina",
+    "opacity": "Opacitat",
     "manageAccount": "Gestiona el compte",
     "contactServerAdmin": "Contacta l'admin del servidor",
     "contactServerSecurity": "Contacta l'equip de seguretat del servidor",
@@ -2388,7 +2388,7 @@
         }
     },
     "supportPage": "Pàgina de suport",
-    "serverInformation": "Informació del servidor:",
+    "serverInformation": "Informació del servidor",
     "name": "Nom",
     "boldText": "Text en negreta",
     "italicText": "Text en cursiva",
@@ -2600,9 +2600,9 @@
         }
     },
     "federationBaseUrl": "URL base de federació",
-    "clientWellKnownInformation": "Informació coneguda del client:",
+    "clientWellKnownInformation": "Informació coneguda del client",
     "baseUrl": "URL base",
-    "identityServer": "Servidor d'identitats:",
+    "identityServer": "Servidor d'identitats",
     "versionWithNumber": "Versió: {version}",
     "@versionWithNumber": {
         "type": "String",

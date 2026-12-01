@@ -2100,7 +2100,7 @@
     },
     "logs": "Žurnalai",
     "baseUrl": "Pradinis URL",
-    "identityServer": "Identifikavimo serveris:",
+    "identityServer": "Identifikavimo serveris",
     "matrixId": "„Matrix“ ID",
     "chatSearchSearching": "Ieškoma žinučių…",
     "chatSearchPaused": "Žinučių paieška pristabdyta",
