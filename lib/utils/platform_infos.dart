@@ -49,6 +49,9 @@ abstract class PlatformInfos {
       '${AppSettings.applicationName.value} ${isWeb ? 'web' : Platform.operatingSystem}${kReleaseMode ? '' : 'Debug'}';
 
   static Future<String> getVersion() async {
+    const releaseVersion = String.fromEnvironment('APP_RELEASE_VERSION');
+    if (releaseVersion.isNotEmpty) return releaseVersion;
+
     var version = kIsWeb ? 'Web' : 'Unknown';
     try {
       version = (await PackageInfo.fromPlatform()).version;

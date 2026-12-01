@@ -9,6 +9,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/release_version.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -22,11 +23,8 @@ abstract class UpdateNotifier {
   static const String _windowsInstallerAssetName =
       'fluffychat-windows-x64-setup.exe';
 
-  /// Checks GitHub for a newer release with a Windows installer and
-  /// displays a banner with a download link. Only for Windows, as all other
-  /// platforms get updated by their store or package manager.
   static Future<void> showUpdateAvailableBanner(BuildContext context) async {
-    if (!PlatformInfos.isWindows || !AppSettings.checkForUpdates.value) return;
+    if (PlatformInfos.isWeb || !AppSettings.checkForUpdates.value) return;
 
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final l10n = L10n.of(context);
@@ -36,42 +34,57 @@ abstract class UpdateNotifier {
     if (AppSettings.lastUpdateCheckDate.value == today) return;
     await AppSettings.lastUpdateCheckDate.setItem(today);
 
-    final String latestVersion;
+    final ReleaseVersion latestVersion;
     final String downloadUrl;
     try {
       final response = await http.get(
-        Uri.parse(AppConfig.latestReleaseApiUrl),
+        Uri.parse(AppSettings.latestReleaseApiUrl.value),
         headers: {'Accept': 'application/vnd.github+json'},
       );
       if (response.statusCode != 200) return;
       final release = jsonDecode(response.body) as Map<String, Object?>;
-      latestVersion = (release['tag_name'] as String).replaceFirst(
-        RegExp('^v'),
-        '',
-      );
-      final installer = (release['assets'] as List)
-          .cast<Map<String, Object?>>()
-          .firstWhere((asset) => asset['name'] == _windowsInstallerAssetName);
-      downloadUrl = installer['browser_download_url'] as String;
+      final releaseVersion = ReleaseVersion.fromRelease(release);
+      if (releaseVersion == null) {
+        Logs().w('Unable to parse the latest release version');
+        return;
+      }
+      latestVersion = releaseVersion;
+      downloadUrl = switch (PlatformInfos.isWindows) {
+        true =>
+          (release['assets'] as List).cast<Map<String, Object?>>().firstWhere(
+                (asset) => asset['name'] == _windowsInstallerAssetName,
+              )['browser_download_url']
+              as String,
+        false => release['html_url'] as String,
+      };
     } catch (e, s) {
       Logs().w('Unable to check for updates', e, s);
       return;
     }
 
-    final currentVersion = await PlatformInfos.getVersion();
-    if (latestVersion == currentVersion) return;
+    final currentVersion = ReleaseVersion.tryParse(
+      await PlatformInfos.getVersion(),
+    );
+    if (currentVersion == null) {
+      Logs().w('Unable to parse the installed release version');
+      return;
+    }
+    if (latestVersion.compareTo(currentVersion) <= 0) return;
 
     final store = await SharedPreferences.getInstance();
-    if (store.getString(dismissedUpdateStoreKey) == latestVersion) return;
+    if (store.getString(dismissedUpdateStoreKey) == latestVersion.version) {
+      return;
+    }
+    if (!scaffoldMessenger.mounted) return;
 
     scaffoldMessenger.showMaterialBanner(
       MaterialBanner(
         leading: const Icon(Icons.system_update_outlined),
-        content: Text(l10n.updateAvailable(latestVersion)),
+        content: Text(l10n.updateAvailable(latestVersion.version)),
         actions: [
           TextButton(
             onPressed: () {
-              store.setString(dismissedUpdateStoreKey, latestVersion);
+              store.setString(dismissedUpdateStoreKey, latestVersion.version);
               scaffoldMessenger.hideCurrentMaterialBanner();
             },
             child: Text(l10n.close),

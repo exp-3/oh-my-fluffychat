@@ -9,12 +9,50 @@ permissions:
   contents: write
 
 jobs:
+  prepare_version:
+    name: Prepare release version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      display_version: ${{ steps.version.outputs.display_version }}
+      build_name: ${{ steps.version.outputs.build_name }}
+      build_number: ${{ steps.version.outputs.build_number }}
+    steps:
+      - name: Read the version from the release title
+        id: version
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const title = context.payload.release.name?.trim() ?? '';
+            const match = /^v?(\d+\.\d+\.\d+)(?:-[A-Z]+)?$/.exec(title);
+            if (!match || match[0] !== title) {
+              throw new Error('Release title must be a version such as v2.11.6-I or 2.11.6.');
+            }
+            const components = match[1].split('.').map(Number);
+            if (components.some(value => !Number.isSafeInteger(value) || value > 65535)) {
+              throw new Error('Release version components must be integers between 0 and 65535.');
+            }
+            const runNumber = Number(context.runNumber);
+            const buildNumber = 3580 + runNumber;
+            if (!Number.isSafeInteger(runNumber) || runNumber < 1 || buildNumber > 9999) {
+              throw new Error('Release build number must be between 3581 and 9999.');
+            }
+            core.setOutput('display_version', title.replace(/^v/, ''));
+            core.setOutput('build_name', components.join('.'));
+            core.setOutput('build_number', String(buildNumber));
+
   build_debug:
     name: Build debug artifacts
+    needs: prepare_version
     if: github.event.release.prerelease == true
     permissions:
       contents: read
     uses: ./.github/workflows/build-debug.yaml
+    with:
+      display_version: ${{ needs.prepare_version.outputs.display_version }}
+      build_name: ${{ needs.prepare_version.outputs.build_name }}
+      build_number: ${{ needs.prepare_version.outputs.build_number }}
     secrets: inherit
 
   check_release:
@@ -43,12 +81,16 @@ jobs:
 
   build_web:
     name: Build release web
-    needs: check_release
+    needs: [check_release, prepare_version]
     if: needs.check_release.outputs.is_latest == 'true'
     concurrency:
       group: release_workflow-web
       cancel-in-progress: true
     runs-on: ubuntu-latest
+    env:
+      DISPLAY_VERSION: ${{ needs.prepare_version.outputs.display_version }}
+      BUILD_NAME: ${{ needs.prepare_version.outputs.build_name }}
+      BUILD_NUMBER: ${{ needs.prepare_version.outputs.build_number }}
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -60,7 +102,11 @@ jobs:
         run: ./scripts/prepare-web.sh
       - run: rm ./assets/vodozemac/.gitignore
       - name: Build Release Web
-        run: flutter build web --dart-define=FLUTTER_WEB_CANVASKIT_URL=canvaskit/ --release --source-maps --base-href "/web/"
+        run: >-
+          flutter build web --dart-define=FLUTTER_WEB_CANVASKIT_URL=canvaskit/
+          --release --source-maps --base-href "/web/"
+          --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+          --dart-define="APP_RELEASE_VERSION=$DISPLAY_VERSION"
       - name: Create archive
         run: tar -czf fluffychat-web.tar.gz build/web/
       - name: Upload to release
@@ -94,12 +140,16 @@ jobs:
 
   build_release_apks:
     name: Build release APK (${{ matrix.id }})
-    needs: check_release
+    needs: [check_release, prepare_version]
     if: needs.check_release.outputs.is_latest == 'true'
     concurrency:
       group: release_workflow-apk-${{ matrix.id }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
+    env:
+      DISPLAY_VERSION: ${{ needs.prepare_version.outputs.display_version }}
+      BUILD_NAME: ${{ needs.prepare_version.outputs.build_name }}
+      BUILD_NUMBER: ${{ needs.prepare_version.outputs.build_number }}
     strategy:
       fail-fast: false
       matrix:
@@ -168,7 +218,11 @@ jobs:
           } > android/key.properties
           chmod 600 android/release.jks android/key.properties
       - name: Build ${{ matrix.id }} release APK
-        run: flutter build apk --release --target-platform ${{ matrix.target_platform }} --android-project-arg=fluffychatAndroidAbis=${{ matrix.gradle_abi }}
+        run: >-
+          flutter build apk --release --target-platform ${{ matrix.target_platform }}
+          --android-project-arg=fluffychatAndroidAbis=${{ matrix.gradle_abi }}
+          --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+          --dart-define="APP_RELEASE_VERSION=$DISPLAY_VERSION"
       - name: Save ${{ matrix.id }} release APK
         run: |
           mkdir -p release-apks
@@ -188,7 +242,7 @@ jobs:
 
   build_windows:
     name: Build release Windows (x64)
-    needs: check_release
+    needs: [check_release, prepare_version]
     if: needs.check_release.outputs.is_latest == 'true'
     concurrency:
       group: release_workflow-windows
@@ -196,6 +250,9 @@ jobs:
     runs-on: windows-latest
     env:
       CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+      DISPLAY_VERSION: ${{ needs.prepare_version.outputs.display_version }}
+      BUILD_NAME: ${{ needs.prepare_version.outputs.build_name }}
+      BUILD_NUMBER: ${{ needs.prepare_version.outputs.build_number }}
     steps:
       - uses: actions/checkout@v7
       - name: Configure Flutter Pub cache
@@ -208,7 +265,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: flutter pub get
       - name: Build Windows Release
-        run: flutter build windows --release
+        run: >-
+          flutter build windows --release
+          --build-name="$env:BUILD_NAME" --build-number="$env:BUILD_NUMBER"
+          --dart-define="APP_RELEASE_VERSION=$env:DISPLAY_VERSION"
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup -y
@@ -227,7 +287,7 @@ jobs:
         shell: pwsh
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: ./scripts/package-windows.ps1 -BuildMode Release -Sign
+        run: ./scripts/package-windows.ps1 -BuildMode Release -Sign -AppVersion "$env:BUILD_NAME.$env:BUILD_NUMBER"
       - name: Remove Windows signing files and temporary certificate trust
         if: always() && steps.windows_signing.outcome != 'skipped'
         shell: pwsh
@@ -243,7 +303,7 @@ jobs:
           --repo "${{ github.repository }}" --clobber
   build_macos:
     name: Build release macOS (${{ matrix.processor }})
-    needs: check_release
+    needs: [check_release, prepare_version]
     if: needs.check_release.outputs.is_latest == 'true'
     concurrency:
       group: release_workflow-macos-${{ matrix.arch }}
@@ -264,6 +324,9 @@ jobs:
             arm64_only_flag: --no-enable-macos-arm64-only
     runs-on: ${{ matrix.runner }}
     env:
+      DISPLAY_VERSION: ${{ needs.prepare_version.outputs.display_version }}
+      BUILD_NAME: ${{ needs.prepare_version.outputs.build_name }}
+      BUILD_NUMBER: ${{ needs.prepare_version.outputs.build_number }}
       FLUTTER_XCODE_ARCHS: ${{ matrix.xcode_arch }}
       FLUTTER_XCODE_CODE_SIGN_STYLE: Manual
       FLUTTER_XCODE_CODE_SIGN_IDENTITY: "-"
@@ -295,7 +358,10 @@ jobs:
             "$FLUTTER_ROOT/packages/flutter_tools/templates/cocoapods/Podfile-macos" \
             > macos/Podfile
       - name: Build macOS Release
-        run: flutter build macos --release
+        run: >-
+          flutter build macos --release
+          --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+          --dart-define="APP_RELEASE_VERSION=$DISPLAY_VERSION"
       - name: Prepare macOS signing from Android keystore
         id: macos_signing
         env:
@@ -317,7 +383,7 @@ jobs:
 
   build_linux:
     name: Build release Linux (${{ matrix.arch }})
-    needs: check_release
+    needs: [check_release, prepare_version]
     if: needs.check_release.outputs.is_latest == 'true'
     concurrency:
       group: release_workflow-linux-${{ matrix.arch }}
@@ -326,6 +392,10 @@ jobs:
       matrix:
         arch: [ x64, arm64 ]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest'}}
+    env:
+      DISPLAY_VERSION: ${{ needs.prepare_version.outputs.display_version }}
+      BUILD_NAME: ${{ needs.prepare_version.outputs.build_name }}
+      BUILD_NUMBER: ${{ needs.prepare_version.outputs.build_number }}
     steps:
       - uses: actions/checkout@v7
       - name: Attach Linux TGZ conversion script to release
@@ -345,9 +415,12 @@ jobs:
           ./flutter/bin/flutter doctor
       - uses: dtolnay/rust-toolchain@stable
       - run: ./flutter/bin/flutter pub get
-      - run: ./flutter/bin/flutter build linux --release --target-platform linux-${{ matrix.arch }}
+      - run: >-
+          ./flutter/bin/flutter build linux --release --target-platform linux-${{ matrix.arch }}
+          --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+          --dart-define="APP_RELEASE_VERSION=$DISPLAY_VERSION"
       - name: Create Linux Debian package
-        run: bash ./scripts/package-linux.sh "${{ matrix.arch }}"
+        run: bash ./scripts/package-linux.sh "${{ matrix.arch }}" "$BUILD_NAME+$BUILD_NUMBER"
       - name: Attach Linux Debian package to release
         if: github.event.release.prerelease == false
         env:
