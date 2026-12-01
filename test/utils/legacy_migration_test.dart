@@ -3,16 +3,154 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:fluffychat/utils/legacy_migration.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _pendingNamesKey = 'chat.fluffy.legacy.name_split_pending';
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final (oldValue, newValue) in <(Object, Object)>[
+    ('old', 'new'),
+    (false, true),
+    (1, 2),
+    (1.0, 2.5),
+    (1, 1.0),
+    (<String>['old'], <String>['new']),
+  ]) {
+    test('obsolete setting replaces $oldValue with $newValue', () async {
+      final store = await _store({'source': oldValue});
+      final expectedValue = oldValue is List<String>
+          ? List<String>.of(oldValue)
+          : oldValue;
+
+      final updated = await LegacyMigration.updateSettingIf(
+        store,
+        'source',
+        expectedValue,
+        'source',
+        newValue,
+      );
+
+      expect(updated, isTrue);
+      expect(store.get('source'), newValue);
+      if (newValue is double) {
+        expect(store.getDouble('source'), newValue);
+      }
+    });
+  }
+
+  test('conditional update preserves source and replaces target', () async {
+    final store = await _store({'source': 'old', 'target': false});
+
+    final updated = await LegacyMigration.updateSettingIf(
+      store,
+      'source',
+      'old',
+      'target',
+      true,
+    );
+
+    expect(updated, isTrue);
+    expect(store.getString('source'), 'old');
+    expect(store.getBool('target'), isTrue);
+
+    await LegacyMigration.updateSettingIf(
+      store,
+      'source',
+      'old',
+      'target',
+      true,
+    );
+
+    expect(store.getString('source'), 'old');
+    expect(store.getBool('target'), isTrue);
+  });
+
+  test('unmatched rules preserve source and target settings', () async {
+    final store = await _store({'source': 'custom', 'target': 'custom target'});
+
+    expect(
+      await LegacyMigration.updateSettingIf(
+        store,
+        'source',
+        'old',
+        'source',
+        'new',
+      ),
+      isFalse,
+    );
+    expect(
+      await LegacyMigration.updateSettingIf(
+        store,
+        'source',
+        'old',
+        'target',
+        'new',
+      ),
+      isFalse,
+    );
+    expect(store.getString('source'), 'custom');
+    expect(store.getString('target'), 'custom target');
+  });
+
+  test('a null condition matches a missing setting', () async {
+    final store = await _store();
+
+    expect(
+      await LegacyMigration.updateSettingIf(
+        store,
+        'missing',
+        null,
+        'target',
+        'new',
+      ),
+      isTrue,
+    );
+    expect(store.containsKey('missing'), isFalse);
+    expect(store.getString('target'), 'new');
+  });
+
+  test('invalid migration rules preserve settings', () async {
+    final store = await _store({'source': 'old'});
+
+    await expectLater(
+      LegacyMigration.updateSettingIf(
+        store,
+        'source',
+        'old',
+        'target',
+        const Object(),
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      LegacyMigration.updateSettingIf(
+        store,
+        'source',
+        'old',
+        'source',
+        <String, String>{},
+      ),
+      throwsArgumentError,
+    );
+    expect(store.getKeys(), {'source'});
+    expect(store.getString('source'), 'old');
+  });
+
+  test('a failed obsolete setting write propagates', () async {
+    await expectLater(
+      LegacyMigration.updateSettingIf(
+        _FailingPreferences(),
+        'source',
+        'old',
+        'source',
+        'new',
+      ),
+      throwsStateError,
+    );
+  });
 
   test('new installs retain product and rename the application', () async {
     final store = await _store();
@@ -21,7 +159,72 @@ void main() {
 
     expect(store.getString(LegacyMigration.productNameKey), 'FluffyChat');
     expect(store.getString(LegacyMigration.applicationNameKey), 'FluffyChat+');
-    expect(store.containsKey(_pendingNamesKey), isFalse);
+    expect(store.getKeys(), {
+      LegacyMigration.productNameKey,
+      LegacyMigration.applicationNameKey,
+    });
+  });
+
+  for (final namesMigrated in [false, true]) {
+    test('obsolete logo updates with names migrated: $namesMigrated', () async {
+      final store = await _store({
+        if (namesMigrated) LegacyMigration.productNameKey: 'Existing Product',
+        LegacyMigration.applicationNameKey: 'Custom App',
+        LegacyMigration.logoUrlKey: 'https://fluffychat.im/assets/favicon.png',
+      });
+
+      await _migrate(store);
+
+      expect(
+        store.getString(LegacyMigration.logoUrlKey),
+        'https://fluffychat.im/img/logo.png',
+      );
+      expect(
+        store.getString(LegacyMigration.productNameKey),
+        namesMigrated ? 'Existing Product' : 'Custom App',
+      );
+      expect(store.getString(LegacyMigration.applicationNameKey), 'Custom App');
+
+      await _migrate(store);
+
+      expect(
+        store.getString(LegacyMigration.logoUrlKey),
+        'https://fluffychat.im/img/logo.png',
+      );
+
+      await store.setString(
+        LegacyMigration.logoUrlKey,
+        'https://example.org/custom-logo.png',
+      );
+      await _migrate(store);
+
+      expect(
+        store.getString(LegacyMigration.logoUrlKey),
+        'https://example.org/custom-logo.png',
+      );
+    });
+  }
+
+  test('logo migration preserves missing and unrelated values', () async {
+    for (final logo in <Object?>[
+      null,
+      '',
+      'https://example.org/custom-logo.png',
+      'https://fluffychat.im/img/logo.png',
+      'http://fluffychat.im/assets/favicon.png',
+      'https://fluffychat.im/assets/favicon.png/',
+      'https://fluffychat.im/assets/favicon.png?custom=1',
+      true,
+    ]) {
+      final store = await _store({
+        LegacyMigration.productNameKey: 'Existing Product',
+        LegacyMigration.logoUrlKey: ?logo,
+      });
+
+      await _migrate(store);
+
+      expect(store.get(LegacyMigration.logoUrlKey), logo);
+    }
   });
 
   for (final oldName in ['FluffyChat', 'Company Chat', 'FluffyChat+', '']) {
@@ -54,7 +257,6 @@ void main() {
         store.getString(LegacyMigration.applicationNameKey),
         configuredName == 'FluffyChat' ? 'FluffyChat+' : configuredName,
       );
-      expect(store.containsKey(_pendingNamesKey), isFalse);
     });
   }
 
@@ -69,6 +271,15 @@ void main() {
     });
   }
 
+  test('an invalid old application name uses the configured name', () async {
+    final store = await _store({LegacyMigration.applicationNameKey: true});
+
+    await _migrate(store, configuredApplicationName: 'Managed App');
+
+    expect(store.getString(LegacyMigration.productNameKey), 'Managed App');
+    expect(store.getString(LegacyMigration.applicationNameKey), 'Managed App');
+  });
+
   test('changing the application name never runs the split again', () async {
     final store = await _store();
     await _migrate(store);
@@ -80,83 +291,17 @@ void main() {
     expect(store.getString(LegacyMigration.applicationNameKey), 'Another App');
   });
 
-  test('an invalid product type fails without changing names', () async {
+  test('an existing non-string product skips name migration', () async {
     final store = await _store({
       LegacyMigration.productNameKey: true,
       LegacyMigration.applicationNameKey: 'Existing App',
     });
 
-    await expectLater(_migrate(store), throwsA(isA<TypeError>()));
+    await _migrate(store);
 
     expect(store.getBool(LegacyMigration.productNameKey), isTrue);
     expect(store.getString(LegacyMigration.applicationNameKey), 'Existing App');
-    expect(store.containsKey(_pendingNamesKey), isFalse);
   });
-
-  for (final displayWritten in [false, true]) {
-    test('interrupted split resumes its snapshot ($displayWritten)', () async {
-      final store = await _store({
-        LegacyMigration.applicationNameKey: displayWritten
-            ? 'FluffyChat+'
-            : 'FluffyChat',
-        _pendingNamesKey: jsonEncode({
-          'productName': 'FluffyChat',
-          'applicationName': 'FluffyChat+',
-        }),
-      });
-
-      await _migrate(store, configuredApplicationName: 'Changed App');
-
-      expect(store.getString(LegacyMigration.productNameKey), 'FluffyChat');
-      expect(
-        store.getString(LegacyMigration.applicationNameKey),
-        'FluffyChat+',
-      );
-      expect(store.containsKey(_pendingNamesKey), isFalse);
-    });
-  }
-
-  test('a completed split only clears its stale journal', () async {
-    final store = await _store({
-      LegacyMigration.productNameKey: 'Original Product',
-      LegacyMigration.applicationNameKey: 'User Edited App',
-      _pendingNamesKey: jsonEncode({
-        'productName': 'Old Snapshot',
-        'applicationName': 'Old App',
-      }),
-    });
-
-    await _migrate(store);
-
-    expect(store.getString(LegacyMigration.productNameKey), 'Original Product');
-    expect(
-      store.getString(LegacyMigration.applicationNameKey),
-      'User Edited App',
-    );
-    expect(store.containsKey(_pendingNamesKey), isFalse);
-  });
-
-  for (final invalidSnapshot in [
-    '{',
-    '{"productName":42,"applicationName":"App"}',
-    '{"productName":"Product","applicationName":42}',
-  ]) {
-    test('invalid snapshot preserves names: $invalidSnapshot', () async {
-      final store = await _store({
-        LegacyMigration.applicationNameKey: 'Partially Written App',
-        _pendingNamesKey: invalidSnapshot,
-      });
-
-      await expectLater(_migrate(store), throwsFormatException);
-
-      expect(store.containsKey(LegacyMigration.productNameKey), isFalse);
-      expect(
-        store.getString(LegacyMigration.applicationNameKey),
-        'Partially Written App',
-      );
-      expect(store.getString(_pendingNamesKey), invalidSnapshot);
-    });
-  }
 
   test('reloads preferences inside the migration lock', () async {
     final store = await _store();
@@ -173,12 +318,20 @@ void main() {
         expect(locked, isTrue);
         await store.setString(LegacyMigration.productNameKey, 'Other Startup');
         await store.setString(LegacyMigration.applicationNameKey, 'Other App');
+        await store.setString(
+          LegacyMigration.logoUrlKey,
+          'https://fluffychat.im/assets/favicon.png',
+        );
       },
     );
 
     expect(locked, isFalse);
     expect(store.getString(LegacyMigration.productNameKey), 'Other Startup');
     expect(store.getString(LegacyMigration.applicationNameKey), 'Other App');
+    expect(
+      store.getString(LegacyMigration.logoUrlKey),
+      'https://fluffychat.im/img/logo.png',
+    );
   });
 
   test('overlapping starts wait for the previous migration', () async {
@@ -279,6 +432,19 @@ void main() {
 Future<SharedPreferences> _store([Map<String, Object> values = const {}]) {
   SharedPreferences.setMockInitialValues(values);
   return SharedPreferences.getInstance();
+}
+
+class _FailingPreferences implements SharedPreferences {
+  @override
+  Object? get(String key) => 'old';
+
+  @override
+  Future<bool> setString(String key, String value) async => false;
+
+  @override
+  Never noSuchMethod(Invocation invocation) => throw UnsupportedError(
+    'Unexpected preference call: ${invocation.memberName}',
+  );
 }
 
 Future<void> _unlocked(Future<void> Function() action) => action();
