@@ -3035,5 +3035,16 @@
                 "type": "int"
             }
         }
+    },
+    "senderMessage": "{sender} : {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
+                "type": "String"
+            }
+        }
     }
 }

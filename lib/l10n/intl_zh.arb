@@ -3050,5 +3050,16 @@
             }
         }
     },
-    "compressVideosWhenSending": "发送视频时压缩"
+    "compressVideosWhenSending": "发送视频时压缩",
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
+                "type": "String"
+            }
+        }
+    }
 }
