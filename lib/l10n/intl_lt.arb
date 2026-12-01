@@ -758,11 +758,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Šifruota atsarginė raktų kopija",
+    "chatBackup": "Naudoti atsarginę raktų kopiją debesijoje",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Atsarginė kopija",
+    "keyBackupDescription": "Šis įrenginys užšifruoja jūsų pokalbių raktus prieš išsaugodamas jų atsarginę kopiją jūsų „Matrix“ namų serveryje. Atkūrimo raktą saugote jūs, todėl vien atsarginės kopijos serveriui nepakanka žinutėms perskaityti. Kas nors, gavęs atsarginę kopiją ir jūsų atkūrimo raktą arba gavęs atsarginę kopiją ir atspėjęs jūsų atkūrimo slaptafrazę, galėtų perskaityti žinutes, kurias saugo tie raktai.",
+    "disableKeyBackup": "Išjungti atsarginį raktų kopijavimą debesijoje?",
+    "disableKeyBackupDescription": "Taip iš namų serverio bus ištrintos paskyros raktų atsarginės kopijos ir visuose jūsų įrenginiuose bus išjungtas atsarginis raktų kopijavimas debesijoje. Įrenginiuose jau esantys raktai išliks. Galite prarasti prieigą prie žinučių, kurių raktai yra tik atsarginėje kopijoje.",
+    "finishDisablingKeyBackup": "Baigti išjungti atsarginį raktų kopijavimą debesijoje",
+    "keyBackupMissingSecret": "Šioje atsarginėje kopijoje trūksta atkūrimo informacijos. Norėdami sukurti naują atsarginę kopiją, išjunkite kopijavimą debesijoje ir vėl jį įjunkite.",
+    "resetBackupRecoveryKeyDescription": "Taip pakeisite atkūrimo raktą ir iš naujo nustatysite įrenginių patvirtinimą. Gali reikėti dar kartą patvirtinti kitus savo įrenginius.",
+    "restoreDeviceVerificationDescription": "Norėdami patvirtinti šį įrenginį, įveskite atkūrimo slaptafrazę arba atkūrimo raktą.",
+    "deviceVerificationPassphraseDescription": "Pasirinkite stiprią slaptafrazę, kad apsaugotumėte įrenginių patvirtinimo raktus.",
+    "storeDeviceVerificationKeyDescription": "Išsaugokite šį atkūrimo raktą, kad galėtumėte patvirtinti naujus įrenginius.",
     "commandHint_me": "Apibūdinkite save",
     "@commandHint_me": {
         "type": "String",

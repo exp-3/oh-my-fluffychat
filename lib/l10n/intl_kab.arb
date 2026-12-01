@@ -367,11 +367,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Aḥraz yettwawgelhen n tsura",
+    "chatBackup": "Seqdec aḥraz n tsura deg usigna",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Aḥraz",
+    "keyBackupDescription": "Ibenk-a iwgelhen tisura n yidiwenniyen-ik·im send ad tent-yeḥrez ɣef uqeddac-ik·im agejdan n Matrix. Tasarut-ik·im n tririt tettɣimi ɣur-k·m, ihi aqeddac ur yezmir ara ad yeɣer iznan s uḥraz kan. Win i d-yufan aḥraz yerna yufa-d tasarut-ik·im n tririt neɣ yeɛreḍ tifyar alamma yufa-d tafyirt-ik·im n tririt, yezmer ad yeɣer iznan iḥerzen s tsura-nni.",
+    "disableKeyBackup": "Ad tesenseḍ aḥraz n tsura deg usigna?",
+    "disableKeyBackupDescription": "Ayagi ad yekkes iḥrazen n tsura n umiḍan seg uqeddac-ik·im agejdan, yerna ad yeḥbes aḥraz n tsura deg usigna ɣef meṛṛa ibenkan-ik·im. Tisura yellan yakan deg yibenkan-ik·im ad qqiment. Tzemreḍ ad tesṛuḥeḍ anekcum ɣer yiznan i yesɛan tisura-nsen deg uḥraz kan.",
+    "finishDisablingKeyBackup": "Kemmel asensi n uḥraz n tsura deg usigna",
+    "keyBackupMissingSecret": "Ixuṣṣen yisallen n tririt deg uḥraz-a. Tzemreḍ ad tebduḍ aḥraz amaynut ma tsenseḍ syin tesreɣeḍ tikkelt-nniḍen aḥraz deg usigna.",
+    "resetBackupRecoveryKeyDescription": "Ayagi ad isemselsi tasarut-ik·im n tririt yerna ad yerr asenqed n yibenkan ɣer tazwara. Ahat ad ilaq ad tesneqdeḍ tikkelt-nniḍen ibenkan-ik·im-nniḍen.",
+    "restoreDeviceVerificationDescription": "Sekcem tafyirt-ik·im n tririt neɣ tasarut-ik·im n tririt i usenqed n yibenk-a.",
+    "deviceVerificationPassphraseDescription": "Fren tafyirt n uɛeddi iǧehden i ummesten n tsura n usenqed n yibenkan-ik·im.",
+    "storeDeviceVerificationKeyDescription": "Ḥrez tasarut-a n tririt i usenqed n yibenkan imaynuten.",
     "chatDetails": "Ifatusen n udiwenni",
     "@chatDetails": {
         "type": "String",

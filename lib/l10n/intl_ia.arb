@@ -892,11 +892,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Copia de reserva cryptate de claves",
+    "chatBackup": "Usar le copia de reserva de claves in le nube",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Copia de reserva",
+    "keyBackupDescription": "Iste dispositivo crypta le claves de tu conversationes ante de facer un copia de reserva de illos sur tu servitor Matrix. Tu clave de recuperation resta con te, assi que le servitor non pote leger le messages con le copia solmente. Alcuno qui obtene le copia e tu clave de recuperation, o qui obtene le copia e divina tu phrase secrete de recuperation, poterea leger le messages protegite per ille claves.",
+    "disableKeyBackup": "Disactivar le copia de reserva de claves in le nube?",
+    "disableKeyBackupDescription": "Isto dele de tu servitor le copias de reserva del claves del conto e disactiva iste function in tote tu dispositivos. Le claves jam presente in tu dispositivos se conserva. Tu pote perder le accesso al messages cuje claves se trova solmente in le copia de reserva.",
+    "finishDisablingKeyBackup": "Completar le disactivation del copia de reserva de claves in le nube",
+    "keyBackupMissingSecret": "Le datos de recuperation manca in iste copia de reserva. Tu pote crear un nove copia si tu disactiva e depost reactiva le copia de reserva in le nube.",
+    "resetBackupRecoveryKeyDescription": "Isto reimplacia tu clave de recuperation e reinitialisa le verification de dispositivos. Tu pote deber verificar de novo tu altere dispositivos.",
+    "restoreDeviceVerificationDescription": "Insere tu phrase secrete o tu clave de recuperation pro verificar iste dispositivo.",
+    "deviceVerificationPassphraseDescription": "Selige un phrase secrete forte pro proteger le claves de verification de tu dispositivos.",
+    "storeDeviceVerificationKeyDescription": "Salveguardar iste clave de recuperation pro verificar nove dispositivos.",
     "@redactedBy": {
         "type": "String",
         "placeholders": {

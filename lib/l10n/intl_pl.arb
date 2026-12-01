@@ -444,11 +444,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Szyfrowana kopia zapasowa kluczy",
+    "chatBackup": "Twórz kopię zapasową kluczy w chmurze",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Kopia zapasowa",
+    "keyBackupDescription": "To urządzenie szyfruje klucze rozmów przed zapisaniem ich kopii zapasowej na Twoim serwerze macierzystym Matrix. Klucz odzyskiwania pozostaje u Ciebie, więc serwer nie może odczytać wiadomości na podstawie samej kopii. Ktoś, kto zdobędzie kopię zapasową i Twój klucz odzyskiwania lub zdobędzie kopię i odgadnie Twoją frazę odzyskiwania, może odczytać wiadomości chronione przez te klucze.",
+    "disableKeyBackup": "Wyłączyć tworzenie kopii zapasowej kluczy w chmurze?",
+    "disableKeyBackupDescription": "Spowoduje to usunięcie kopii zapasowych kluczy konta z Twojego serwera macierzystego i wyłączenie tworzenia kopii zapasowej kluczy w chmurze na wszystkich Twoich urządzeniach. Klucze, które już znajdują się na urządzeniach, zostaną zachowane. Możesz utracić dostęp do wiadomości, których klucze znajdują się tylko w kopii zapasowej.",
+    "finishDisablingKeyBackup": "Dokończ wyłączanie tworzenia kopii zapasowej kluczy w chmurze",
+    "keyBackupMissingSecret": "W tej kopii zapasowej brakuje danych potrzebnych do odzyskania kluczy. Możesz utworzyć nową kopię, wyłączając i ponownie włączając tworzenie kopii zapasowej w chmurze.",
+    "resetBackupRecoveryKeyDescription": "Spowoduje to wymianę klucza odzyskiwania i zresetowanie weryfikacji urządzeń. Konieczne może być ponowne zweryfikowanie pozostałych urządzeń.",
+    "restoreDeviceVerificationDescription": "Aby zweryfikować to urządzenie, wpisz frazę lub klucz odzyskiwania.",
+    "deviceVerificationPassphraseDescription": "Wybierz silną frazę hasłową, aby chronić klucze weryfikacji urządzeń.",
+    "storeDeviceVerificationKeyDescription": "Zachowaj ten klucz odzyskiwania, aby móc weryfikować nowe urządzenia.",
     "chatDetails": "Szczegóły czatu",
     "@chatDetails": {
         "type": "String",

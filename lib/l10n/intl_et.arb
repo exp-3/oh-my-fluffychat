@@ -473,11 +473,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Võtmete krüptitud varukoopia",
+    "chatBackup": "Kasuta võtmete varundamist pilve",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Varundamine",
+    "keyBackupDescription": "See seade krüptib su vestlusvõtmed enne nende varundamist sinu Matrixi koduserverisse. Taastevõti jääb sinu kätte, seega ei saa server ainult varukoopia abil sõnumeid lugeda. Kui keegi saab kätte varukoopia ning sinu taastevõtme või arvab ära sinu taastesalafraasi, võib ta lugeda sõnumeid, mille võtmed selles varukoopias on.",
+    "disableKeyBackup": "Kas lülitada võtmete varundamine pilve välja?",
+    "disableKeyBackupDescription": "See kustutab sinu konto võtmete varukoopiad koduserverist ning peatab võtmete pilve varundamise kõigi su seadmete jaoks. Seadmetes juba olevad võtmed säilivad. Võid kaotada juurdepääsu sõnumitele, mille võtmed on ainult varukoopias.",
+    "finishDisablingKeyBackup": "Vii võtmete pilve varundamise väljalülitamine lõpule",
+    "keyBackupMissingSecret": "Sellel varukoopial puuduvad taasteandmed. Uue varukoopia saad luua, kui lülitad pilve varundamise välja ja seejärel uuesti sisse.",
+    "resetBackupRecoveryKeyDescription": "See asendab sinu taastevõtme ja lähtestab seadmete verifitseerimise oleku. Võimalik, et pead teised seadmed uuesti verifitseerima.",
+    "restoreDeviceVerificationDescription": "Selle seadme verifitseerimiseks sisesta oma taastesalafraas või taastevõti.",
+    "deviceVerificationPassphraseDescription": "Seadmete verifitseerimise võtmete kaitseks vali tugev salafraas.",
+    "storeDeviceVerificationKeyDescription": "Hoia see taastevõti alles, et saaksid uusi seadmeid verifitseerida.",
     "chatDetails": "Vestluse teave",
     "@chatDetails": {
         "type": "String",

@@ -473,11 +473,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Copia cifrada das chaves",
+    "chatBackup": "Usar a copia de seguridade das chaves na nube",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Copia de seguridade",
+    "keyBackupDescription": "Este dispositivo cifra as chaves das túas conversas antes de gardar unha copia no teu servidor de inicio de Matrix. A chave de recuperación queda contigo, polo que o servidor non pode ler as mensaxes só coa copia. Quen consiga a copia e a túa chave de recuperación, ou consiga a copia e adiviñe a túa frase de recuperación, podería ler as mensaxes protexidas por esas chaves.",
+    "disableKeyBackup": "Desactivar a copia de seguridade das chaves na nube?",
+    "disableKeyBackupDescription": "Isto elimina do teu servidor de inicio as copias de seguridade das chaves da conta e desactiva esta función en todos os teus dispositivos. As chaves que xa están nos dispositivos consérvanse. Poderías perder o acceso ás mensaxes cuxas chaves só están na copia de seguridade.",
+    "finishDisablingKeyBackup": "Rematar de desactivar a copia de seguridade das chaves na nube",
+    "keyBackupMissingSecret": "Nesta copia faltan os datos de recuperación. Podes crear unha copia nova desactivando e volvendo activar a copia na nube.",
+    "resetBackupRecoveryKeyDescription": "Isto substitúe a túa chave de recuperación e restablece a verificación dos dispositivos. Pode que teñas que verificar de novo os teus outros dispositivos.",
+    "restoreDeviceVerificationDescription": "Introduce a túa frase de paso ou chave de recuperación para verificar este dispositivo.",
+    "deviceVerificationPassphraseDescription": "Escolle unha frase de paso forte para protexer as chaves de verificación dos teus dispositivos.",
+    "storeDeviceVerificationKeyDescription": "Garda esta chave de recuperación para verificar novos dispositivos.",
     "chatDetails": "Detalles da conversa",
     "@chatDetails": {
         "type": "String",

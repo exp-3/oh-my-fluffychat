@@ -10,13 +10,16 @@ class BootstrapViewModelState {
   String? recoveryKey;
   bool isLoading = false;
   Object? unlockWithError;
-  ({
-    bool connected,
-    bool crossSigningEnabled,
-    bool initialized,
-    bool keyBackupEnabled,
-  })?
-  cryptoIdentityState;
+  bool loaded = false;
+  Object? loadError;
+  bool hasCryptoIdentity = false;
+  bool cloudBackupEnabled = false;
+  bool hasBackupSecret = false;
+  bool connected = false;
+
+  bool get restoresVerificationOnly =>
+      hasCryptoIdentity && (!cloudBackupEnabled || !hasBackupSecret);
+
   bool reset = false;
   KeyVerification? keyVerification;
   List<DeviceKeys>? connectedDevices;

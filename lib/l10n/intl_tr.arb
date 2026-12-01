@@ -474,11 +474,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Anahtarların şifreli yedeği",
+    "chatBackup": "Bulutta anahtar yedeklemeyi kullan",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Yedekleme",
+    "keyBackupDescription": "Bu cihaz, sohbet anahtarlarınızı Matrix ana sunucunuza yedeklemeden önce şifreler. Kurtarma anahtarınız sizde kalır. Bu yüzden sunucu yalnızca yedeğe sahip olarak mesajları okuyamaz. Yedeği ele geçiren biri kurtarma anahtarınızı da elde ederse veya kurtarma parolanızı tahmin ederse anahtarları yedekte bulunan mesajları okuyabilir.",
+    "disableKeyBackup": "Bulutta anahtar yedeklemesi kapatılsın mı?",
+    "disableKeyBackupDescription": "Bu işlem hesabınızın anahtar yedeklerini ana sunucunuzdan siler ve tüm cihazlarınız için bulutta anahtar yedeklemeyi durdurur. Cihazlarınızda bulunan anahtarlar saklanır. Anahtarları yalnızca yedekte olan mesajlara erişiminizi kaybedebilirsiniz.",
+    "finishDisablingKeyBackup": "Bulutta anahtar yedeklemeyi kapatmayı tamamla",
+    "keyBackupMissingSecret": "Bu yedekte kurtarma bilgileri eksik. Bulutta yedeklemeyi kapatıp yeniden açarak yeni bir yedek oluşturabilirsiniz.",
+    "resetBackupRecoveryKeyDescription": "Bu işlem kurtarma anahtarınızı değiştirir ve cihaz doğrulamasını sıfırlar. Diğer cihazlarınızı yeniden doğrulamanız gerekebilir.",
+    "restoreDeviceVerificationDescription": "Bu cihazı doğrulamak için kurtarma parolanızı veya kurtarma anahtarınızı girin.",
+    "deviceVerificationPassphraseDescription": "Cihaz doğrulama anahtarlarınızı korumak için güçlü bir parola seçin.",
+    "storeDeviceVerificationKeyDescription": "Yeni cihazları doğrulamak için bu kurtarma anahtarını saklayın.",
     "chatDetails": "Sohbet ayrıntıları",
     "@chatDetails": {
         "type": "String",

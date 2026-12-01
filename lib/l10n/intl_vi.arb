@@ -364,11 +364,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Sao lưu khóa có mã hóa",
+    "chatBackup": "Dùng tính năng sao lưu khóa lên đám mây",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Sao lưu",
+    "keyBackupDescription": "Thiết bị này mã hóa các khóa trò chuyện trước khi sao lưu chúng lên máy chủ Matrix của bạn. Khóa khôi phục vẫn do bạn giữ, nên chỉ với bản sao lưu, máy chủ không thể đọc tin nhắn. Người có được bản sao lưu có thể đọc những tin nhắn có khóa trong bản sao lưu nếu họ cũng lấy được khóa khôi phục của bạn hoặc đoán được cụm mật khẩu khôi phục.",
+    "disableKeyBackup": "Tắt tính năng sao lưu khóa lên đám mây?",
+    "disableKeyBackupDescription": "Thao tác này sẽ xóa các bản sao lưu khóa của tài khoản trên máy chủ và ngừng sao lưu khóa lên đám mây cho tất cả thiết bị của bạn. Các khóa đã có trên thiết bị vẫn được giữ lại. Bạn có thể mất quyền truy cập vào các tin nhắn có khóa chỉ nằm trong bản sao lưu.",
+    "finishDisablingKeyBackup": "Hoàn tất việc tắt sao lưu khóa lên đám mây",
+    "keyBackupMissingSecret": "Bản sao lưu này thiếu thông tin khôi phục. Bạn có thể tạo bản sao lưu mới bằng cách tắt rồi bật lại tính năng sao lưu lên đám mây.",
+    "resetBackupRecoveryKeyDescription": "Thao tác này sẽ thay khóa khôi phục của bạn và đặt lại trạng thái xác minh thiết bị. Có thể bạn sẽ phải xác minh lại các thiết bị khác.",
+    "restoreDeviceVerificationDescription": "Nhập cụm mật khẩu hoặc khóa khôi phục để xác minh thiết bị này.",
+    "deviceVerificationPassphraseDescription": "Chọn cụm mật khẩu mạnh để bảo vệ các khóa xác minh thiết bị.",
+    "storeDeviceVerificationKeyDescription": "Lưu khóa khôi phục này để xác minh thiết bị mới.",
     "chat": "Chat",
     "@chat": {
         "type": "String",

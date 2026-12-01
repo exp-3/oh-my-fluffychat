@@ -468,11 +468,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Verschlüsselte Schlüsselsicherung",
+    "chatBackup": "Cloud-Backup für Schlüssel verwenden",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Datensicherung",
+    "keyBackupDescription": "Dieses Gerät verschlüsselt deine Chat-Schlüssel, bevor es sie auf deinem Matrix-Homeserver sichert. Dein Wiederherstellungsschlüssel bleibt bei dir. Der Server kann die Nachrichten daher mit der Sicherung allein nicht lesen. Wer die Sicherung erlangt und auch deinen Wiederherstellungsschlüssel erhält oder deine Wiederherstellungspassphrase errät, könnte die von der Sicherung erfassten Nachrichten lesen.",
+    "disableKeyBackup": "Cloud-Backup für Schlüssel deaktivieren?",
+    "disableKeyBackupDescription": "Dadurch werden die Schlüsselsicherungen deines Kontos von deinem Homeserver gelöscht und das Cloud-Backup für Schlüssel auf allen deinen Geräten deaktiviert. Schlüssel, die bereits auf deinen Geräten sind, bleiben erhalten. Du könntest den Zugriff auf Nachrichten verlieren, deren Schlüssel nur in der Sicherung gespeichert sind.",
+    "finishDisablingKeyBackup": "Deaktivierung des Cloud-Backups für Schlüssel abschließen",
+    "keyBackupMissingSecret": "Dieser Sicherung fehlen die Wiederherstellungsinformationen. Du kannst eine neue Sicherung erstellen, indem du das Cloud-Backup aus- und wieder einschaltest.",
+    "resetBackupRecoveryKeyDescription": "Dadurch wird dein Wiederherstellungsschlüssel ersetzt und die Geräteverifizierung zurückgesetzt. Möglicherweise musst du deine anderen Geräte erneut verifizieren.",
+    "restoreDeviceVerificationDescription": "Gib deine Wiederherstellungspassphrase oder deinen Wiederherstellungsschlüssel ein, um dieses Gerät zu verifizieren.",
+    "deviceVerificationPassphraseDescription": "Wähle eine starke Passphrase, um deine Schlüssel zur Geräteverifizierung zu schützen.",
+    "storeDeviceVerificationKeyDescription": "Bewahre diesen Wiederherstellungsschlüssel auf, um neue Geräte zu verifizieren.",
     "chatDetails": "Chatdetails",
     "@chatDetails": {
         "type": "String",

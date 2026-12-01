@@ -468,11 +468,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Šifrirana sigurnosna kopija ključeva",
+    "chatBackup": "Koristi sigurnosnu kopiju ključeva u oblaku",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Sigurnosna kopija",
+    "keyBackupDescription": "Ovaj uređaj šifrira ključeve tvojih razgovora prije nego što napravi njihovu sigurnosnu kopiju na tvom domaćem Matrix serveru. Ključ za obnavljanje ostaje kod tebe pa server ne može čitati poruke samo pomoću sigurnosne kopije. Netko tko dođe do sigurnosne kopije i tvog ključa za obnavljanje ili pogodi tvoj tajni izraz za obnavljanje mogao bi čitati poruke obuhvaćene tom kopijom.",
+    "disableKeyBackup": "Isključiti sigurnosno kopiranje ključeva u oblak?",
+    "disableKeyBackupDescription": "Time se s tvog domaćeg servera brišu sigurnosne kopije ključeva računa, a sigurnosno kopiranje ključeva u oblak prestaje na svim tvojim uređajima. Ključevi koji su već na tvojim uređajima ostaju. Možeš izgubiti pristup porukama čiji se ključevi nalaze samo u sigurnosnoj kopiji.",
+    "finishDisablingKeyBackup": "Dovrši isključivanje sigurnosnog kopiranja ključeva u oblak",
+    "keyBackupMissingSecret": "U ovoj sigurnosnoj kopiji nedostaju podaci za obnavljanje. Možeš pokrenuti izradu nove kopije tako da isključiš i ponovno uključiš sigurnosno kopiranje u oblak.",
+    "resetBackupRecoveryKeyDescription": "Time se zamjenjuje tvoj ključ za obnavljanje i poništava potvrda uređaja. Možda ćeš morati ponovno potvrditi svoje druge uređaje.",
+    "restoreDeviceVerificationDescription": "Unesi tajni izraz ili ključ za obnavljanje da potvrdiš ovaj uređaj.",
+    "deviceVerificationPassphraseDescription": "Odaberi snažan tajni izraz da zaštitiš ključeve za potvrdu uređaja.",
+    "storeDeviceVerificationKeyDescription": "Spremi ovaj ključ za obnavljanje radi potvrde novih uređaja.",
     "chatDetails": "Detalji chata",
     "@chatDetails": {
         "type": "String",

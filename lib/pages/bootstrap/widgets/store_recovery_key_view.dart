@@ -18,7 +18,11 @@ class StoreRecoveryKeyView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16.0),
       children: [
-        Text(L10n.of(context).storeRecoveryKeyDescription),
+        Text(
+          viewModel.value.restoresVerificationOnly
+              ? L10n.of(context).storeDeviceVerificationKeyDescription
+              : L10n.of(context).storeRecoveryKeyDescription,
+        ),
         const SizedBox(height: 16),
         TextField(
           // TODO: Dispose this

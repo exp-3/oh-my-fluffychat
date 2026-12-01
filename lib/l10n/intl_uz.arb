@@ -529,11 +529,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Kalitlarning shifrlangan zaxira nusxasi",
+    "chatBackup": "Bulutda kalitlarni zaxiralashdan foydalanish",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Zaxira nusxalash",
+    "keyBackupDescription": "Bu qurilma suhbat kalitlarini Matrix uy serveringizga zaxiralashdan oldin shifrlaydi. Tiklash kaliti o‘zingizda qoladi, shuning uchun server faqat zaxira nusxasi yordamida xabarlarni o‘qiy olmaydi. Zaxira nusxasini qo‘lga kiritgan odam tiklash kalitingizni ham olsa yoki tiklash parolingizni topsa, nusxada kalitlari saqlangan xabarlarni o‘qishi mumkin.",
+    "disableKeyBackup": "Bulutda kalitlarni zaxiralash o‘chirilsinmi?",
+    "disableKeyBackupDescription": "Bu hisobingizdagi kalitlarning zaxira nusxalarini uy serveringizdan o‘chiradi va barcha qurilmalaringiz uchun bulutda kalitlarni zaxiralashni to‘xtatadi. Qurilmalaringizda mavjud kalitlar saqlanadi. Kalitlari faqat zaxira nusxasida bo‘lgan xabarlarni o‘qish imkonidan mahrum bo‘lishingiz mumkin.",
+    "finishDisablingKeyBackup": "Bulutda kalitlarni zaxiralashni o‘chirishni yakunlash",
+    "keyBackupMissingSecret": "Bu zaxira nusxasida tiklash uchun zarur ma’lumotlar yo‘q. Bulutda zaxiralashni o‘chirib, yana yoqsangiz, yangi nusxa yaratiladi.",
+    "resetBackupRecoveryKeyDescription": "Bu tiklash kalitingizni almashtiradi va qurilmalar tasdiqlanganligi haqidagi holatni bekor qiladi. Boshqa qurilmalaringizni qayta tasdiqlashingiz kerak bo‘lishi mumkin.",
+    "restoreDeviceVerificationDescription": "Bu qurilmani tasdiqlash uchun tiklash parolini yoki tiklash kalitini kiriting.",
+    "deviceVerificationPassphraseDescription": "Qurilmalarni tasdiqlash kalitlarini himoyalash uchun kuchli parol tanlang.",
+    "storeDeviceVerificationKeyDescription": "Yangi qurilmalarni tasdiqlash uchun ushbu tiklash kalitini saqlang.",
     "chatDetails": "Suhbat tafsilotlari",
     "@chatDetails": {
         "type": "String",

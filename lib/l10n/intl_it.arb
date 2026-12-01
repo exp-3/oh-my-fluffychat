@@ -453,11 +453,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Backup cifrato delle chiavi",
+    "chatBackup": "Usa il backup delle chiavi nel cloud",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Copia di backup",
+    "keyBackupDescription": "Questo dispositivo cifra le chiavi delle tue chat prima di salvarne una copia sul tuo homeserver Matrix. La chiave di recupero rimane con te, quindi il server non può leggere i messaggi con il solo backup. Chi ottiene il backup e la tua chiave di recupero, oppure ottiene il backup e indovina la tua frase segreta di recupero, potrebbe leggere i messaggi protetti da quelle chiavi.",
+    "disableKeyBackup": "Disattivare il backup delle chiavi nel cloud?",
+    "disableKeyBackupDescription": "Questa operazione elimina dal tuo homeserver i backup delle chiavi dell’account e disattiva il backup delle chiavi nel cloud per tutti i tuoi dispositivi. Le chiavi già presenti sui dispositivi vengono conservate. Potresti perdere l’accesso ai messaggi le cui chiavi sono presenti solo nel backup.",
+    "finishDisablingKeyBackup": "Completa la disattivazione del backup delle chiavi nel cloud",
+    "keyBackupMissingSecret": "In questo backup mancano le informazioni di recupero. Puoi avviare un nuovo backup disattivando e riattivando il backup nel cloud.",
+    "resetBackupRecoveryKeyDescription": "Questa operazione sostituisce la tua chiave di recupero e azzera la verifica dei dispositivi. Potresti dover verificare di nuovo gli altri dispositivi.",
+    "restoreDeviceVerificationDescription": "Inserisci la frase segreta o la chiave di recupero per verificare questo dispositivo.",
+    "deviceVerificationPassphraseDescription": "Scegli una frase segreta robusta per proteggere le chiavi di verifica dei tuoi dispositivi.",
+    "storeDeviceVerificationKeyDescription": "Conserva questa chiave di recupero per verificare i nuovi dispositivi.",
     "chatDetails": "Dettagli chat",
     "@chatDetails": {
         "type": "String",

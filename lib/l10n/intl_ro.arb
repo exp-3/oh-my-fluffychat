@@ -701,11 +701,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Backup criptat al cheilor",
+    "chatBackup": "Folosește backupul cheilor în cloud",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Copie de siguranță",
+    "keyBackupDescription": "Acest dispozitiv criptează cheile conversațiilor tale înainte de a le salva pe serverul tău Matrix. Cheia de recuperare rămâne la tine, așa că serverul nu poate citi mesajele doar pe baza copiei de siguranță. Cine obține copia poate citi mesajele pe care aceasta le acoperă dacă îți obține și cheia de recuperare sau îți ghicește fraza de recuperare.",
+    "disableKeyBackup": "Dezactivezi backupul cheilor în cloud?",
+    "disableKeyBackupDescription": "Această acțiune șterge de pe server copiile de siguranță ale cheilor contului și dezactivează backupul în cloud pentru toate dispozitivele tale. Cheile deja stocate pe dispozitive sunt păstrate. Poți pierde accesul la mesajele ale căror chei se află doar în copia de siguranță.",
+    "finishDisablingKeyBackup": "Finalizează dezactivarea backupului cheilor în cloud",
+    "keyBackupMissingSecret": "Din această copie de siguranță lipsesc datele de recuperare. Poți crea o copie nouă dacă dezactivezi și apoi reactivezi backupul în cloud.",
+    "resetBackupRecoveryKeyDescription": "Această acțiune îți înlocuiește cheia de recuperare și resetează verificarea dispozitivelor. Este posibil să fie nevoie să îți verifici din nou celelalte dispozitive.",
+    "restoreDeviceVerificationDescription": "Introdu fraza sau cheia de recuperare pentru a verifica acest dispozitiv.",
+    "deviceVerificationPassphraseDescription": "Alege o frază secretă puternică pentru a proteja cheile de verificare ale dispozitivelor tale.",
+    "storeDeviceVerificationKeyDescription": "Păstrează această cheie de recuperare pentru a verifica dispozitive noi.",
     "repeatPassword": "Repetați parola",
     "changeTheme": "Aspect",
     "@changeTheme": {

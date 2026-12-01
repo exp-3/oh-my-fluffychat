@@ -862,11 +862,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Kopje rezervë e enkriptuar e çelësave",
+    "chatBackup": "Përdor kopjeruajtjen e çelësave në re",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Kopje rezervë",
+    "keyBackupDescription": "Kjo pajisje i enkripton çelësat e bisedave para se t’i ruajë në kopje rezervë në serverin tuaj Matrix. Çelësi i rikuperimit mbetet me ju, ndaj serveri s’mund t’i lexojë mesazhet vetëm me kopjen rezervë. Dikush që shtie në dorë kopjen rezervë mund të lexojë mesazhet e mbuluara nga kopja, nëse merr edhe çelësin tuaj të rikuperimit ose gjen frazëkalimin tuaj të rikuperimit.",
+    "disableKeyBackup": "Të çaktivizohet kopjeruajtja e çelësave në re?",
+    "disableKeyBackupDescription": "Kjo do t’i fshijë nga serveri juaj kopjet rezervë të çelësave të llogarisë dhe do ta ndalë kopjeruajtjen e çelësave në re për krejt pajisjet tuaja. Çelësat që gjenden tashmë në pajisje do të ruhen. Mund të humbni mundësinë për të lexuar mesazhet, çelësat e të cilave gjenden vetëm në kopjen rezervë.",
+    "finishDisablingKeyBackup": "Përfundo çaktivizimin e kopjeruajtjes së çelësave në re",
+    "keyBackupMissingSecret": "Kësaj kopjeje rezervë i mungojnë të dhënat për rikuperim. Mund të krijoni një kopje të re duke çaktivizuar dhe riaktivizuar kopjeruajtjen në re.",
+    "resetBackupRecoveryKeyDescription": "Kjo do të zëvendësojë çelësin tuaj të rikuperimit dhe do të rivendosë verifikimin e pajisjeve. Mund t’ju duhet të verifikoni sërish pajisjet e tjera.",
+    "restoreDeviceVerificationDescription": "Që të verifikoni këtë pajisje, jepni frazëkalimin ose çelësin e rikuperimit.",
+    "deviceVerificationPassphraseDescription": "Zgjidhni një frazëkalim të fortë që të mbroni çelësat e verifikimit të pajisjeve.",
+    "storeDeviceVerificationKeyDescription": "Ruajeni këtë çelës rikuperimi që të verifikoni pajisjet e reja.",
     "@redactedBy": {
         "type": "String",
         "placeholders": {

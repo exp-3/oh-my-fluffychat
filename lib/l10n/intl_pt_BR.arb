@@ -472,11 +472,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Backup criptografado de chaves",
+    "chatBackup": "Usar backup de chaves na nuvem",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Cópia de segurança",
+    "keyBackupDescription": "Este dispositivo criptografa as chaves das suas conversas antes de fazer o backup no seu servidor Matrix. A chave de recuperação fica com você, por isso o servidor não consegue ler as mensagens apenas com o backup. Quem obtiver o backup poderá ler as mensagens que ele abrange se também obtiver sua chave de recuperação ou adivinhar sua frase secreta de recuperação.",
+    "disableKeyBackup": "Desativar o backup de chaves na nuvem?",
+    "disableKeyBackupDescription": "Isso exclui do seu servidor os backups de chaves da conta e desativa o backup na nuvem em todos os seus dispositivos. As chaves que já estão nos dispositivos são mantidas. Você pode perder o acesso a mensagens cujas chaves só estão no backup.",
+    "finishDisablingKeyBackup": "Concluir a desativação do backup de chaves na nuvem",
+    "keyBackupMissingSecret": "Este backup não contém as informações necessárias para a recuperação. Você pode criar um novo backup desativando e reativando o backup na nuvem.",
+    "resetBackupRecoveryKeyDescription": "Isso substitui sua chave de recuperação e redefine a verificação dos dispositivos. Talvez você precise verificar seus outros dispositivos novamente.",
+    "restoreDeviceVerificationDescription": "Digite a frase secreta ou a chave de recuperação para verificar este dispositivo.",
+    "deviceVerificationPassphraseDescription": "Escolha uma frase secreta forte para proteger suas chaves de verificação de dispositivos.",
+    "storeDeviceVerificationKeyDescription": "Guarde esta chave de recuperação para verificar novos dispositivos.",
     "chatDetails": "Detalhes da conversa",
     "@chatDetails": {
         "type": "String",

@@ -431,11 +431,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Kryptert sikkerhetskopi av nøkler",
+    "chatBackup": "Bruk sikkerhetskopiering av nøkler i skyen",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Sikkerhetskopi",
+    "keyBackupDescription": "Denne enheten krypterer samtalenøklene dine før den sikkerhetskopierer dem til Matrix-hjemmetjeneren din. Gjenopprettingsnøkkelen blir hos deg, så tjeneren kan ikke lese meldingene med bare sikkerhetskopien. Hvis noen får tak i sikkerhetskopien og gjenopprettingsnøkkelen din, eller får tak i kopien og gjetter gjenopprettingspassfrasen din, kan de lese meldingene som er omfattet av kopien.",
+    "disableKeyBackup": "Slå av sikkerhetskopiering av nøkler i skyen?",
+    "disableKeyBackupDescription": "Dette sletter sikkerhetskopiene av kontonøklene fra hjemmetjeneren din og stopper sikkerhetskopiering av nøkler i skyen for alle enhetene dine. Nøklene som allerede ligger på enhetene, beholdes. Du kan miste tilgangen til meldinger som bare har nøkler i sikkerhetskopien.",
+    "finishDisablingKeyBackup": "Fullfør deaktiveringen av sikkerhetskopiering av nøkler i skyen",
+    "keyBackupMissingSecret": "Denne sikkerhetskopien mangler gjenopprettingsinformasjon. Du kan starte en ny sikkerhetskopi ved å slå sikkerhetskopiering i skyen av og på igjen.",
+    "resetBackupRecoveryKeyDescription": "Dette erstatter gjenopprettingsnøkkelen din og tilbakestiller enhetsverifiseringen. Du må kanskje verifisere de andre enhetene dine på nytt.",
+    "restoreDeviceVerificationDescription": "Oppgi gjenopprettingspassfrasen eller gjenopprettingsnøkkelen for å verifisere denne enheten.",
+    "deviceVerificationPassphraseDescription": "Velg en sterk passfrase for å beskytte nøklene som brukes til å verifisere enhetene dine.",
+    "storeDeviceVerificationKeyDescription": "Ta vare på denne gjenopprettingsnøkkelen for å verifisere nye enheter.",
     "chatDetails": "Sludringsdetaljer",
     "@chatDetails": {
         "type": "String",

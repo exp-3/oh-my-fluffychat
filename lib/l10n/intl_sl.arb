@@ -430,11 +430,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Šifrirana varnostna kopija ključev",
+    "chatBackup": "Uporabi varnostno kopiranje ključev v oblaku",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "Varnostno kopiranje",
+    "keyBackupDescription": "Ta naprava šifrira ključe pogovorov, preden jih varnostno kopira na vaš domači strežnik Matrix. Ključ za obnovitev ostane pri vas, zato strežnik samo z varnostno kopijo ne more prebrati sporočil. Kdor dobi varnostno kopijo, lahko prebere sporočila, katerih ključi so v kopiji, če dobi še vaš ključ za obnovitev ali ugane vaše geslo za obnovitev.",
+    "disableKeyBackup": "Želite izklopiti varnostno kopiranje ključev v oblaku?",
+    "disableKeyBackupDescription": "S tem boste z domačega strežnika izbrisali varnostne kopije ključev računa in izklopili varnostno kopiranje ključev v oblaku za vse svoje naprave. Ključi, ki so že na napravah, se ohranijo. Lahko izgubite dostop do sporočil, katerih ključi so samo v varnostni kopiji.",
+    "finishDisablingKeyBackup": "Dokončaj izklop varnostnega kopiranja ključev v oblaku",
+    "keyBackupMissingSecret": "V tej varnostni kopiji manjkajo podatki za obnovitev. Novo kopijo ustvarite tako, da varnostno kopiranje v oblaku izklopite in znova vklopite.",
+    "resetBackupRecoveryKeyDescription": "S tem boste zamenjali ključ za obnovitev in ponastavili preverjanje naprav. Morda boste morali znova preveriti druge naprave.",
+    "restoreDeviceVerificationDescription": "Za preverjanje te naprave vnesite geslo ali ključ za obnovitev.",
+    "deviceVerificationPassphraseDescription": "Izberite močno geslo za zaščito ključev za preverjanje naprav.",
+    "storeDeviceVerificationKeyDescription": "Shranite ta ključ za obnovitev, da boste lahko preverjali nove naprave.",
     "chatDetails": "Podrobnosti klepeta",
     "@chatDetails": {
         "type": "String",

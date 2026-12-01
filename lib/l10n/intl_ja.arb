@@ -454,11 +454,21 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "鍵の暗号化バックアップ",
+    "chatBackup": "クラウドに鍵をバックアップする",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
+    "backupSettings": "バックアップ",
+    "keyBackupDescription": "この端末は、チャットの鍵を暗号化してから、お使いの Matrix ホームサーバーにバックアップします。リカバリーキーは手元に残るため、サーバーがバックアップだけでメッセージを読むことはできません。バックアップを入手した人がリカバリーキーも手に入れるか、復元用のパスフレーズを推測できた場合は、バックアップの対象となるメッセージが読まれる可能性があります。",
+    "disableKeyBackup": "クラウドへの鍵のバックアップをオフにしますか？",
+    "disableKeyBackupDescription": "ホームサーバー上にあるアカウントの鍵のバックアップが削除され、すべての端末でクラウドへの鍵のバックアップが停止します。端末にすでにある鍵は残ります。バックアップにしか鍵がないメッセージは、読めなくなる可能性があります。",
+    "finishDisablingKeyBackup": "クラウドへの鍵のバックアップの停止を完了する",
+    "keyBackupMissingSecret": "このバックアップには復元に必要な情報がありません。クラウドバックアップを一度オフにしてからオンにすると、新しいバックアップを作成できます。",
+    "resetBackupRecoveryKeyDescription": "リカバリーキーが置き換わり、端末の検証がリセットされます。他の端末を再度検証する必要がある場合があります。",
+    "restoreDeviceVerificationDescription": "この端末を検証するには、復元用のパスフレーズまたはリカバリーキーを入力してください。",
+    "deviceVerificationPassphraseDescription": "端末の検証に使う鍵を保護するため、強力なパスフレーズを選んでください。",
+    "storeDeviceVerificationKeyDescription": "新しい端末を検証できるように、このリカバリーキーを保管してください。",
     "chatDetails": "チャットの詳細",
     "@chatDetails": {
         "type": "String",

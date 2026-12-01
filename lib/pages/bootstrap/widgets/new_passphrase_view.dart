@@ -25,7 +25,12 @@ class NewPassphraseView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16.0),
       children: [
-        Text(L10n.of(context).newPassphraseDescription, textAlign: .center),
+        Text(
+          viewModel.value.restoresVerificationOnly
+              ? L10n.of(context).deviceVerificationPassphraseDescription
+              : L10n.of(context).newPassphraseDescription,
+          textAlign: .center,
+        ),
         const SizedBox(height: 16),
         TextField(
           obscureText: viewModel.value.obscureText,

@@ -6,10 +6,10 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/key_backup_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/secure_storage.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
@@ -19,6 +19,7 @@ import 'bootstrap_state.dart';
 class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
   final Client client;
   final bool reset;
+  bool _disposed = false;
 
   final TextEditingController enterPassphraseOrRecovController =
       TextEditingController();
@@ -29,11 +30,17 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
 
   BootstrapViewModel({required this.client, required this.reset})
     : super(BootstrapViewModelState()..reset = reset) {
-    _init();
+    newPassphraseController.addListener(_checkCanCreatePassphrase);
+    repeatPassphraseController.addListener(_checkCanCreatePassphrase);
+    enterPassphraseOrRecovController.addListener(
+      _passphraseOrRecoveryKeyEntered,
+    );
+    initialize();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _cancelKeyVerification();
     enterPassphraseOrRecovController.dispose();
     newPassphraseController.dispose();
@@ -59,54 +66,78 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
 
   Future<void> retryKeyVerification() async {
     value.noSecretsreceived = false;
-    value.keyVerification = await client.userDeviceKeys[client.userID!]!
-        .startVerification();
-    value.keyVerification?.onUpdate = _onKeyVerificationUpdate;
-    notifyListeners();
+    await _startKeyVerification();
+    if (!_disposed) notifyListeners();
   }
 
-  Future<void> _init() async {
-    final state = value.cryptoIdentityState = await client
-        .getCryptoIdentityState();
-    newPassphraseController.addListener(_checkCanCreatePassphrase);
-    repeatPassphraseController.addListener(_checkCanCreatePassphrase);
-    enterPassphraseOrRecovController.addListener(
-      _passphraseOrRecoveryKeyEntered,
-    );
-    if (state.initialized) {
-      if (state.connected) return notifyListeners();
-
-      await client.updateUserDeviceKeys();
-
-      final devices = value.connectedDevices =
-          client.userDeviceKeys[client.userID!]?.deviceKeys.values
-              .where(
-                (device) => device.hasValidSignatureChain(
-                  verifiedByTheirMasterKey: true,
-                ),
-              )
-              .toList() ??
-          [];
-      if (devices.isNotEmpty) {
-        value.keyVerification = await client.userDeviceKeys[client.userID!]!
-            .startVerification();
-        value.keyVerification?.onUpdate = _onKeyVerificationUpdate;
-      }
-      if (supportsSecureStorage) {
-        try {
-          final storage = await getAppSecureStorage();
-          final keyFromSecureStorage = await storage.read(
-            key: _secureStorageKey,
-          );
-          if (keyFromSecureStorage != null) {
-            enterPassphraseOrRecovController.text = keyFromSecureStorage;
-          }
-        } catch (e, s) {
-          Logs().e('Unable to read key from secure storage', e, s);
-        }
-      }
+  Future<void> _startKeyVerification() async {
+    final verification = await client.userDeviceKeys[client.userID!]!
+        .startVerification();
+    if (_disposed) {
+      await verification.cancel();
+      return;
     }
-    notifyListeners();
+    value.keyVerification = verification;
+    verification.onUpdate = _onKeyVerificationUpdate;
+  }
+
+  Future<void> _refreshCryptoIdentity({bool checkServer = false}) async {
+    final state = await client.getCryptoIdentityState();
+    if (checkServer) {
+      value.cloudBackupEnabled =
+          state.keyBackupEnabled && await client.getActiveKeyBackup() != null;
+    }
+    value.hasCryptoIdentity = state.crossSigningEnabled;
+    value.hasBackupSecret = state.keyBackupEnabled;
+    value.connected = value.restoresVerificationOnly
+        ? await client.encryption?.crossSigning.isCached() == true
+        : state.connected;
+  }
+
+  Future<void> initialize() async {
+    if (value.loadError != null) {
+      value.loadError = null;
+      notifyListeners();
+    }
+    try {
+      await _refreshCryptoIdentity(checkServer: true);
+      if (_disposed) return;
+      if (value.hasCryptoIdentity && !value.connected && !reset) {
+        await _prepareRestore();
+      }
+      value.loaded = true;
+    } catch (e) {
+      value.loadError = e;
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _prepareRestore() async {
+    await client.updateUserDeviceKeys();
+    if (_disposed) return;
+
+    final devices = value.connectedDevices =
+        client.userDeviceKeys[client.userID!]?.deviceKeys.values
+            .where(
+              (device) =>
+                  device.hasValidSignatureChain(verifiedByTheirMasterKey: true),
+            )
+            .toList() ??
+        [];
+    if (devices.isNotEmpty) {
+      await _startKeyVerification();
+      if (_disposed) return;
+    }
+    if (!supportsSecureStorage) return;
+    try {
+      final storage = await getAppSecureStorage();
+      final keyFromSecureStorage = await storage.read(key: _secureStorageKey);
+      if (!_disposed && keyFromSecureStorage != null) {
+        enterPassphraseOrRecovController.text = keyFromSecureStorage;
+      }
+    } catch (e, s) {
+      Logs().e('Unable to read key from secure storage', e, s);
+    }
   }
 
   void _passphraseOrRecoveryKeyEntered() {
@@ -120,38 +151,39 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
   }
 
   Future<void> _onKeyVerificationUpdate() async {
+    if (_disposed) return;
     if (value.keyVerification?.state == KeyVerificationState.done) {
       value.waitingForSecrets = true;
       value.noSecretsreceived = false;
       notifyListeners();
-      value.cryptoIdentityState = await client.getCryptoIdentityState();
-      var tries = 0;
-      const max = 10;
-      while (value.cryptoIdentityState?.connected != true) {
-        Logs().d('Waiting for secrets... [$tries/$max]');
-        if (tries >= max) return;
-        await Future.delayed(const Duration(seconds: 1));
-        value.cryptoIdentityState = await client.getCryptoIdentityState();
-        tries++;
+      try {
+        await _refreshCryptoIdentity();
+        for (var tries = 0; !value.connected && tries < 10; tries++) {
+          if (_disposed) return;
+          await Future.delayed(const Duration(seconds: 1));
+          if (_disposed) return;
+          await _refreshCryptoIdentity();
+        }
+      } catch (e, s) {
+        Logs().w('Unable to check for verification keys', e, s);
       }
-
-      if (value.cryptoIdentityState?.connected != true) {
-        value.waitingForSecrets = false;
-        value.noSecretsreceived = true;
-      }
+      value.waitingForSecrets = false;
+      value.noSecretsreceived = !value.connected;
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> setOrSkipPassphrase(
     String? passphrase,
     BuildContext context,
   ) async {
+    if (value.isLoading) return;
     value.isLoading = true;
     notifyListeners();
     try {
-      final state = await client.getCryptoIdentityState();
-      if (state.connected) {
+      await _refreshCryptoIdentity(checkServer: true);
+      final reloadBackup = value.cloudBackupEnabled && value.connected;
+      if (reloadBackup) {
         Logs().i('Download the key backup...');
         await client.encryption!.keyManager.loadAllKeys();
       }
@@ -159,9 +191,11 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
       Logs().i('Init crypto identity...');
       value.recoveryKey = await client.initCryptoIdentity(
         passphrase: passphrase,
+        setupOnlineKeyBackup:
+            value.cloudBackupEnabled || !value.hasCryptoIdentity,
       );
 
-      if (state.connected) {
+      if (reloadBackup) {
         Logs().i('Mark all megolm sessions as needing upload...');
         await client.database.markInboundGroupSessionsAsNeedingUpload();
       }
@@ -176,7 +210,7 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
       ).showSnackBar(SnackBar(content: Text(e.toLocalizedString(context))));
       value.isLoading = false;
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   void _cancelKeyVerification() {
@@ -192,6 +226,7 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
       PlatformInfos.isMobile || PlatformInfos.isDesktop;
 
   Future<void> unlock(BuildContext context) async {
+    if (value.isLoading) return;
     final key = enterPassphraseOrRecovController.text.trim();
     if (key.isEmpty) return;
 
@@ -201,10 +236,14 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
     value.isLoading = true;
     notifyListeners();
     try {
-      await client.restoreCryptoIdentity(key);
+      if (value.restoresVerificationOnly) {
+        await _restoreVerification(key);
+      } else {
+        await client.restoreCryptoIdentity(key);
+      }
+      await _refreshCryptoIdentity();
       value.isLoading = false;
-      value.cryptoIdentityState = await client.getCryptoIdentityState();
-      notifyListeners();
+      if (!_disposed) notifyListeners();
       return;
     } catch (e, s) {
       if (e is! InvalidPassphraseException) {
@@ -217,7 +256,7 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
       }
       value.isLoading = false;
       value.unlockWithError = e;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
       if (supportsSecureStorage) {
         final storage = await getAppSecureStorage();
         await storage.delete(key: _secureStorageKey);
@@ -226,7 +265,20 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
     }
   }
 
-  void goToRoomsPageAfterSuccess(BuildContext context) {
+  Future<void> _restoreVerification(String credential) async {
+    final encryption = client.encryption!;
+    final storage = encryption.ssss.open(EventTypes.CrossSigningMasterKey);
+    await storage.unlock(keyOrPassphrase: credential, postUnlock: false);
+    await storage.maybeCacheAll();
+    if (!encryption.crossSigning.isSelfSigned) {
+      await encryption.crossSigning.selfSign(openSsss: storage);
+    }
+    if (!await encryption.crossSigning.isCached()) {
+      throw StateError('Unable to restore cross-signing keys.');
+    }
+  }
+
+  void requestMissingRoomKeys() {
     for (final room in client.rooms) {
       final lastEvent = room.lastEvent;
       if (lastEvent == null ||
@@ -244,7 +296,6 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
         );
       }
     }
-    context.go('/rooms');
   }
 
   void toggleObscureText() {
