@@ -326,10 +326,17 @@ class SettingsTranslationView extends StatelessWidget {
                                     child: Text(l10n.translationStyleGlow),
                                   ),
                                   DropdownMenuItem(
-                                    value:
-                                        TranslationBilingualStyle.outsideBubble,
+                                    value: TranslationBilingualStyle.outside,
                                     child: Text(
                                       l10n.translationStyleOutsideBubble,
+                                    ),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: TranslationBilingualStyle.flip,
+                                    child: Text(
+                                      l10n.translationStyleTapToSwitch,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                 ],

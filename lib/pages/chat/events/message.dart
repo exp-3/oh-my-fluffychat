@@ -390,9 +390,10 @@ class Message extends StatelessWidget {
                                 builder: (context, bubble) {
                                   TranslationRuntime.instance
                                       .observeDisplayEvent(event, displayEvent);
-                                  return OutsideBubbleTranslation(
+                                  return TranslationBubble(
                                     event: displayEvent,
                                     timeline: timeline,
+                                    selectionMode: longPressSelect,
                                     textShadows: wallpaperTextShadow,
                                     onLongPress: longPressSelect
                                         ? null

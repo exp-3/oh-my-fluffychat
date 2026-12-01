@@ -75,43 +75,46 @@ int _placeholderLineCount(int count) => count < 1
 
 class _OriginalMessageLayout extends InheritedWidget {
   final ValueNotifier<int> foldedLines;
+  final bool showOriginal;
 
   const _OriginalMessageLayout({
     required this.foldedLines,
+    this.showOriginal = false,
     required super.child,
   });
 
-  static ValueNotifier<int>? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<_OriginalMessageLayout>()
-      ?.foldedLines;
+  static _OriginalMessageLayout? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OriginalMessageLayout>();
 
   @override
   bool updateShouldNotify(_OriginalMessageLayout oldWidget) =>
-      foldedLines != oldWidget.foldedLines;
+      foldedLines != oldWidget.foldedLines ||
+      showOriginal != oldWidget.showOriginal;
 }
 
-class OutsideBubbleTranslation extends StatefulWidget {
+class TranslationBubble extends StatefulWidget {
   final Event event;
   final Timeline timeline;
   final Widget child;
   final VoidCallback? onLongPress;
   final List<Shadow>? textShadows;
+  final bool selectionMode;
 
-  const OutsideBubbleTranslation({
+  const TranslationBubble({
     super.key,
     required this.event,
     required this.timeline,
     required this.child,
     this.onLongPress,
     this.textShadows,
+    this.selectionMode = false,
   });
 
   @override
-  State<OutsideBubbleTranslation> createState() =>
-      _OutsideBubbleTranslationState();
+  State<TranslationBubble> createState() => _TranslationBubbleState();
 }
 
-class _OutsideBubbleTranslationState extends State<OutsideBubbleTranslation> {
+class _TranslationBubbleState extends State<TranslationBubble> {
   final _bubbleKey = GlobalKey();
   final _foldedLines = ValueNotifier<int>(1);
 
@@ -125,20 +128,37 @@ class _OutsideBubbleTranslationState extends State<OutsideBubbleTranslation> {
   Widget build(BuildContext context) {
     final runtime = TranslationRuntime.instance;
     final event = widget.event;
+    final bubble = KeyedSubtree(key: _bubbleKey, child: widget.child);
     final child = _OriginalMessageLayout(
       foldedLines: _foldedLines,
-      child: KeyedSubtree(key: _bubbleKey, child: widget.child),
+      child: bubble,
     );
     return AnimatedBuilder(
       animation: runtime,
       builder: (context, _) {
-        if (!runtime.canTranslateEvent(event) ||
-            runtime.displayMode != TranslationDisplayMode.bilingual ||
-            runtime.bilingualStyle != TranslationBilingualStyle.outsideBubble) {
+        final style = runtime.bilingualStyle;
+        if (runtime.displayMode != TranslationDisplayMode.bilingual ||
+            (style != TranslationBilingualStyle.flip &&
+                style != TranslationBilingualStyle.outside) ||
+            !runtime.canTranslateEvent(event)) {
           return child;
         }
-        runtime.scheduleRestoreEvent(event);
         final state = runtime.stateForEvent(event);
+        if (style == TranslationBilingualStyle.flip) {
+          return ValueListenableBuilder<TranslationResultState>(
+            valueListenable: state,
+            builder: (context, result, _) {
+              if (_visibleTranslation(event, result) == null) return child;
+              return _TapToSwitchBubble(
+                key: ObjectKey(state),
+                enabled: !widget.selectionMode,
+                foldedLines: _foldedLines,
+                child: bubble,
+              );
+            },
+          );
+        }
+        runtime.scheduleRestoreEvent(event);
         final waiting = runtime.waitingForEvent(event);
         return AnimatedBuilder(
           animation: Listenable.merge([state, waiting]),
@@ -196,6 +216,39 @@ class _OutsideBubbleTranslationState extends State<OutsideBubbleTranslation> {
   }
 }
 
+class _TapToSwitchBubble extends StatefulWidget {
+  final bool enabled;
+  final ValueNotifier<int> foldedLines;
+  final Widget child;
+
+  const _TapToSwitchBubble({
+    super.key,
+    required this.enabled,
+    required this.foldedLines,
+    required this.child,
+  });
+
+  @override
+  State<_TapToSwitchBubble> createState() => _TapToSwitchBubbleState();
+}
+
+class _TapToSwitchBubbleState extends State<_TapToSwitchBubble> {
+  bool _showOriginal = false;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: widget.enabled
+        ? () => setState(() => _showOriginal = !_showOriginal)
+        : null,
+    child: _OriginalMessageLayout(
+      foldedLines: widget.foldedLines,
+      showOriginal: _showOriginal,
+      child: widget.child,
+    ),
+  );
+}
+
 class TranslatedMessage extends StatefulWidget {
   final Event event;
   final String originalHtml;
@@ -232,7 +285,6 @@ class _TranslatedMessageState extends State<TranslatedMessage> {
 
   @override
   Widget build(BuildContext context) {
-    final foldedLines = _OriginalMessageLayout.maybeOf(context) ?? _foldedLines;
     return AnimatedBuilder(
       animation: runtime,
       builder: (context, _) {
@@ -252,12 +304,18 @@ class _TranslatedMessageState extends State<TranslatedMessage> {
         return AnimatedBuilder(
           animation: Listenable.merge([state, waiting]),
           builder: (context, _) {
+            final layout = _OriginalMessageLayout.maybeOf(context);
             final result = state.value;
             final translation = _visibleTranslation(widget.event, result);
-            final placeholder =
+            final showBoth =
                 runtime.displayMode == TranslationDisplayMode.bilingual &&
-                _needsTranslationPlaceholder(result, waiting.value);
-            final content = translation != null || placeholder
+                runtime.bilingualStyle != TranslationBilingualStyle.flip;
+            final placeholder =
+                showBoth && _needsTranslationPlaceholder(result, waiting.value);
+            final showTranslation =
+                layout?.showOriginal != true &&
+                (translation != null || placeholder);
+            final content = showTranslation
                 ? _TranslatedContent(
                     event: widget.event,
                     originalHtml: widget.originalHtml,
@@ -270,7 +328,7 @@ class _TranslatedMessageState extends State<TranslatedMessage> {
                     displayMode: runtime.displayMode,
                     bilingualColor: runtime.bilingualColor,
                     bilingualStyle: runtime.bilingualStyle,
-                    foldedLines: foldedLines,
+                    foldedLines: layout?.foldedLines ?? _foldedLines,
                   )
                 : original;
             if (result.status != TranslationStatus.loading &&
@@ -341,17 +399,24 @@ class _TranslatedContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final translation = this.translation;
-    if (displayMode == TranslationDisplayMode.translatedOnly) {
+    final translatedOnly = displayMode == TranslationDisplayMode.translatedOnly;
+    late final translationColor = _translationTextColor(
+      bilingualColor,
+      textColor,
+      Theme.of(context).colorScheme,
+      ownMessage: event.senderId == event.room.client.userID,
+    );
+    if (translatedOnly || bilingualStyle == TranslationBilingualStyle.flip) {
       return _TranslationHtml(
         event: event,
         html: translationHtmlForEvent(event, translation!),
-        textColor: textColor,
+        textColor: translatedOnly ? textColor : translationColor,
         linkColor: linkColor,
         fontSize: AppConfig.messageFontSize,
         timeline: timeline,
       );
     }
-    final outside = bilingualStyle == TranslationBilingualStyle.outsideBubble;
+    final outside = bilingualStyle == TranslationBilingualStyle.outside;
     final glow = bilingualStyle == TranslationBilingualStyle.glow;
     final original = _OriginalTranslation(
       event: event,
@@ -367,14 +432,7 @@ class _TranslatedContent extends StatelessWidget {
       onFoldedLineCountChanged: translation == null ? _updateFoldedLines : null,
     );
     if (outside) return original;
-    final colorScheme = Theme.of(context).colorScheme;
     final backgroundColor = textColor.withAlpha(38);
-    final translationColor = _translationTextColor(
-      bilingualColor,
-      textColor,
-      colorScheme,
-      ownMessage: event.senderId == event.room.client.userID,
-    );
     final glowShadows = glow
         ? [
             for (final offset in const [

@@ -31,7 +31,8 @@ enum TranslationBilingualStyle {
   glow,
   plain,
   duotone,
-  outsideBubble,
+  outside,
+  flip,
 }
 
 class TranslationRequestMessage {

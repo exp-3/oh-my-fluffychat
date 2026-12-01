@@ -29,6 +29,9 @@ void main() {
   const bubbleKey = ValueKey('bubble');
   const availableKey = ValueKey('available');
   final runtime = TranslationRuntime.instance;
+  final simultaneousStyles = TranslationBilingualStyle.values.where(
+    (style) => style != TranslationBilingualStyle.flip,
+  );
   late final _LayoutCache cache;
   final room = Room(id: '!layout:test', client: _LayoutClient());
   var nextId = 0;
@@ -130,7 +133,8 @@ void main() {
     double width = 480,
     double textScale = 1,
     Widget? originalChild,
-    VoidCallback? onOutsideLongPress,
+    bool selectionMode = false,
+    VoidCallback? onLongPress,
     VoidCallback? onBubbleDoubleTap,
   }) async {
     await runtime.setDisplayMode(mode);
@@ -162,12 +166,14 @@ void main() {
                       : Alignment.topLeft,
                   child: DefaultTextStyle(
                     style: const TextStyle(fontFamily: 'Ahem', height: 1),
-                    child: OutsideBubbleTranslation(
+                    child: TranslationBubble(
                       event: event,
                       timeline: _LayoutTimeline(),
-                      onLongPress: onOutsideLongPress,
+                      selectionMode: selectionMode,
+                      onLongPress: onLongPress,
                       child: GestureDetector(
                         onDoubleTap: onBubbleDoubleTap,
+                        onLongPress: onLongPress,
                         child: DecoratedBox(
                           key: bubbleKey,
                           decoration: const BoxDecoration(color: Colors.blue),
@@ -213,7 +219,7 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  for (final style in TranslationBilingualStyle.values) {
+  for (final style in simultaneousStyles) {
     testLayout('${style.name} keeps original first with legacy swap enabled', (
       tester,
     ) async {
@@ -258,7 +264,7 @@ void main() {
           findsOneWidget,
         );
       }
-      if (style == TranslationBilingualStyle.outsideBubble) {
+      if (style == TranslationBilingualStyle.outside) {
         expect(
           find.descendant(of: find.byKey(bubbleKey), matching: original),
           findsOneWidget,
@@ -358,7 +364,7 @@ void main() {
       await showMessage(
         tester,
         message,
-        style: TranslationBilingualStyle.outsideBubble,
+        style: TranslationBilingualStyle.outside,
         initialState: TranslationResultState.loading,
       );
       (runtime.stateForEvent(message) as ValueNotifier<TranslationResultState>)
@@ -385,7 +391,7 @@ void main() {
     await showMessage(
       tester,
       message,
-      style: TranslationBilingualStyle.outsideBubble,
+      style: TranslationBilingualStyle.outside,
       initialState: TranslationResultState.loading,
     );
     final placeholder = find.byKey(const ValueKey('translation-placeholder'));
@@ -487,7 +493,7 @@ void main() {
     expect(tester.widget<HtmlMessage>(translation).textShadows, isNotEmpty);
   });
 
-  for (final style in TranslationBilingualStyle.values) {
+  for (final style in simultaneousStyles) {
     for (final originalWider in [true, false]) {
       testLayout('${style.name} uses the wider visible text ($originalWider)', (
         tester,
@@ -526,6 +532,115 @@ void main() {
     expect(find.byType(HtmlMessage), findsOneWidget);
   });
 
+  testLayout('tap to switch sizes the bubble to the visible language', (
+    tester,
+  ) async {
+    const style = TranslationBilingualStyle.flip;
+    final message = event('original');
+    await showMessage(tester, message, translation: 'brief', style: style);
+    final bubble = find.byKey(bubbleKey);
+    final text = find.byType(HtmlMessage);
+    final color = Theme.of(tester.element(text)).colorScheme.tertiary;
+    expect(tester.widget<HtmlMessage>(text).html, 'brief');
+    expect(tester.widget<HtmlMessage>(text).textColor, color);
+    expect(tester.getSize(bubble).width, closeTo(112, 1));
+
+    await tester.tapAt(tester.getTopLeft(bubble) + const Offset(4, 4));
+    await tester.pump();
+    expect(tester.widget<HtmlMessage>(text).html, 'original');
+    expect(tester.widget<HtmlMessage>(text).textColor, Colors.black);
+    expect(tester.getSize(bubble).width, closeTo(160, 1));
+
+    setTranslation(message, 'updated');
+    await tester.pump();
+    expect(tester.widget<HtmlMessage>(text).html, 'original');
+    await tester.tap(bubble);
+    await tester.pump();
+    expect(tester.widget<HtmlMessage>(text).html, 'updated');
+
+    await tester.tap(bubble);
+    await tester.pump();
+    await showMessage(tester, event('next'), translation: 'new', style: style);
+    expect(tester.widget<HtmlMessage>(text).html, 'new');
+  });
+
+  testLayout('tap to switch waits for a distinct translation', (tester) async {
+    final message = event('short');
+    await showMessage(
+      tester,
+      message,
+      style: TranslationBilingualStyle.flip,
+      initialState: TranslationResultState.loading,
+    );
+    final bubble = find.byKey(bubbleKey);
+    final text = find.byType(HtmlMessage);
+    expect(find.byKey(const ValueKey('translation-placeholder')), findsNothing);
+    expect(tester.widget<HtmlMessage>(text).html, 'short');
+    await tester.tap(bubble);
+    cache.release(message);
+    for (final translation in [null, ' short ', 'translated']) {
+      setTranslation(message, translation);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<HtmlMessage>(text).html,
+        translation == 'translated' ? 'translated' : 'short',
+      );
+      await tester.tap(bubble);
+      await tester.pump();
+      expect(tester.widget<HtmlMessage>(text).html, 'short');
+    }
+  });
+
+  testLayout('tap to switch respects other bubble actions and selection', (
+    tester,
+  ) async {
+    final message = event('original');
+    const style = TranslationBilingualStyle.flip;
+    var doubleTaps = 0;
+    var longPresses = 0;
+    var childTaps = 0;
+    await showMessage(
+      tester,
+      message,
+      translation: 'translated',
+      style: style,
+      originalChild: TextButton(
+        onPressed: () => childTaps++,
+        child: const Text('Open link'),
+      ),
+      onBubbleDoubleTap: () => doubleTaps++,
+      onLongPress: () => longPresses++,
+    );
+    final bubble = find.byKey(bubbleKey);
+    await tester.longPress(bubble);
+    await tester.tap(bubble);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(bubble);
+    await tester.pumpAndSettle();
+    expect(longPresses, 1);
+    expect(doubleTaps, 1);
+    final text = find.byType(HtmlMessage);
+    expect(tester.widget<HtmlMessage>(text).html, 'translated');
+
+    await tester.tap(bubble);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Open link'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(childTaps, 1);
+    expect(find.text('Open link'), findsOneWidget);
+
+    await showMessage(
+      tester,
+      event('next'),
+      translation: 'another',
+      style: style,
+      selectionMode: true,
+    );
+    await tester.tap(bubble);
+    await tester.pump();
+    expect(tester.widget<HtmlMessage>(text).html, 'another');
+  });
+
   for (final own in [false, true]) {
     testLayout('outside translation shares the bubble edges (own: $own)', (
       tester,
@@ -534,7 +649,7 @@ void main() {
         tester,
         event('short', own: own),
         translation: 'translated',
-        style: TranslationBilingualStyle.outsideBubble,
+        style: TranslationBilingualStyle.outside,
       );
 
       final bubble = tester.getRect(find.byKey(bubbleKey));
@@ -558,7 +673,7 @@ void main() {
         tester,
         message,
         translation: translation,
-        style: TranslationBilingualStyle.outsideBubble,
+        style: TranslationBilingualStyle.outside,
       );
 
       expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(112, 1));
@@ -574,7 +689,7 @@ void main() {
       tester,
       message,
       translation: 'translated',
-      style: TranslationBilingualStyle.outsideBubble,
+      style: TranslationBilingualStyle.outside,
     );
     expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(192, 1));
 
@@ -591,7 +706,7 @@ void main() {
 
   testLayout('switching styles keeps the shared content width', (tester) async {
     await showMessage(tester, event('short'), translation: 'translated');
-    for (final style in TranslationBilingualStyle.values) {
+    for (final style in simultaneousStyles) {
       await runtime.setBilingualStyle(style);
       await tester.pumpAndSettle(
         const Duration(milliseconds: 100),
@@ -610,13 +725,13 @@ void main() {
     var mounts = 0;
     var disposals = 0;
     await runtime.setDisplayMode(TranslationDisplayMode.bilingual);
-    await runtime.setBilingualStyle(TranslationBilingualStyle.outsideBubble);
+    await runtime.setBilingualStyle(TranslationBilingualStyle.outside);
     setTranslation(message, null);
     await tester.pumpWidget(
       MaterialApp(
         home: Align(
           alignment: Alignment.topLeft,
-          child: OutsideBubbleTranslation(
+          child: TranslationBubble(
             event: message,
             timeline: _LayoutTimeline(),
             child: _TrackedBubble(
@@ -645,7 +760,8 @@ void main() {
     }
     for (final style in [
       TranslationBilingualStyle.plain,
-      TranslationBilingualStyle.outsideBubble,
+      TranslationBilingualStyle.flip,
+      TranslationBilingualStyle.outside,
     ]) {
       await runtime.setBilingualStyle(style);
       await tester.pumpAndSettle(
@@ -668,8 +784,8 @@ void main() {
       tester,
       event('short'),
       translation: 'translated',
-      style: TranslationBilingualStyle.outsideBubble,
-      onOutsideLongPress: () => longPresses++,
+      style: TranslationBilingualStyle.outside,
+      onLongPress: () => longPresses++,
       onBubbleDoubleTap: () => doubleTaps++,
     );
 
@@ -697,7 +813,7 @@ void main() {
 
   for (final style in [
     TranslationBilingualStyle.divider,
-    TranslationBilingualStyle.outsideBubble,
+    TranslationBilingualStyle.outside,
   ]) {
     testLayout('${style.name} respects narrow width and text scaling', (
       tester,
@@ -713,7 +829,7 @@ void main() {
 
       expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(240, 1));
       expect(
-        tester.getSize(find.byType(OutsideBubbleTranslation)).height,
+        tester.getSize(find.byType(TranslationBubble)).height,
         greaterThan(40),
       );
     });
@@ -793,7 +909,7 @@ void main() {
       tester,
       event('caption'),
       translation: 'brief',
-      style: TranslationBilingualStyle.outsideBubble,
+      style: TranslationBilingualStyle.outside,
       originalChild: const SizedBox(width: 256, height: 100),
     );
 

@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 
+import 'package:fluffychat/utils/legacy_migration.dart';
 import 'package:fluffychat/utils/secure_storage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,7 +46,7 @@ class TranslationPreferences {
   static const _scopeKey = 'chat.fluffy.translation.scope';
   static const _displayModeKey = 'chat.fluffy.translation.display_mode';
   static const _bilingualColorKey = 'chat.fluffy.translation.bilingual_color';
-  static const _bilingualStyleKey = 'chat.fluffy.translation.bilingual_layout';
+  static const _bilingualStyleKey = LegacyMigration.bilingualLayoutKey;
   static const _legacyBilingualStyleKey =
       'chat.fluffy.translation.bilingual_style';
   static const _targetLanguageKey = 'chat.fluffy.translation.target_language';

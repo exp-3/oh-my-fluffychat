@@ -227,6 +227,25 @@ void main() {
     }
   });
 
+  test('startup migrates the saved outside bilingual layout', () async {
+    const key = 'chat.fluffy.translation.bilingual_layout';
+    final store = await _store({
+      LegacyMigration.productNameKey: 'Existing Product',
+      key: 'outsideBubble',
+    });
+
+    await _migrate(store);
+    expect(store.getString(key), 'outside');
+    await _migrate(store);
+    expect(store.getString(key), 'outside');
+
+    for (final value in ['divider', 'flip', 'tapToSwitch']) {
+      await store.setString(key, value);
+      await _migrate(store);
+      expect(store.getString(key), value);
+    }
+  });
+
   for (final oldName in ['FluffyChat', 'Company Chat', 'FluffyChat+', '']) {
     test('local "$oldName" takes precedence over configuration', () async {
       final store = await _store({LegacyMigration.applicationNameKey: oldName});

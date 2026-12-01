@@ -8,6 +8,7 @@ import 'package:collection/collection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'legacy_migration_lock.dart';
+import 'translation/translation_models.dart';
 
 abstract class LegacyMigration {
   static const legacyProductDefault = 'FluffyChat';
@@ -16,6 +17,7 @@ abstract class LegacyMigration {
   static const productNameKey = 'chat.fluffy.product_name';
   static const applicationNameKey = 'chat.fluffy.application_name';
   static const logoUrlKey = 'chat.fluffy.logo_url';
+  static const bilingualLayoutKey = 'chat.fluffy.translation.bilingual_layout';
   static Future<void> _settingsTail = Future.value();
 
   static Future<void> migrateSettings(
@@ -37,6 +39,13 @@ abstract class LegacyMigration {
           'https://fluffychat.im/assets/favicon.png',
           logoUrlKey,
           logoUrlDefault,
+        );
+        await updateSettingIf(
+          store,
+          bilingualLayoutKey,
+          'outsideBubble',
+          bilingualLayoutKey,
+          TranslationBilingualStyle.outside.name,
         );
         if (store.containsKey(productNameKey)) return;
 
