@@ -26,9 +26,12 @@ class ChatAccessSettings extends StatefulWidget {
 class ChatAccessSettingsController extends State<ChatAccessSettings> {
   bool joinRulesLoading = false;
   bool visibilityLoading = false;
-  bool historyVisibilityLoading = false;
+  bool _historyVisibilityLoading = false;
   bool guestAccessLoading = false;
   Room get room => Matrix.of(context).client.getRoomById(widget.roomId)!;
+  bool get canChangeHistoryVisibility =>
+      !_historyVisibilityLoading && room.canChangeHistoryVisibility;
+
   Set<Room> get knownSpaceParents => {
     ...room.client.rooms.where(
       (space) =>
@@ -117,9 +120,9 @@ class ChatAccessSettingsController extends State<ChatAccessSettings> {
   Future<void> setHistoryVisibility(
     HistoryVisibility? historyVisibility,
   ) async {
-    if (historyVisibility == null) return;
+    if (historyVisibility == null || !canChangeHistoryVisibility) return;
     setState(() {
-      historyVisibilityLoading = true;
+      _historyVisibilityLoading = true;
     });
 
     try {
@@ -134,7 +137,7 @@ class ChatAccessSettingsController extends State<ChatAccessSettings> {
     } finally {
       if (mounted) {
         setState(() {
-          historyVisibilityLoading = false;
+          _historyVisibilityLoading = false;
         });
       }
     }

@@ -1256,6 +1256,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Nesprávny PIN. Skúste to znova {seconds, plural, one{o {seconds} sekundu} few{o {seconds} sekundy} other{o {seconds} sekúnd}}.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "security": "Bezpečnosť",
     "@security": {
         "type": "String",

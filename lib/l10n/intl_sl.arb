@@ -202,6 +202,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Napačna koda PIN. Poskusite znova {seconds, plural, one{čez {seconds} sekundo} two{čez {seconds} sekundi} few{čez {seconds} sekunde} other{čez {seconds} sekund}}.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "askSSSSSign": "Če želite podpisati drugo osebo, vnesite geslo za varno trgovino ali obnovitveni ključ.",
     "@askSSSSSign": {
         "type": "String",
@@ -1659,14 +1668,6 @@
     "@encryptionNotEnabled": {
         "type": "String",
         "placeholders": {}
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
-            }
-        }
     },
     "@lightTheme": {
         "type": "String",

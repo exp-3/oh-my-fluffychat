@@ -1799,6 +1799,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Li PIN es íncorect. Prova denov pos {seconds} s.",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {

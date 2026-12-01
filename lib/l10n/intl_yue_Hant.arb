@@ -341,6 +341,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "輸入嘅 PIN 碼唔啱，等 {seconds} 秒再試。",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "appLockDescription": "無人用嘅時候用密碼鎖住個App",
     "archive": "存檔",
     "@archive": {
@@ -1575,14 +1584,6 @@
     "@encryptionNotEnabled": {
         "type": "String",
         "placeholders": {}
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
-            }
-        }
     },
     "@lightTheme": {
         "type": "String",

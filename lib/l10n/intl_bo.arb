@@ -1559,6 +1559,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "PIN ཨང་གྲངས་ནོར་འདུག སྐར་ཆ་ {seconds} རྗེས་སུ་ཡང་བསྐྱར་འཇུག་རོགས།",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {

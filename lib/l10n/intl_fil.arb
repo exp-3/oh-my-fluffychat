@@ -212,6 +212,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Mali ang PIN. Subukan muli pagkalipas ng {seconds} segundo.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "archive": "Archive",
     "@archive": {
         "type": "String",
@@ -1789,14 +1798,6 @@
     "@pleaseEnterYourUsername": {
         "type": "String",
         "placeholders": {}
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
-            }
-        }
     },
     "@lightTheme": {
         "type": "String",

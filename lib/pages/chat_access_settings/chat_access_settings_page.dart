@@ -35,6 +35,8 @@ class ChatAccessSettingsPageView extends StatelessWidget {
               (update) => update.roomId == controller.room.id,
             ),
             builder: (context, snapshot) {
+              final canChangeHistoryVisibility =
+                  controller.canChangeHistoryVisibility;
               final canonicalAlias = room.canonicalAlias;
               final altAliases =
                   room
@@ -56,17 +58,14 @@ class ChatAccessSettingsPageView extends StatelessWidget {
                   ),
                   RadioGroup<HistoryVisibility>(
                     groupValue: room.historyVisibility,
-                    onChanged:
-                        controller.historyVisibilityLoading ||
-                            !room.canChangeHistoryVisibility
-                        ? (_) {}
-                        : controller.setHistoryVisibility,
+                    onChanged: controller.setHistoryVisibility,
                     child: Column(
                       mainAxisSize: .min,
                       children: [
                         for (final historyVisibility
                             in HistoryVisibility.values)
                           RadioListTile<HistoryVisibility>.adaptive(
+                            enabled: canChangeHistoryVisibility,
                             title: Text(
                               historyVisibility.getLocalizedString(
                                 MatrixLocals(L10n.of(context)),

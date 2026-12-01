@@ -388,6 +388,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Įvestas netinkamas PIN kodas. Bandykite dar kartą po {seconds} sek.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "pleaseFollowInstructionsOnWeb": "Vadovaukitės svetainėje pateiktais nurodymais ir bakstelėkite Toliau.",
     "@pleaseFollowInstructionsOnWeb": {
         "type": "String",

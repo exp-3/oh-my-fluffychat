@@ -1585,6 +1585,7 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Tu ha inserite un PIN incorrecte. Tenta de novo post {seconds} s.",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {

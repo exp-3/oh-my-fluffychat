@@ -521,6 +521,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Cod PIN incorect. Încearcă din nou {seconds, plural, one{peste {seconds} secundă} few{peste {seconds} secunde} other{peste {seconds} de secunde}}.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "privacy": "Confidențialitate",
     "@privacy": {
         "type": "String",
@@ -2200,14 +2209,6 @@
         "placeholders": {
             "user": {
                 "type": "String"
-            }
-        }
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
             }
         }
     },

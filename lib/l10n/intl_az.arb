@@ -170,5 +170,14 @@
         }
     },
     "formattedMessages": "Formatlanmış mesajları göstər",
-    "changeTheme": "Görünüş"
+    "changeTheme": "Görünüş",
+    "wrongPinEntered": "PIN kodu yanlışdır. {seconds} saniyə sonra yenidən cəhd edin.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    }
 }

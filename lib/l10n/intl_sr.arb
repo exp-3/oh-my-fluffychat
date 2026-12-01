@@ -1219,6 +1219,15 @@
         "type": "String",
         "placeholders": {}
     },
+    "wrongPinEntered": "Унет је погрешан ПИН. Покушајте поново за {seconds, plural, one{{seconds} секунду} few{{seconds} секунде} other{{seconds} секунди}}.",
+    "@wrongPinEntered": {
+        "type": "String",
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "pleaseEnterYourUsername": "Унесите своје корисничко име",
     "@pleaseEnterYourUsername": {
         "type": "String",
@@ -2064,14 +2073,6 @@
         "placeholders": {
             "user": {
                 "type": "String"
-            }
-        }
-    },
-    "@wrongPinEntered": {
-        "type": "String",
-        "placeholders": {
-            "seconds": {
-                "type": "int"
             }
         }
     },
