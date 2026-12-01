@@ -390,20 +390,9 @@ class Message extends StatelessWidget {
                                 builder: (context, bubble) {
                                   TranslationRuntime.instance
                                       .observeDisplayEvent(event, displayEvent);
-                                  final bigEmote =
-                                      const {
-                                        MessageTypes.Text,
-                                        MessageTypes.Notice,
-                                        MessageTypes.Emote,
-                                      }.contains(displayEvent.messageType) &&
-                                      !displayEvent.isRichMessage &&
-                                      bigEmojis.contains(displayEvent.body);
-                                  return OutsideBubbleSecondMessageText(
+                                  return OutsideBubbleTranslation(
                                     event: displayEvent,
                                     timeline: timeline,
-                                    originalFontSize:
-                                        AppConfig.messageFontSize *
-                                        (bigEmote ? 5 : 1),
                                     textShadows: wallpaperTextShadow,
                                     onLongPress: longPressSelect
                                         ? null

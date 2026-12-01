@@ -5,6 +5,7 @@
 
 import 'dart:math';
 
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/poll.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart';
@@ -178,7 +179,12 @@ class MessageContent extends StatelessWidget {
                 fontSize: fontSize,
               );
             }
-            final html = originalHtmlForEvent(event);
+            var html = AppSettings.renderHtml.value && event.isRichMessage
+                ? event.formattedText
+                : event.body.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+            if (event.messageType == MessageTypes.Emote) {
+              html = '* $html';
+            }
 
             final bigEmotes =
                 !event.isRichMessage && bigEmojis.contains(event.body);

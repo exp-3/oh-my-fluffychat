@@ -36,14 +36,10 @@ const _selectedProviderPreference = 'chat.fluffy.translation.selected_provider';
 const _scopePreference = 'chat.fluffy.translation.scope';
 const _sourceLanguagePreference = 'chat.fluffy.translation.source_language';
 const _targetLanguagePreference = 'chat.fluffy.translation.target_language';
-const _secondMessageTextColorPreference =
-    'chat.fluffy.translation.bilingual_color';
-const _secondMessageTextStylePreference =
-    'chat.fluffy.translation.bilingual_layout';
-const _legacySecondMessageTextStylePreference =
+const _bilingualColorPreference = 'chat.fluffy.translation.bilingual_color';
+const _bilingualLayoutPreference = 'chat.fluffy.translation.bilingual_layout';
+const _legacyBilingualStylePreference =
     'chat.fluffy.translation.bilingual_style';
-const _swapOriginalAndTranslationPreference =
-    'chat.fluffy.translation.swap_original_and_translation';
 const _inputModePreference = 'chat.fluffy.translation.input.mode';
 const _inputScopePreference = 'chat.fluffy.translation.input.scope';
 const _inputSourceLanguagePreference =
@@ -229,7 +225,7 @@ void main() {
     },
   );
 
-  test('second message text color and style persist independently', () async {
+  test('bilingual color and style persist independently', () async {
     SharedPreferences.setMockInitialValues({});
     final store = await SharedPreferences.getInstance();
     final secrets = _MemorySecrets();
@@ -241,59 +237,14 @@ void main() {
       cache: TranslationCache(secrets, _MemoryBackend()),
     );
 
-    expect(runtime.secondMessageTextColor, SecondMessageTextColor.tertiary);
-    expect(runtime.secondMessageTextStyle, SecondMessageTextStyle.divider);
+    expect(runtime.bilingualColor, TranslationBilingualColor.tertiary);
+    expect(runtime.bilingualStyle, TranslationBilingualStyle.divider);
 
-    await runtime.setSecondMessageTextColor(SecondMessageTextColor.accent);
-    await runtime.setSecondMessageTextStyle(SecondMessageTextStyle.background);
+    await runtime.setBilingualColor(TranslationBilingualColor.accent);
+    await runtime.setBilingualStyle(TranslationBilingualStyle.background);
 
-    expect(store.getString(_secondMessageTextColorPreference), 'accent');
-    expect(store.getString(_secondMessageTextStylePreference), 'background');
-  });
-
-  test('swapping text persists without invalidating translations', () async {
-    final fixture = await _RuntimeFixture.create();
-    addTearDown(fixture.runtime.dispose);
-    final event = _event(fixture);
-    final state = fixture.runtime.stateForEvent(event);
-    final revision = fixture.runtime.revision;
-    var notifications = 0;
-    fixture.runtime.addListener(() => notifications++);
-
-    expect(fixture.runtime.swapOriginalAndTranslation, isFalse);
-    await fixture.runtime.setSwapOriginalAndTranslation(true);
-
-    expect(fixture.runtime.swapOriginalAndTranslation, isTrue);
-    expect(fixture.runtime.revision, revision);
-    expect(fixture.runtime.stateForEvent(event), same(state));
-    expect(notifications, 1);
-    final store = await SharedPreferences.getInstance();
-    expect(store.getBool(_swapOriginalAndTranslationPreference), isTrue);
-    expect(
-      TranslationPreferences(store, fixture.secrets).swapOriginalAndTranslation,
-      isTrue,
-    );
-
-    await fixture.runtime.setSwapOriginalAndTranslation(true);
-    expect(notifications, 1);
-  });
-
-  test('saved text order is restored when initializing', () async {
-    SharedPreferences.setMockInitialValues({
-      _swapOriginalAndTranslationPreference: true,
-    });
-    final store = await SharedPreferences.getInstance();
-    final secrets = _MemorySecrets();
-    final runtime = TranslationRuntime.forTesting();
-    addTearDown(runtime.dispose);
-
-    await runtime.initialize(
-      store,
-      secrets: secrets,
-      cache: TranslationCache(secrets, _MemoryBackend()),
-    );
-
-    expect(runtime.swapOriginalAndTranslation, isTrue);
+    expect(store.getString(_bilingualColorPreference), 'accent');
+    expect(store.getString(_bilingualLayoutPreference), 'background');
   });
 
   test('queued restore defers notifications and stops at a miss', () async {
@@ -445,7 +396,7 @@ void main() {
     'legacy background selection migrates without losing its layout',
     () async {
       SharedPreferences.setMockInitialValues({
-        _legacySecondMessageTextStylePreference: 'background',
+        _legacyBilingualStylePreference: 'background',
       });
       final store = await SharedPreferences.getInstance();
       final secrets = _MemorySecrets();
@@ -457,8 +408,8 @@ void main() {
         cache: TranslationCache(secrets, _MemoryBackend()),
       );
 
-      expect(runtime.secondMessageTextColor, SecondMessageTextColor.tertiary);
-      expect(runtime.secondMessageTextStyle, SecondMessageTextStyle.background);
+      expect(runtime.bilingualColor, TranslationBilingualColor.tertiary);
+      expect(runtime.bilingualStyle, TranslationBilingualStyle.background);
     },
   );
 

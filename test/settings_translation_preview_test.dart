@@ -13,7 +13,6 @@ import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
 import 'package:fluffychat/utils/translation/translation_roaming.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
-import 'package:fluffychat/widgets/settings_checkbox_list_tile.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -142,117 +141,42 @@ void main() {
     }
   });
 
-  testWidgets('swap option stays saved while its settings group is hidden', (
-    tester,
-  ) async {
-    final previousEnabled = runtime.enabled;
-    final previousMode = runtime.displayMode;
-    final previousSwap = runtime.swapOriginalAndTranslation;
-    addTearDown(() async {
-      await runtime.setEnabled(previousEnabled);
-      await runtime.setDisplayMode(previousMode);
-      await runtime.setSwapOriginalAndTranslation(previousSwap);
-    });
-    // Cache refresh reads storage outside the fake clock.
-    await tester.runAsync(
-      () => runtime.setEnabled(true).timeout(const Duration(seconds: 10)),
-    );
-    await runtime.setDisplayMode(TranslationDisplayMode.bilingual);
-    await runtime.setSwapOriginalAndTranslation(false);
-    await _showSettings(tester);
-    final l10n = L10n.of(tester.element(find.byType(SettingsTranslation)));
-    final swap = find.widgetWithText(
-      SettingsCheckboxListTile,
-      l10n.swapOriginalAndTranslation,
-    );
-    final color = find.byType(DropdownButtonFormField<SecondMessageTextColor>);
-    final style = find.byType(DropdownButtonFormField<SecondMessageTextStyle>);
-    expect(swap, findsOneWidget);
-    expect(tester.widget<SettingsCheckboxListTile>(swap).value, isFalse);
-    expect(
-      tester
-          .widget<InputDecorator>(
-            find.descendant(of: color, matching: find.byType(InputDecorator)),
-          )
-          .decoration
-          .labelText,
-      'Translation text color',
-    );
-    expect(
-      tester
-          .widget<InputDecorator>(
-            find.descendant(of: style, matching: find.byType(InputDecorator)),
-          )
-          .decoration
-          .labelText,
-      'Bilingual style',
-    );
-
-    await tester.ensureVisible(swap);
-    for (final dropdown in [color, style]) {
-      expect(
-        tester.getTopLeft(swap).dy,
-        greaterThan(tester.getBottomLeft(dropdown).dy),
-      );
-    }
-    await tester.tap(find.text(l10n.swapOriginalAndTranslation));
-    await tester.pumpAndSettle();
-    expect(runtime.swapOriginalAndTranslation, isTrue);
-    expect(tester.widget<SettingsCheckboxListTile>(swap).value, isTrue);
-
-    await runtime.setDisplayMode(TranslationDisplayMode.translatedOnly);
-    await tester.pumpAndSettle();
-    expect(swap, findsNothing);
-    expect(color, findsNothing);
-    expect(style, findsNothing);
-    expect(runtime.swapOriginalAndTranslation, isTrue);
-
-    await runtime.setDisplayMode(TranslationDisplayMode.bilingual);
-    await tester.pumpAndSettle();
-    expect(tester.widget<SettingsCheckboxListTile>(swap).value, isTrue);
-    await tester.runAsync(
-      () => runtime.setEnabled(false).timeout(const Duration(seconds: 10)),
-    );
-    await tester.pumpAndSettle();
-    expect(swap, findsNothing);
-    expect(runtime.swapOriginalAndTranslation, isTrue);
-
-    await tester.runAsync(
-      () => runtime.setEnabled(true).timeout(const Duration(seconds: 10)),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.widget<SettingsCheckboxListTile>(swap).value, isTrue);
-    expect(tester.takeException(), isNull);
-  });
-
-  for (final locale in [const Locale('ar'), const Locale('de')]) {
-    testWidgets('narrow scaled swap option (${locale.languageCode})', (
+  for (final locale in const [Locale('en'), Locale('ar'), Locale('de')]) {
+    testWidgets('bilingual style controls (${locale.languageCode})', (
       tester,
     ) async {
       final previousMode = runtime.displayMode;
-      final previousSwap = runtime.swapOriginalAndTranslation;
       await tester.binding.setSurfaceSize(const Size(320, 900));
       addTearDown(() async {
         await tester.binding.setSurfaceSize(null);
         await runtime.setDisplayMode(previousMode);
-        await runtime.setSwapOriginalAndTranslation(previousSwap);
       });
       await runtime.setDisplayMode(TranslationDisplayMode.bilingual);
-      await runtime.setSwapOriginalAndTranslation(false);
       await _showSettings(tester, locale: locale, textScale: 1.5);
       final l10n = L10n.of(tester.element(find.byType(SettingsTranslation)));
-      final swap = find.widgetWithText(
-        SettingsCheckboxListTile,
-        l10n.swapOriginalAndTranslation,
+      final toggle = find.text(l10n.bilingual);
+      final color = find.byType(
+        DropdownButtonFormField<TranslationBilingualColor>,
       );
-      await tester.ensureVisible(swap);
-      final row = tester.getRect(swap);
-      final label = tester.getRect(find.text(l10n.swapOriginalAndTranslation));
-      expect(label.left, greaterThanOrEqualTo(row.left));
-      expect(label.right, lessThanOrEqualTo(row.right));
-      await tester.tap(find.text(l10n.swapOriginalAndTranslation));
+      final style = find.byType(
+        DropdownButtonFormField<TranslationBilingualStyle>,
+      );
+      expect(color, findsOneWidget);
+      expect(style, findsOneWidget);
+
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
       await tester.pumpAndSettle();
-      expect(runtime.swapOriginalAndTranslation, isTrue);
+      expect(runtime.displayMode, TranslationDisplayMode.translatedOnly);
+      expect(color, findsNothing);
+      expect(style, findsNothing);
+
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(runtime.displayMode, TranslationDisplayMode.bilingual);
+      expect(color, findsOneWidget);
+      expect(style, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
