@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
-import 'dart:convert';
 
+import 'package:collection/collection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'legacy_migration_lock.dart';
@@ -12,9 +12,10 @@ import 'legacy_migration_lock.dart';
 abstract class LegacyMigration {
   static const legacyProductDefault = 'FluffyChat';
   static const applicationDefault = 'FluffyChat+';
+  static const logoUrlDefault = 'https://fluffychat.im/img/logo.png';
   static const productNameKey = 'chat.fluffy.product_name';
   static const applicationNameKey = 'chat.fluffy.application_name';
-  static const _pendingNamesKey = 'chat.fluffy.legacy.name_split_pending';
+  static const logoUrlKey = 'chat.fluffy.logo_url';
   static Future<void> _settingsTail = Future.value();
 
   static Future<void> migrateSettings(
@@ -30,71 +31,79 @@ abstract class LegacyMigration {
       await previous;
       await (coordinate ?? coordinateLegacyMigration)(() async {
         await (reload ?? store.reload)();
-        if (store.getString(productNameKey) != null) {
-          await _clearPendingNames(store);
-          return;
-        }
+        await updateSettingIf(
+          store,
+          logoUrlKey,
+          'https://fluffychat.im/assets/favicon.png',
+          logoUrlKey,
+          logoUrlDefault,
+        );
+        if (store.containsKey(productNameKey)) return;
 
-        final pending = store.getString(_pendingNamesKey);
-        final localName = pending == null
-            ? store.getString(applicationNameKey)
-            : null;
-        final productName =
-            localName ?? configuredApplicationName ?? legacyProductDefault;
+        final storedApplicationName = store.get(applicationNameKey);
+        final productName = storedApplicationName is String
+            ? storedApplicationName
+            : configuredApplicationName ?? legacyProductDefault;
         final applicationName = productName == legacyProductDefault
             ? applicationDefault
             : productName;
-        final names = pending == null
-            ? (productName: productName, applicationName: applicationName)
-            : _readNames(pending);
-        if (pending == null) {
-          // Preserve the original name if startup stops between these writes.
-          await _saveString(
-            store,
-            _pendingNamesKey,
-            jsonEncode({
-              'productName': names.productName,
-              'applicationName': names.applicationName,
-            }),
-          );
-        }
-
-        await _saveString(store, applicationNameKey, names.applicationName);
-        await _saveString(store, productNameKey, names.productName);
-        await _clearPendingNames(store);
+        await updateSettingIf(
+          store,
+          productNameKey,
+          null,
+          applicationNameKey,
+          applicationName,
+        );
+        await updateSettingIf(
+          store,
+          productNameKey,
+          null,
+          productNameKey,
+          productName,
+        );
       });
     } finally {
       completed.complete();
     }
   }
 
-  static ({String productName, String applicationName}) _readNames(
-    String pending,
-  ) {
-    final decoded = jsonDecode(pending);
-    if (decoded case {
-      'productName': final String productName,
-      'applicationName': final String applicationName,
-    }) {
-      return (productName: productName, applicationName: applicationName);
+  static Future<bool> updateSettingIf(
+    SharedPreferences store,
+    String sourceKey,
+    Object? expectedValue,
+    String targetKey,
+    Object value,
+  ) async {
+    if (!const DeepCollectionEquality().equals(
+      store.get(sourceKey),
+      expectedValue,
+    )) {
+      return false;
     }
-    throw const FormatException('Invalid pending application name migration');
+
+    await _saveSetting(store, targetKey, value);
+    return true;
   }
 
-  static Future<void> _saveString(
+  static Future<void> _saveSetting(
     SharedPreferences store,
     String key,
-    String value,
+    Object value,
   ) async {
-    if (!await store.setString(key, value)) {
-      throw StateError('Unable to save application name migration');
-    }
-  }
-
-  static Future<void> _clearPendingNames(SharedPreferences store) async {
-    if (!store.containsKey(_pendingNamesKey)) return;
-    if (!await store.remove(_pendingNamesKey)) {
-      throw StateError('Unable to finish application name migration');
+    final saved = await switch (value) {
+      final String value => store.setString(key, value),
+      final bool value => store.setBool(key, value),
+      final int value => store.setInt(key, value),
+      final double value => store.setDouble(key, value),
+      final List<String> value => store.setStringList(key, value),
+      _ => throw ArgumentError.value(
+        value,
+        'value',
+        'Unsupported setting type',
+      ),
+    };
+    if (!saved) {
+      throw StateError('Unable to save migrated setting $key');
     }
   }
 

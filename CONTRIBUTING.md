@@ -193,6 +193,12 @@ Tests use Flutter's `--total-shards=3` with shard indices 0, 1, and 2. A failing
 
 The `code_tests` job aggregates every required result and fails if any required job fails, is cancelled, or is skipped. On pushes to `main`, automatic repairs are committed after the checks finish, including when a check fails.
 
+### Setting values
+
+Settings use their declared storage types. Values with the wrong type fall back to the configured or built-in default without rewriting storage during a read. The settings layer does not restrict string choices, numeric ranges, or URL formats.
+
+The advanced editor uses `parseInput` to convert input to the declared type and keeps input with an invalid format in the dialog with an error. String lists use JSON arrays, and nullable booleans accept `true`, `false`, or `null`. Existing fallbacks remain where settings are used.
+
 ### Optional Firebase CI configuration
 
 To enable Firebase checks in Code Checks and Firebase Messaging in debug Android builds, configure the repository secret `GOOGLE_SERVICES_JSON` with the complete contents of the Android Firebase configuration file. Its client package name must match `applicationId` in `android/app/build.gradle.kts`.

@@ -80,10 +80,7 @@ enum AppSettings<T> {
   presetHomeserver<String>('chat.fluffy.preset_homeserver', ''),
   welcomeText<String>('chat.fluffy.welcome_text', ''),
   website<String>('chat.fluffy.website_url', 'https://fluffychat.im'),
-  logoUrl<String>(
-    'chat.fluffy.logo_url',
-    'https://fluffychat.im/assets/favicon.png',
-  ),
+  logoUrl<String>(LegacyMigration.logoUrlKey, LegacyMigration.logoUrlDefault),
   privacyPolicy<String>(
     'chat.fluffy.privacy_policy_url',
     'https://fluffychat.im/privacy',
@@ -100,6 +97,10 @@ enum AppSettings<T> {
   autoSendErrorReports<bool?>('chat.fluffy.auto_send_eror_reports', null),
   knownErrorHashes<List<String>>('chat.fluffy.known_crash_hashes', []),
   checkForUpdates<bool>('chat.fluffy.check_for_updates', true),
+  latestReleaseApiUrl<String>(
+    'chat.fluffy.latest_release_api_url',
+    'https://api.github.com/repos/exp-3/oh-my-fluffychat/releases/latest',
+  ),
   lastUpdateCheckDate<String>('chat.fluffy.last_update_check_date', ''),
   fallbackLiveKitInstance<String>('chat.fluffy.fallback_live_kit_instance', '');
 
@@ -116,9 +117,72 @@ enum AppSettings<T> {
 
   T get defaultValue {
     if (this == AppSettings.productName) return _defaultValue;
-    final platformConfig = _platformConfiguration?[name];
+    final platformConfig = _normalizeValue(_platformConfiguration?[name]);
     if (platformConfig is T) return platformConfig;
     return _defaultValue;
+  }
+
+  T get value {
+    final result = Result(() => _normalizeValue(AppSettings.store.get(key)));
+    final storedValue = result.asValue?.value;
+    if (storedValue != null && storedValue is T) {
+      return storedValue as T;
+    }
+    if (result.isError || storedValue != null) {
+      Logs().w('Invalid stored setting $key. Using the default value.');
+    }
+    return defaultValue;
+  }
+
+  Object? _normalizeValue(Object? candidate) {
+    if (this is AppSettings<List<String>> &&
+        candidate is List<Object?> &&
+        candidate.every((item) => item is String)) {
+      return List<String>.from(candidate);
+    }
+    return candidate;
+  }
+
+  T parseInput(String input) {
+    Object? parsed;
+    if (this is AppSettings<String>) {
+      parsed = input;
+    }
+    if (this is AppSettings<int>) {
+      final text = input.trim();
+      if (RegExp(r'^-?[0-9]+$').hasMatch(text)) parsed = int.tryParse(text);
+    }
+    if (this is AppSettings<double>) parsed = double.tryParse(input.trim());
+    if (this is AppSettings<bool?>) parsed = jsonDecode(input);
+    if (this is AppSettings<List<String>>) {
+      final Object? decoded = jsonDecode(input);
+      if (decoded is List<Object?> && decoded.every((item) => item is String)) {
+        parsed = List<String>.from(decoded);
+      }
+    }
+    if (parsed is! T) {
+      throw FormatException('Invalid input for $key');
+    }
+    return parsed;
+  }
+
+  Future<void> setItem(T nextValue) async {
+    final saved = await switch (nextValue) {
+      null => AppSettings.store.remove(key),
+      final bool value => AppSettings.store.setBool(key, value),
+      final String value => AppSettings.store.setString(key, value),
+      final int value => AppSettings.store.setInt(key, value),
+      final double value => AppSettings.store.setDouble(key, value),
+      final List<String> value => AppSettings.store.setStringList(key, value),
+      _ => throw ArgumentError('Unsupported setting type for $key'),
+    };
+    if (!saved) throw StateError('Unable to save setting $key');
+    if (this == AppSettings.applicationName && nextValue is String) {
+      applicationNameNotifier.value = nextValue;
+    }
+    if (this == AppSettings.messageBubbleGradient && nextValue is bool) {
+      messageBubbleGradientNotifier.value = nextValue;
+    }
   }
 
   static Future<void> reset({bool loadWebConfigFile = true}) async {
@@ -173,10 +237,10 @@ enum AppSettings<T> {
       }
     }
 
-    if (store.getBool(AppSettings.sendOnEnter.key) == null) {
+    if (store.get(AppSettings.sendOnEnter.key) is! bool) {
       await store.setBool(AppSettings.sendOnEnter.key, !PlatformInfos.isMobile);
     }
-    if (store.getBool(AppSettings.doubleTapToReact.key) == null) {
+    if (store.get(AppSettings.doubleTapToReact.key) is! bool) {
       await store.setBool(
         AppSettings.doubleTapToReact.key,
         PlatformInfos.isMobile,
@@ -222,117 +286,4 @@ enum AppSettings<T> {
 
     return store;
   }
-}
-
-extension AppSettingsBoolNExtension on AppSettings<bool?> {
-  bool? get value {
-    final value = Result(() => AppSettings.store.getBool(key));
-    final error = value.asError;
-    if (error != null) {
-      Logs().e(
-        'Unable to fetch $key from storage. Removing entry...',
-        error.error,
-        error.stackTrace,
-      );
-    }
-    return value.asValue?.value;
-  }
-
-  Future<void> setItem(bool value) => AppSettings.store.setBool(key, value);
-}
-
-extension AppSettingsBoolExtension on AppSettings<bool> {
-  bool get value {
-    final value = Result(() => AppSettings.store.getBool(key));
-    final error = value.asError;
-    if (error != null) {
-      Logs().e(
-        'Unable to fetch $key from storage. Removing entry...',
-        error.error,
-        error.stackTrace,
-      );
-    }
-    return value.asValue?.value ?? defaultValue;
-  }
-
-  Future<void> setItem(bool value) async {
-    await AppSettings.store.setBool(key, value);
-    if (this == AppSettings.messageBubbleGradient) {
-      messageBubbleGradientNotifier.value = value;
-    }
-  }
-}
-
-extension AppSettingsStringExtension on AppSettings<String> {
-  String get value {
-    final value = Result(() => AppSettings.store.getString(key));
-    final error = value.asError;
-    if (error != null) {
-      Logs().e(
-        'Unable to fetch $key from storage. Removing entry...',
-        error.error,
-        error.stackTrace,
-      );
-    }
-    return value.asValue?.value ?? defaultValue;
-  }
-
-  Future<void> setItem(String value) async {
-    await AppSettings.store.setString(key, value);
-    if (this == AppSettings.applicationName) {
-      applicationNameNotifier.value = value;
-    }
-  }
-}
-
-extension AppSettingsIntExtension on AppSettings<int> {
-  int get value {
-    final value = Result(() => AppSettings.store.getInt(key));
-    final error = value.asError;
-    if (error != null) {
-      Logs().e(
-        'Unable to fetch $key from storage. Removing entry...',
-        error.error,
-        error.stackTrace,
-      );
-    }
-    return value.asValue?.value ?? defaultValue;
-  }
-
-  Future<void> setItem(int value) => AppSettings.store.setInt(key, value);
-}
-
-extension AppSettingsDoubleExtension on AppSettings<double> {
-  double get value {
-    final value = Result(() => AppSettings.store.getDouble(key));
-    final error = value.asError;
-    if (error != null) {
-      Logs().e(
-        'Unable to fetch $key from storage. Removing entry...',
-        error.error,
-        error.stackTrace,
-      );
-    }
-    return value.asValue?.value ?? defaultValue;
-  }
-
-  Future<void> setItem(double value) => AppSettings.store.setDouble(key, value);
-}
-
-extension AppSettingsStringListExtension on AppSettings<List<String>> {
-  List<String> get value {
-    final value = Result(() => AppSettings.store.getStringList(key));
-    final error = value.asError;
-    if (error != null) {
-      Logs().e(
-        'Unable to fetch $key from storage. Removing entry...',
-        error.error,
-        error.stackTrace,
-      );
-    }
-    return value.asValue?.value ?? defaultValue;
-  }
-
-  Future<void> setItem(List<String> value) =>
-      AppSettings.store.setStringList(key, value);
 }

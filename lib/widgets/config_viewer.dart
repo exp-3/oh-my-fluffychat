@@ -3,14 +3,15 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
+
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/layouts/settings_spacing.dart';
-import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class ConfigViewer extends StatefulWidget {
   const ConfigViewer({super.key});
@@ -22,41 +23,62 @@ class ConfigViewer extends StatefulWidget {
 class _ConfigViewerState extends State<ConfigViewer> {
   String _searchQuery = '';
 
-  Future<void> _changeSetting(
-    AppSettings appSetting,
-    SharedPreferences store,
-    String initialValue,
-  ) async {
-    if (appSetting is AppSettings<bool>) {
-      await appSetting.setItem(!(initialValue == 'true'));
-      setState(() {});
-      return;
+  Future<void> _saveSetting<T>(AppSettings<T> appSetting, T value) async {
+    try {
+      await appSetting.setItem(value);
+      if (mounted) setState(() {});
+    } catch (_) {
+      _showSaveError();
     }
+  }
 
+  Future<void> _changeSetting<T>(AppSettings<T> appSetting) async {
+    final currentValue = appSetting.value;
     final value = await showTextInputDialog(
       context: context,
       title: appSetting.name,
       hintText: appSetting.defaultValue.toString(),
-      initialText: initialValue,
+      initialText: currentValue is List<String>
+          ? jsonEncode(currentValue)
+          : currentValue.toString(),
+      validator: (input) {
+        try {
+          appSetting.parseInput(input);
+          return null;
+        } on FormatException {
+          return L10n.of(context).invalidInput;
+        }
+      },
     );
-    if (value == null) return;
+    if (value == null || !mounted) return;
 
-    if (appSetting is AppSettings<String>) {
-      await appSetting.setItem(value);
-    }
-    if (appSetting is AppSettings<int>) {
-      await appSetting.setItem(int.parse(value));
-    }
-    if (appSetting is AppSettings<double>) {
-      await appSetting.setItem(double.parse(value));
-    }
-
-    setState(() {});
+    await _saveSetting(appSetting, appSetting.parseInput(value));
   }
 
   Future<void> _reset() async {
-    await AppSettings.reset();
-    setState(() {});
+    final confirmed = await showOkCancelAlertDialog(
+      context: context,
+      title: 'Reset settings?',
+      message: 'Reset advanced settings to their default values?',
+      okLabel: 'Reset',
+      cancelLabel: 'Cancel',
+      isDestructive: true,
+    );
+    if (confirmed != OkCancelResult.ok || !mounted) return;
+
+    try {
+      await AppSettings.reset();
+      if (mounted) setState(() {});
+    } catch (_) {
+      _showSaveError();
+    }
+  }
+
+  void _showSaveError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(L10n.of(context).oopsSomethingWentWrong)),
+    );
   }
 
   @override
@@ -119,34 +141,24 @@ class _ConfigViewerState extends State<ConfigViewer> {
                 padding: const EdgeInsets.only(bottom: SettingsSpacing.inset),
                 itemCount: filteredSettings.length,
                 itemBuilder: (context, i) {
-                  final store = Matrix.of(context).store;
                   final appSetting = filteredSettings[i];
-                  var value = '';
-                  if (appSetting is AppSettings<String>) {
-                    value = appSetting.value;
-                  }
-                  if (appSetting is AppSettings<int>) {
-                    value = appSetting.value.toString();
-                  }
+                  final value = appSetting.value;
                   if (appSetting is AppSettings<bool>) {
                     return SwitchListTile.adaptive(
                       title: Text(appSetting.name),
-                      subtitle: Text(value),
+                      subtitle: Text(appSetting.value.toString()),
                       value: appSetting.value,
-                      onChanged: (value) => _changeSetting(
-                        appSetting,
-                        store,
-                        (!value).toString(),
-                      ),
+                      onChanged: (value) => _saveSetting(appSetting, value),
                     );
-                  }
-                  if (appSetting is AppSettings<double>) {
-                    value = appSetting.value.toString();
                   }
                   return ListTile(
                     title: Text(appSetting.name),
-                    subtitle: Text(value),
-                    onTap: () => _changeSetting(appSetting, store, value),
+                    subtitle: Text(
+                      value is List<String>
+                          ? jsonEncode(value)
+                          : value.toString(),
+                    ),
+                    onTap: () => _changeSetting(appSetting),
                   );
                 },
               ),
