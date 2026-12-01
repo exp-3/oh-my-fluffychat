@@ -8,6 +8,7 @@
 param(
     [ValidateSet("Release", "Debug")]
     [string]$BuildMode = "Release",
+    [string]$AppVersion,
     [switch]$Sign
 )
 
@@ -18,8 +19,19 @@ if (-not (Test-Path "$buildDir\fluffychat.exe")) {
     throw "No Windows build found in $buildDir. Run 'flutter build windows' first."
 }
 
-# Version from pubspec.yaml without the build number, e.g. 2.9.5
-$version = ((Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$').Matches[0].Groups[1].Value -split '\+')[0].Trim()
+$version = $AppVersion
+if ([string]::IsNullOrEmpty($version)) {
+    $version = ((Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$').Matches[0].Groups[1].Value -split '\+')[0].Trim()
+}
+if ($version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\z') {
+    throw "The Windows package version must contain three or four numeric components."
+}
+foreach ($component in $version.Split('.')) {
+    $numericComponent = 0
+    if (-not [int]::TryParse($component, [ref]$numericComponent) -or $numericComponent -gt 65535) {
+        throw "Windows package version components must be between 0 and 65535."
+    }
+}
 
 # Ship the Visual C++ runtime next to the executable, as it is not
 # installed on every Windows machine.

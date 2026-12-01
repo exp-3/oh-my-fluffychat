@@ -6,8 +6,8 @@
 
 set -euo pipefail
 
-if [[ "$#" -ne 1 ]]; then
-  printf 'Usage: bash scripts/package-linux.sh <x64|arm64>\n' >&2
+if [[ "$#" -lt 1 || "$#" -gt 2 ]]; then
+  printf 'Usage: bash scripts/package-linux.sh <x64|arm64> [version]\n' >&2
   exit 1
 fi
 
@@ -35,7 +35,10 @@ if [[ "$(dpkg --print-architecture)" != "$deb_arch" ]]; then
   exit 1
 fi
 
-version=$(awk '/^version:/ { print $2; exit }' pubspec.yaml)
+version=${2:-}
+if [[ -z "$version" ]]; then
+  version=$(awk '/^version:/ { print $2; exit }' pubspec.yaml)
+fi
 dpkg --validate-version "$version"
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT

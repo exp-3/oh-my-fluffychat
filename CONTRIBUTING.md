@@ -199,6 +199,14 @@ Settings use their declared storage types. Values with the wrong type fall back 
 
 The advanced editor uses `parseInput` to convert input to the declared type and keeps input with an invalid format in the dialog with an error. String lists use JSON arrays, and nullable booleans accept `true`, `false`, or `null`. Existing fallbacks remain where settings are used.
 
+### Release versioning
+
+Use a release title such as `v2.11.6-I` or `2.11.6`. Titles must contain three numeric components and may end with an uppercase letter revision. Release builds, including prerelease debug builds, embed this title without the leading `v` through `APP_RELEASE_VERSION`. Local builds without this define use the package version.
+
+Update checks read the title first and fall back to the tag if the title is not a supported version. Versions are ordered by their three numeric components, then their revision: no suffix, A through Z, AA, AB, and so on. Only a higher remote version prompts an update. The `latestReleaseApiUrl` advanced setting selects the GitHub-compatible release endpoint. Checks are enabled by default on all native platforms and skipped on web. Windows links directly to the installer, while other platforms open the release page to choose a download.
+
+Native builds use the three numeric components as their build name and `3580 + github.run_number` as their build number. Windows installers receive `major.minor.patch.build`, and Debian packages receive `major.minor.patch+build`. Rerunning the same workflow keeps the build number. Keep the release workflow run counter continuous if reorganizing workflows. Builds fail if a version component exceeds 65535 or the build number exceeds 9999, rather than wrapping a platform field.
+
 ### Optional Firebase CI configuration
 
 To enable Firebase checks in Code Checks and Firebase Messaging in debug Android builds, configure the repository secret `GOOGLE_SERVICES_JSON` with the complete contents of the Android Firebase configuration file. Its client package name must match `applicationId` in `android/app/build.gradle.kts`.

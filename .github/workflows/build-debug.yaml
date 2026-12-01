@@ -2,6 +2,16 @@ name: Debug Builds
 
 on:
    workflow_call:
+      inputs:
+         display_version:
+            required: true
+            type: string
+         build_name:
+            required: true
+            type: string
+         build_number:
+            required: true
+            type: string
 
 permissions:
    contents: read
@@ -11,6 +21,10 @@ jobs:
       name: Build debug APK (arm64-v8a)
       if: github.event.release.prerelease == true
       runs-on: ubuntu-latest
+      env:
+         DISPLAY_VERSION: ${{ inputs.display_version }}
+         BUILD_NAME: ${{ inputs.build_name }}
+         BUILD_NUMBER: ${{ inputs.build_number }}
       steps:
          - uses: actions/checkout@v7
          - name: Check Firebase configuration
@@ -83,7 +97,11 @@ jobs:
               } > android/key.properties
               chmod 600 android/release.jks android/key.properties
          - name: Build arm64 Debug APK
-           run: flutter build apk --debug --target-platform android-arm64 --android-project-arg=fluffychatAndroidAbis=arm64-v8a
+           run: >-
+              flutter build apk --debug --target-platform android-arm64
+              --android-project-arg=fluffychatAndroidAbis=arm64-v8a
+              --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+              --dart-define="APP_RELEASE_VERSION=$DISPLAY_VERSION"
          - name: Upload arm64 Debug APK
            uses: actions/upload-artifact@v7
            with:
@@ -100,6 +118,9 @@ jobs:
       runs-on: windows-latest
       env:
          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+         DISPLAY_VERSION: ${{ inputs.display_version }}
+         BUILD_NAME: ${{ inputs.build_name }}
+         BUILD_NUMBER: ${{ inputs.build_number }}
       steps:
          - uses: actions/checkout@v7
          - name: Configure Flutter Pub cache
@@ -112,7 +133,10 @@ jobs:
          - uses: dtolnay/rust-toolchain@stable
          - run: flutter pub get
          - name: Build Debug Windows
-           run: flutter build windows --debug
+           run: >-
+              flutter build windows --debug
+              --build-name="$env:BUILD_NAME" --build-number="$env:BUILD_NUMBER"
+              --dart-define="APP_RELEASE_VERSION=$env:DISPLAY_VERSION"
          - name: Include Windows runtime files
            shell: pwsh
            run: |
