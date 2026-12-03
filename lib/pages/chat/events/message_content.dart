@@ -179,15 +179,15 @@ class MessageContent extends StatelessWidget {
                 fontSize: fontSize,
               );
             }
+            final body = event.calcUnlocalizedBody(hideReply: true);
             var html = AppSettings.renderHtml.value && event.isRichMessage
                 ? event.formattedText
-                : event.body.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+                : body.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
             if (event.messageType == MessageTypes.Emote) {
               html = '* $html';
             }
 
-            final bigEmotes =
-                !event.isRichMessage && bigEmojis.contains(event.body);
+            final bigEmotes = !event.isRichMessage && bigEmojis.contains(body);
 
             if (!TranslationRuntime.instance.enabled ||
                 !(const {
@@ -195,7 +195,7 @@ class MessageContent extends StatelessWidget {
                   MessageTypes.Notice,
                   MessageTypes.Emote,
                 }.contains(event.messageType)) ||
-                event.body.trim().isEmpty) {
+                body.trim().isEmpty) {
               return Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,

@@ -518,6 +518,7 @@ class ChatController extends State<ChatPageWithRoom>
     loadTimelineFuture = _getTimeline();
     try {
       await loadTimelineFuture;
+      if (!mounted || timeline == null) return;
       // We launched the chat with a given initial event ID:
       if (initialEventId != null) {
         scrollToEventId(initialEventId);
@@ -536,7 +537,13 @@ class ChatController extends State<ChatPageWithRoom>
       // Read marker is existing but not found in first events. Try a single
       // requestHistory call before opening timeline on event context:
       if (readMarkerEventId.isNotEmpty && readMarkerEventIndex == -1) {
-        await timeline?.requestHistory(historyCount: _loadHistoryCount);
+        try {
+          await timeline?.requestHistory(historyCount: _loadHistoryCount);
+        } catch (e, s) {
+          // Best effort only. We show the scroll up banner instead.
+          Logs().w('Unable to request history to find read marker', e, s);
+        }
+        if (!mounted || timeline == null) return;
         readMarkerEventIndex = timeline!.events
             .filterByVisibleInGui(
               exceptionEventId: readMarkerEventId,
@@ -1385,7 +1392,11 @@ class ChatController extends State<ChatPageWithRoom>
       context: context,
       builder: (context) => ShareScaffoldDialog(
         items: forwardEvents
-            .map((event) => ContentShareItem(event.content.copy()))
+            .map(
+              (event) => ContentShareItem(
+                event.content.copy()..remove('m.relates_to'),
+              ),
+            )
             .toList(),
       ),
     );
@@ -1420,7 +1431,9 @@ class ChatController extends State<ChatPageWithRoom>
     bool highlightEvent = true,
     bool timelineReloaded = false,
   }) async {
-    final foundEvent = timeline!.events.firstWhereOrNull(
+    final timeline = this.timeline;
+    if (!mounted || timeline == null) return;
+    final foundEvent = timeline.events.firstWhereOrNull(
       (event) => event.eventId == eventId,
     );
 
@@ -1434,7 +1447,7 @@ class ChatController extends State<ChatPageWithRoom>
 
     final eventIndex = foundEvent == null
         ? -1
-        : timeline!.events
+        : timeline.events
               .filterByVisibleInGui(
                 exceptionEventId: eventId,
                 threadId: activeThreadId,
@@ -1444,7 +1457,7 @@ class ChatController extends State<ChatPageWithRoom>
     if (eventIndex == -1) {
       if (foundEvent != null || timelineReloaded) return;
       setState(() {
-        timeline = null;
+        this.timeline = null;
         _scrolledUp = false;
         loadTimelineFuture = _getTimeline(eventContextId: eventId).onError(
           ErrorReporter(

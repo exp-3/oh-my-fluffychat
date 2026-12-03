@@ -1000,6 +1000,59 @@ void main() {
     }
   });
 
+  test('plain replies translate and cache only the reply text', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    const body = 'Reply text';
+    const fallback = '> <@sender:test> Quoted message\n> Second line\n\n';
+    final reply = _event(fixture, source: '$fallback$body');
+    reply.content['m.relates_to'] = {
+      'm.in_reply_to': {'event_id': r'$replied-to'},
+    };
+
+    final translation = fixture.runtime.translateEvent(reply, manual: true);
+    final request = await api.waitForCall(0);
+    expect(request.messages.values.single.text, body);
+    request.complete('Translated reply');
+    expect(await translation, 'Translated reply');
+
+    final alias = _event(fixture, id: r'$reply-text', source: body);
+    expect(await fixture.runtime.restoreEvent(alias), 'Translated reply');
+    expect(api.pending, hasLength(1));
+
+    reply.content['body'] = fallback;
+    expect(fixture.runtime.canTranslateEvent(reply), isFalse);
+  });
+
+  test('raw edits and displayed replies use the same source', () async {
+    final fixture = await _RuntimeFixture.create();
+    final displayed = _event(
+      fixture,
+      source: '> <@sender:test> Quoted message\n\nEdited reply',
+    );
+    final edit = _event(fixture, source: '* Edited reply');
+    edit.content.addAll({
+      'm.relates_to': {
+        'rel_type': RelationshipTypes.edit,
+        'event_id': r'$original',
+      },
+      'm.new_content': displayed.content,
+    });
+    expect(fixture.runtime.sourceForEvent(edit), 'Edited reply');
+    expect(fixture.runtime.sourceForEvent(displayed), 'Edited reply');
+
+    const formatted = '<strong>Edited reply</strong>';
+    displayed.content.addAll({
+      'format': 'org.matrix.custom.html',
+      'formatted_body': formatted,
+    });
+    expect(fixture.runtime.sourceForEvent(edit), formatted);
+    expect(fixture.runtime.sourceForEvent(displayed), formatted);
+  });
+
   test('automatic captions share cache independently of filenames', () async {
     final api = _RecordingApiClient();
     final fixture = await _RuntimeFixture.create(

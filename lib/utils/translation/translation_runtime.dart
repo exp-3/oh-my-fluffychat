@@ -1077,18 +1077,23 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     if (_isMediaEvent(replacement)) {
       return replacement.fileDescription?.trim().isNotEmpty == true;
     }
+    final body = replacement.isRichMessage
+        ? replacement.body
+        : replacement.calcUnlocalizedBody(hideReply: true);
     return const {
           MessageTypes.Text,
           MessageTypes.Notice,
           MessageTypes.Emote,
         }.contains(event.messageType) &&
-        event.body.trim().isNotEmpty;
+        body.trim().isNotEmpty;
   }
 
   String sourceForEvent(Event event) {
     final replacement = _replacementEvent(event);
     if (_isMediaEvent(replacement)) return replacement.fileDescription ?? '';
-    return event.isRichMessage ? event.formattedText : event.body;
+    return replacement.isRichMessage
+        ? replacement.formattedText
+        : replacement.calcUnlocalizedBody(hideReply: true);
   }
 
   bool _isMediaEvent(Event event) =>
@@ -1891,31 +1896,13 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  String _sourceForCachedEvent(Event event) {
-    final replacement = _replacementEvent(event);
-    if (_isMediaEvent(replacement)) return sourceForEvent(replacement);
-    if (event.relationshipType != RelationshipTypes.edit) {
-      return sourceForEvent(event);
-    }
-    final newContent = event.content.tryGetMap<String, Object?>(
-      'm.new_content',
-    );
-    if (newContent == null) return sourceForEvent(event);
-    final formatted = newContent.tryGet<String>('formatted_body');
-    if (newContent.tryGet<String>('format') == 'org.matrix.custom.html' &&
-        formatted != null) {
-      return formatted;
-    }
-    return newContent.tryGet<String>('body') ?? sourceForEvent(event);
-  }
-
   TranslationLocalSource _localSourceForEvent(
     Event event, {
     String? originalEventId,
     DateTime? messageTimestamp,
   }) {
-    final source = _sourceForCachedEvent(event);
-    if (_isMediaEvent(_replacementEvent(event)) && source.trim().isEmpty) {
+    final source = sourceForEvent(event);
+    if (source.trim().isEmpty) {
       return TranslationLocalSource.obsolete;
     }
     return TranslationLocalSource.valid(

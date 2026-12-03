@@ -642,7 +642,7 @@
             }
         }
     },
-    "countParticipants": "{count, plural, =1{1 участник} other{{count} участники}}",
+    "countParticipants": "{count, plural, one{1 участник} few{{count} участника} other{{count} участников}}",
     "@countParticipants": {
         "type": "String",
         "placeholders": {
@@ -2685,7 +2685,7 @@
     },
     "edited": "(изменено)",
     "encryptedMessage": "Зашифрованное сообщение",
-    "unencryptedMessage": "Не зашифрованное сообщение",
+    "unencryptedMessage": "Незашифрованное сообщение",
     "passphraseNumberRequirement": "Имеет одну цифру.",
     "@passphraseNumberRequirement": {
         "type": "String",
@@ -3006,6 +3006,43 @@
         "placeholders": {
             "count": {
                 "type": "int"
+            }
+        }
+    },
+    "pasteImage": "Вставить изображение",
+    "noImageInClipboard": "В буфере обмена отсутствуют изображения",
+    "doYouAlsoWantToBlock": "Вы тоже хотите заблокировать этого пользователя?",
+    "declineAndBlock": "Отклонить и заблокировать",
+    "senderHasInvitedYouToTheChat": "{sender} приглашает Вас в чат '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheChat": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderHasInvitedYouToTheSpace": "{sender} приглашает Вас в пространство '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheSpace": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
+                "type": "String"
             }
         }
     }

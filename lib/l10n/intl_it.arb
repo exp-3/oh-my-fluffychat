@@ -2715,5 +2715,15 @@
                 "type": "int"
             }
         }
+    },
+    "accountsAndSettings": "Account e impostazioni",
+    "@accountsAndSettings": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "openFile": "Apri file",
+    "@openFile": {
+        "type": "String",
+        "placeholders": {}
     }
 }
