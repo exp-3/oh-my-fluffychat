@@ -28,7 +28,7 @@ def setup_signing()
       use_automatic_signing: false,
       path: "Runner.xcodeproj",
       targets: "Runner",
-      profile_name: "match AppStore im.fluffychat.app",
+      profile_name: "match AppStore im.fluffychat.promax",
       code_sign_identity: "Apple Distribution",
       build_configurations: "Release"
     )
@@ -36,7 +36,7 @@ def setup_signing()
       use_automatic_signing: false,
       path: "Runner.xcodeproj",
       targets: "FluffyChat Share",
-      profile_name: "match AppStore im.fluffychat.app.FluffyChat-Share",
+      profile_name: "match AppStore im.fluffychat.promax.FluffyChat-Share",
       code_sign_identity: "Apple Distribution",
       build_configurations: "Release"
     )
@@ -44,7 +44,7 @@ def setup_signing()
       use_automatic_signing: false,
       path: "Runner.xcodeproj",
       targets: "Notification Service Extension",
-      profile_name: "match AppStore im.fluffychat.app.Notification-Service-Extension",
+      profile_name: "match AppStore im.fluffychat.promax.Notification-Service-Extension",
       code_sign_identity: "Apple Distribution",
       build_configurations: "Release"
     )
@@ -58,14 +58,29 @@ def prepare_flutter()
 end
 
 platform :ios do
-  desc "Push a new release candidate to TestFlight"
-  lane :rc do
+  before_all do
+    firebase_path = File.expand_path("../Firebase/GoogleService-Info.plist")
+    unless File.file?(firebase_path)
+      UI.user_error!("Add ios/Firebase/GoogleService-Info.plist to enable Firebase Messaging.")
+    end
+
+    bundle_id = get_info_plist_value(path: firebase_path, key: "BUNDLE_ID")
+    unless bundle_id == "im.fluffychat.promax"
+      UI.user_error!("ios/Firebase/GoogleService-Info.plist must be exported for im.fluffychat.promax.")
+    end
+
+    if ENV["FASTLANE_TEAM_ID"].to_s.empty?
+      UI.user_error!("Set FASTLANE_TEAM_ID to the Apple Developer team for im.fluffychat.promax.")
+    end
+
     app_store_connect_api_key(
-      key_id: "DZ7AV6DHSV",
-      issuer_id: "6297c3b0-c8cf-4c26-a447-cad744461fa8",
-      key_content: ENV['APP_STORE_API_KEY'],
+      key_content: ENV["APP_STORE_API_KEY"],
       in_house: false
     )
+  end
+
+  desc "Push a new release candidate to TestFlight"
+  lane :rc do
     setup_signing()
     prepare_flutter()
     build_app(
@@ -83,12 +98,6 @@ platform :ios do
 
   desc "Releases to the AppStore"
   lane :release do
-    app_store_connect_api_key(
-      key_id: "DZ7AV6DHSV",
-      issuer_id: "6297c3b0-c8cf-4c26-a447-cad744461fa8",
-      key_content: ENV['APP_STORE_API_KEY'],
-      in_house: false
-    )
     setup_signing()
     prepare_flutter()
     build_app(

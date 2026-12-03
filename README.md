@@ -124,6 +124,18 @@ Then use `flutter run -d chrome` for development or `flutter build web --release
   **Please only the values, you really need**. If you e.g. only want
   to change the default homeserver, then only modify the `defaultHomeserver` key.
 
+### iOS
+
+The app uses the bundle ID `im.fluffychat.promax`, with `im.fluffychat.promax.FluffyChat-Share` and `im.fluffychat.promax.Notification-Service-Extension` for its extensions. iOS installs this as a separate app with its own local data. Sign in again when using it for the first time.
+
+For a signed build, register all three identifiers with your Apple Developer team and enable the App Group `group.im.fluffychat.promax` for each one. Enable Push Notifications for the main app if you plan to use Firebase Messaging.
+
+For App Store distribution, create an App Store Connect record for the main app and prepare App Store profiles for all three identifiers. Set `FASTLANE_TEAM_ID`, `MATCH_GIT_URL` and `MATCH_PASSWORD` for your team's Match repository. Match uses `main` by default and accepts `MATCH_GIT_BRANCH` for a different branch.
+
+Provide App Store Connect credentials through `APP_STORE_CONNECT_API_KEY_KEY_ID`, `APP_STORE_CONNECT_API_KEY_ISSUER_ID` for a team key, and `APP_STORE_API_KEY` for the `.p8` key contents. From `ios/`, `bundle exec fastlane ios rc` uploads to the `Beta` group in TestFlight. `bundle exec fastlane ios release` submits the app to the App Store.
+
+A standard build can omit Firebase. Both Fastlane lanes enable Firebase Messaging and require the Firebase configuration exported for `im.fluffychat.promax` at `ios/Firebase/GoogleService-Info.plist`. Configure Firebase with the matching APNs credentials before distributing a build with push notifications.
+
 ## How to run integration tests
 
 You need to have docker installed locally! Run the preparation script before every test run:

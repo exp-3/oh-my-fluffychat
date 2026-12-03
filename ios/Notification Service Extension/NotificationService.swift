@@ -11,6 +11,8 @@ import os
 
 class NotificationService: UNNotificationServiceExtension {
 
+    private let appGroupIdentifier = "group.im.fluffychat.promax"
+
     var contentHandler: ((UNNotificationContent) -> Void)?
     var bestAttemptContent: UNMutableNotificationContent?
 
@@ -84,7 +86,7 @@ class NotificationService: UNNotificationServiceExtension {
 
         // Create database path:
         guard let containerPath = FileManager.default.containerURL(
-                forSecurityApplicationGroupIdentifier: "group.im.fluffychat.app"
+                forSecurityApplicationGroupIdentifier: appGroupIdentifier
             ) else {
                 os_log("[FluffyChatPushHelper] Unable to get container path!")
                 contentHandler(bestAttemptContent)
@@ -289,13 +291,13 @@ class NotificationService: UNNotificationServiceExtension {
         return try SqlCipherDatabase.open(path: path, key: readSecureStorage(key: "database_password"))
     }
 
-    /// Same keychain item flutter_secure_storage uses with `groupId: group.im.fluffychat.app`.
+    /// Matches the keychain query used by flutter_secure_storage for the shared App Group.
     func secureStorageQuery(key: String) -> [String: Any] {
         return [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "flutter_secure_storage_service",
             kSecAttrAccount as String: key,
-            kSecAttrAccessGroup as String: "group.im.fluffychat.app",
+            kSecAttrAccessGroup as String: appGroupIdentifier,
         ]
     }
 

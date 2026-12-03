@@ -52,7 +52,7 @@ class FluffyChatApp extends StatelessWidget {
       // Workaround for content sharings passed to go router:
       if ({
         'content',
-        'sharemedia-im.fluffychat.app',
+        'sharemedia-${AppConfig.iosBundleId}',
       }.contains(state.uri.scheme)) {
         Logs().d('Ignore content sharing handling in go router', state.uri);
         return '/';

@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
@@ -62,7 +63,7 @@ Future<void> showPendingDatabaseEncryptionWarning() async {
 }
 
 const iosOptions = IOSOptions(
-  groupId: 'group.im.fluffychat.app',
+  groupId: AppConfig.iosAppGroupId,
   accessibility: .first_unlock,
 );
 
