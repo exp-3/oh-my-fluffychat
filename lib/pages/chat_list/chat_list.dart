@@ -538,6 +538,65 @@ class ChatListController extends State<ChatList>
         )
         .toList();
 
+    final filterTag = activeTag;
+    final moreItems = <PopupMenuEntry<ChatContextAction>>[
+      if (room.membership == Membership.join) ...[
+        if (!room.isFavourite)
+          PopupMenuItem(
+            value: ChatContextAction.lowPriority,
+            child: Row(
+              mainAxisSize: .min,
+              children: [
+                Icon(
+                  room.isLowPriority
+                      ? Icons.low_priority
+                      : Icons.low_priority_outlined,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  room.isLowPriority
+                      ? L10n.of(context).unsetLowPriority
+                      : L10n.of(context).setLowPriority,
+                ),
+              ],
+            ),
+          ),
+        PopupMenuItem(
+          value: filterTag == null
+              ? ChatContextAction.addTag
+              : ChatContextAction.removeTag,
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              Icon(
+                filterTag == null
+                    ? Icons.bookmark_add_outlined
+                    : Icons.bookmark_remove_outlined,
+              ),
+              const SizedBox(width: 12),
+              Text(
+                filterTag == null
+                    ? L10n.of(context).addTag
+                    : L10n.of(context).removeTag,
+              ),
+            ],
+          ),
+        ),
+        if (spacesWithPowerLevels.isNotEmpty)
+          PopupMenuItem(
+            value: ChatContextAction.addToSpace,
+            child: Row(
+              mainAxisSize: .min,
+              children: [
+                const Icon(Icons.group_work_outlined),
+                const SizedBox(width: 12),
+                Text(L10n.of(context).addToSpace),
+              ],
+            ),
+          ),
+      ],
+    ];
+
     var action = await showMenu<ChatContextAction>(
       context: posContext,
       position: position,
@@ -659,7 +718,8 @@ class ChatListController extends State<ChatList>
               ],
             ),
           ),
-        if (room.membership == Membership.join)
+        if (moreItems.length == 1) moreItems.single,
+        if (moreItems.length > 1)
           PopupMenuItem(
             value: ChatContextAction.showMore,
             child: Row(
@@ -678,64 +738,7 @@ class ChatListController extends State<ChatList>
       action = await showMenu<ChatContextAction>(
         context: posContext,
         position: position,
-        items: [
-          if (!room.isFavourite)
-            PopupMenuItem(
-              value: ChatContextAction.lowPriority,
-              child: Row(
-                mainAxisSize: .min,
-                children: [
-                  Icon(
-                    room.isLowPriority
-                        ? Icons.low_priority
-                        : Icons.low_priority_outlined,
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    room.isLowPriority
-                        ? L10n.of(context).unsetLowPriority
-                        : L10n.of(context).setLowPriority,
-                  ),
-                ],
-              ),
-            ),
-          if (activeTag == null)
-            PopupMenuItem(
-              value: ChatContextAction.addTag,
-              child: Row(
-                mainAxisSize: .min,
-                children: [
-                  Icon(Icons.bookmark_add_outlined),
-                  const SizedBox(width: 12),
-                  Text(L10n.of(context).addTag),
-                ],
-              ),
-            )
-          else
-            PopupMenuItem(
-              value: ChatContextAction.removeTag,
-              child: Row(
-                mainAxisSize: .min,
-                children: [
-                  Icon(Icons.bookmark_remove_outlined),
-                  const SizedBox(width: 12),
-                  Text(L10n.of(context).removeTag),
-                ],
-              ),
-            ),
-          if (spacesWithPowerLevels.isNotEmpty)
-            PopupMenuItem(
-              value: ChatContextAction.addToSpace,
-              child: Row(
-                mainAxisSize: .min,
-                children: [
-                  const Icon(Icons.group_work_outlined),
-                  const SizedBox(width: 12),
-                  Text(L10n.of(context).addToSpace),
-                ],
-              ),
-            ),
-        ],
+        items: moreItems,
       );
     }
 
@@ -867,7 +870,7 @@ class ChatListController extends State<ChatList>
       case ChatContextAction.removeTag:
         await showFutureLoadingDialog(
           context: context,
-          future: () => room.removeTag(activeTag!),
+          future: () => room.removeTag(filterTag!),
         );
         return;
       case ChatContextAction.showMore:
