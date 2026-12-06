@@ -481,6 +481,13 @@
         "placeholders": {}
     },
     "backupSettings": "备份",
+    "syncChatKeys": "同步聊天密钥",
+    "syncChatKeysDescription": "补齐两台设备上缺少的聊天密钥。",
+    "chooseChatKeySyncDevice": "请选择一台已验证的设备，并让两台设备保持在线、打开应用。",
+    "noChatKeySyncDevices": "请先验证另一台登录了同一账号的设备。",
+    "chatKeySyncResult": "同步完成。本机更新了 {received} 个密钥，另一台设备更新了 {sent} 个密钥。",
+    "chatKeySyncTimedOut": "聊天密钥同步超时。请确保两台设备都在线，且都支持聊天密钥同步。",
+    "chatKeySyncFailed": "无法同步聊天密钥，请重试。",
     "keyBackupDescription": "聊天密钥会在设备上加密，再备份到你的 Matrix 服务器。恢复密钥不会上传，服务器仅凭备份无法解密消息。若恢复密钥泄露或恢复口令被猜中，取得备份的人可能解密备份所覆盖的消息。",
     "disableKeyBackup": "关闭密钥云备份？",
     "disableKeyBackupDescription": "这会删除账号在服务器上的密钥备份，并停止所有设备的云备份。设备上已有的密钥会保留。若某些密钥只存在于备份中，你可能无法再读取对应的消息。",

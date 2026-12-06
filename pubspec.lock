@@ -2331,7 +2331,7 @@ packages:
     source: hosted
     version: "15.2.0"
   vodozemac:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: vodozemac
       sha256: dde988a450050093ad033d8db918f8f1491e8cf54d0ed397f3308ef86096a511

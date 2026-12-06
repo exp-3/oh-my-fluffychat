@@ -10,6 +10,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/chat_key_sync.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/notifications/background_push.dart';
 import 'package:fluffychat/utils/notifications/push_helper.dart';
@@ -225,6 +226,7 @@ class MatrixState extends State<Matrix> {
       );
       return;
     }
+    ChatKeySync.of(c);
     onRoomKeyRequestSub[name] ??= c.onRoomKeyRequest.stream.listen((
       RoomKeyRequest request,
     ) async {
@@ -319,6 +321,8 @@ class MatrixState extends State<Matrix> {
   }
 
   void _cancelSubs(String name) {
+    final client = getClientByName(name);
+    if (client != null) ChatKeySync.detach(client);
     onRoomKeyRequestSub[name]?.cancel();
     onRoomKeyRequestSub.remove(name);
     onKeyVerificationRequestSub[name]?.cancel();
@@ -393,6 +397,9 @@ class MatrixState extends State<Matrix> {
   void dispose() {
     _listener?.dispose();
 
+    for (final client in widget.clients) {
+      ChatKeySync.detach(client);
+    }
     for (final sub in onRoomKeyRequestSub.values) {
       sub.cancel();
     }
