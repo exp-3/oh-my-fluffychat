@@ -91,9 +91,7 @@ class SettingsBackupView extends StatelessWidget {
                             : null,
                         onTap: pending ? null : controller.restoreIdentity,
                       ),
-                    if (status.version != null &&
-                        status.hasBackupSecret &&
-                        status.connected)
+                    if (controller.canResetRecoveryKey(status))
                       ListTile(
                         leading: const Icon(Icons.lock_reset_outlined),
                         title: Text(l10n.resetRecoveryKey),
