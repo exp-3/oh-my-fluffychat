@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/event_checkbox_extension.dart';
@@ -634,6 +635,7 @@ class _OriginalTranslation extends StatelessWidget {
     return _TranslationHtml(
       event: event,
       html: originalHtml,
+      showOriginal: true,
       textColor: textColor,
       linkColor: linkColor,
       fontSize: originalFontSize,
@@ -647,6 +649,7 @@ class _OriginalTranslation extends StatelessWidget {
 class _TranslationHtml extends StatelessWidget {
   final Event event;
   final String html;
+  final bool showOriginal;
   final Color textColor;
   final Color linkColor;
   final double fontSize;
@@ -658,6 +661,7 @@ class _TranslationHtml extends StatelessWidget {
   const _TranslationHtml({
     required this.event,
     required this.html,
+    this.showOriginal = false,
     required this.textColor,
     required this.linkColor,
     required this.fontSize,
@@ -672,6 +676,10 @@ class _TranslationHtml extends StatelessWidget {
     padding: padding,
     child: HtmlMessage(
       html: html,
+      preserveWhitespace:
+          !event.isRichMessage ||
+          event.fileDescription != null ||
+          (showOriginal && !AppSettings.renderHtml.value),
       textColor: textColor,
       textShadows: textShadows,
       room: event.room,

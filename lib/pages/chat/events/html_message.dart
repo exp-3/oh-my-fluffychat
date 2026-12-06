@@ -27,6 +27,7 @@ import '../../../utils/url_launcher.dart';
 
 class HtmlMessage extends StatelessWidget {
   final String html;
+  final bool preserveWhitespace;
   final Room room;
   final Color textColor;
   final List<Shadow>? textShadows;
@@ -44,6 +45,7 @@ class HtmlMessage extends StatelessWidget {
     required this.fontSize,
     required this.linkStyle,
     this.textColor = Colors.black,
+    this.preserveWhitespace = false,
     this.textShadows,
     required this.onOpen,
     this.eventId,
@@ -125,6 +127,14 @@ class HtmlMessage extends StatelessWidget {
     'li',
   };
 
+  static final _htmlWhitespace = RegExp(r'[ \t\n\f\r]+');
+
+  static bool _breaksLine(dom.Node node) =>
+      node is dom.Element &&
+      (blockHtmlTags.contains(node.localName) ||
+          fullLineHtmlTag.contains(node.localName) ||
+          node.localName == 'br');
+
   /// Adding line breaks before block elements.
   List<InlineSpan> _renderWithLineBreaks(
     dom.NodeList nodes,
@@ -134,8 +144,17 @@ class HtmlMessage extends StatelessWidget {
     final onlyElements = nodes.whereType<dom.Element>().toList();
     return [
       for (var i = 0; i < nodes.length; i++) ...[
-        // Actually render the node child:
-        _renderHtml(nodes[i], context, depth: depth + 1),
+        // Ignore indentation at block boundaries and keep spaces between
+        // inline neighbors.
+        if (preserveWhitespace ||
+            nodes[i] is! dom.Text ||
+            !nodes[i].text!.contains('\n') ||
+            nodes[i].text!.replaceAll(_htmlWhitespace, ' ') != ' ' ||
+            (i > 0 &&
+                i < nodes.length - 1 &&
+                !_breaksLine(nodes[i - 1]) &&
+                !_breaksLine(nodes[i + 1])))
+          _renderHtml(nodes[i], context, depth: depth + 1),
         // Add linebreaks between blocks:
         if (nodes[i] is dom.Element &&
             onlyElements.indexOf(nodes[i] as dom.Element) <
@@ -175,9 +194,10 @@ class HtmlMessage extends StatelessWidget {
 
     // This is a text node or not permitted node, so we render it as text:
     if (node is! dom.Element || !allowedHtmlTags.contains(node.localName)) {
-      var text = node.text ?? '';
-      // Single linebreak nodes between Elements are ignored:
-      if (text == '\n') text = '';
+      final raw = node.text ?? '';
+      final text = preserveWhitespace
+          ? raw
+          : raw.replaceAll(_htmlWhitespace, ' ');
 
       return LinkifySpan(
         text: text,
@@ -559,7 +579,7 @@ class HtmlMessage extends StatelessWidget {
           style: switch (node.localName) {
             'body' => TextStyle(fontSize: fontSize, color: textColor),
             'a' => linkStyle,
-            'strong' => const TextStyle(fontWeight: FontWeight.bold),
+            'strong' || 'b' => const TextStyle(fontWeight: FontWeight.bold),
             'em' || 'i' => const TextStyle(fontStyle: FontStyle.italic),
             'del' || 's' || 'strikethrough' => const TextStyle(
               decoration: TextDecoration.lineThrough,

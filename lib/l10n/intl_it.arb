@@ -2678,7 +2678,6 @@
     "signIn": "Accedi",
     "createNewAccount": "Crea un nuovo account",
     "signInGreeting": "Hai già un account su Matrix? Bentornato! Seleziona il tuo homeserver e accedi.",
-    "join": "Unisciti",
     "searchOrEnterHomeserverAddress": "Cerca o inserisci l'indirizzo di un homeserver",
     "matrixId": "ID Matrix",
     "makeModerator": "Rendi moderatore",
@@ -2715,5 +2714,15 @@
                 "type": "int"
             }
         }
+    },
+    "accountsAndSettings": "Account e impostazioni",
+    "@accountsAndSettings": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "openFile": "Apri file",
+    "@openFile": {
+        "type": "String",
+        "placeholders": {}
     }
 }

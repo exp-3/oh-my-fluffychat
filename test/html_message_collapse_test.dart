@@ -55,6 +55,7 @@ void main() {
     String html, {
     double width = 480,
     double textScale = 1,
+    bool preserveWhitespace = false,
     ValueChanged<int>? onFoldedLineCountChanged,
   }) async {
     await tester.pumpWidget(
@@ -79,6 +80,7 @@ void main() {
                     child: HtmlMessage(
                       key: messageKey,
                       html: html,
+                      preserveWhitespace: preserveWhitespace,
                       room: room,
                       fontSize: 16,
                       linkStyle: const TextStyle(color: Colors.blue),
@@ -104,6 +106,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   }
+
+  testWidgets('plain text keeps line breaks and repeated spaces', (
+    tester,
+  ) async {
+    const body = 'First  line\n\nSecond line';
+    await showMessage(tester, body, preserveWhitespace: true);
+    expect(find.text(body, findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('formatted text collapses whitespace around line breaks', (
+    tester,
+  ) async {
+    await showMessage(tester, '<p>First  line\n\nSecond line</p>');
+    expect(
+      find.text('First line Second line', findRichText: true),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('formatted text keeps spaces between inline elements', (
+    tester,
+  ) async {
+    await showMessage(tester, '<b>First</b>\n  <i>second</i>');
+    expect(find.text('First second', findRichText: true), findsOneWidget);
+  });
 
   testWidgets('short body does not offer expansion', (tester) async {
     await showMessage(tester, '<p>Short message</p>');

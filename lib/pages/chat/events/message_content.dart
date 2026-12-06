@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:fluffychat/config/setting_keys.dart';
@@ -79,7 +80,7 @@ class MessageContent extends StatelessWidget {
             var fit = event.messageType == MessageTypes.Sticker
                 ? BoxFit.contain
                 : BoxFit.cover;
-            if (w != null && h != null) {
+            if (w != null && h != null && w > 0 && h > 0) {
               fit = BoxFit.contain;
               if (w > h) {
                 width = maxSize;
@@ -179,15 +180,17 @@ class MessageContent extends StatelessWidget {
                 fontSize: fontSize,
               );
             }
-            var html = AppSettings.renderHtml.value && event.isRichMessage
+            final body = event.calcUnlocalizedBody(hideReply: true);
+            final renderHtml =
+                AppSettings.renderHtml.value && event.isRichMessage;
+            var html = renderHtml
                 ? event.formattedText
-                : event.body.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+                : const HtmlEscape(HtmlEscapeMode.element).convert(body);
             if (event.messageType == MessageTypes.Emote) {
               html = '* $html';
             }
 
-            final bigEmotes =
-                !event.isRichMessage && bigEmojis.contains(event.body);
+            final bigEmotes = !event.isRichMessage && bigEmojis.contains(body);
 
             if (!TranslationRuntime.instance.enabled ||
                 !(const {
@@ -195,7 +198,7 @@ class MessageContent extends StatelessWidget {
                   MessageTypes.Notice,
                   MessageTypes.Emote,
                 }.contains(event.messageType)) ||
-                event.body.trim().isEmpty) {
+                body.trim().isEmpty) {
               return Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -203,6 +206,7 @@ class MessageContent extends StatelessWidget {
                 ),
                 child: HtmlMessage(
                   html: html,
+                  preserveWhitespace: !renderHtml,
                   textColor: textColor,
                   room: event.room,
                   fontSize: AppConfig.messageFontSize * (bigEmotes ? 5 : 1),

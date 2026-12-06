@@ -6,7 +6,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 set -e
-version=$(yq ".packages.vodozemac.version" < pubspec.lock | tr -d '"')
+version=$(yq ".packages.vodozemac.version" pubspec.lock | tr -d '"')
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) asset=linux-x64.so ext=so ;;
   Linux-aarch64 | Linux-arm64) asset=linux-arm64.so ext=so ;;

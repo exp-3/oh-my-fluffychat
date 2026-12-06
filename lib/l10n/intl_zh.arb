@@ -1900,7 +1900,7 @@
             }
         }
     },
-    "confirmEventUnpin": "你确定要永久性取消置顶此事件吗？",
+    "confirmEventUnpin": "确定要永久性取消置顶此事件吗？",
     "pinMessage": "置顶到聊天室",
     "emojis": "表情符号",
     "unsupportedAndroidVersionLong": "这个功能需要较新版本的 Android 系统。请检查更新或 Lineage OS 支持。",
@@ -2660,7 +2660,6 @@
     "signUpGreeting": "FluffyChat 是去中心化的！选择您希望创建账户的服务器！",
     "signInGreeting": "已经有 Matrix 账户了？欢迎回来！选择 homeserver 登录。",
     "theProcessWasCanceled": "过程被取消。",
-    "join": "加入",
     "searchOrEnterHomeserverAddress": "搜索或输入 homeserver 地址",
     "matrixId": "Matrix ID",
     "setPowerLevel": "设置权限级别",

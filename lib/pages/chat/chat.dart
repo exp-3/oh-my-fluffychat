@@ -39,6 +39,7 @@ import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -134,6 +135,14 @@ class ChatController extends State<ChatPageWithRoom>
   String get roomId => widget.room.id;
 
   final AutoScrollController scrollController = AutoScrollController();
+
+  /// Key of the footer sliver below the event list.
+  final GlobalKey footerSliverKey = GlobalKey();
+
+  /// Once events get loaded via [requestFuture], the event list is split at
+  /// this event: newer events are laid out below the center of the scroll view
+  /// so that adding them does not move the visible messages.
+  String? futureSplitEventId;
 
   late final FocusNode inputFocus;
 
@@ -286,32 +295,49 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   Future<void> requestHistory([_]) async {
+    final timeline = this.timeline;
+    if (!mounted ||
+        activeThreadId != null ||
+        timeline == null ||
+        !timeline.canRequestHistory ||
+        timeline.isRequestingHistory) {
+      return;
+    }
     Logs().v('Requesting history...');
-    await timeline?.requestHistory(historyCount: _loadHistoryCount);
+    await timeline.requestHistory(historyCount: _loadHistoryCount);
   }
 
   Future<void> requestFuture() async {
     final timeline = this.timeline;
-    if (timeline == null) return;
+    if (!mounted ||
+        timeline == null ||
+        !timeline.canRequestFuture ||
+        timeline.isRequestingFuture) {
+      return;
+    }
     Logs().v('Requesting future...');
 
     final mostRecentEvent = timeline.events.filterByVisibleInGui().firstOrNull;
 
+    if (activeThreadId == null &&
+        futureSplitEventId == null &&
+        mostRecentEvent != null &&
+        scrollController.hasClients) {
+      // The center of the scroll view moves from the bottom of the footer to
+      // the bottom of the current events, so correct the offset by the
+      // footer's extent to keep the visible messages in place.
+      final footer =
+          footerSliverKey.currentContext?.findRenderObject() as RenderSliver?;
+      setState(() => futureSplitEventId = mostRecentEvent.eventId);
+      scrollController.position.correctBy(
+        -(footer?.geometry?.scrollExtent ?? 0),
+      );
+    }
+
     await timeline.requestFuture(historyCount: _loadHistoryCount);
 
-    if (mostRecentEvent != null) {
+    if (mounted && this.timeline == timeline && mostRecentEvent != null) {
       setReadMarker(eventId: mostRecentEvent.eventId);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final index = timeline.events.filterByVisibleInGui().indexOf(
-          mostRecentEvent,
-        );
-        if (index >= 0) {
-          scrollController.scrollToIndex(
-            index,
-            preferPosition: AutoScrollPosition.begin,
-          );
-        }
-      });
     }
   }
 
@@ -321,9 +347,13 @@ class ChatController extends State<ChatPageWithRoom>
     }
     if (!scrollController.hasClients) return;
     if (timeline?.allowNewEvent == false ||
-        scrollController.position.pixels > 0 && _scrolledUp == false) {
+        scrollController.position.pixels >
+                scrollController.position.minScrollExtent &&
+            _scrolledUp == false) {
       setState(() => _scrolledUp = true);
-    } else if (scrollController.position.pixels <= 0 && _scrolledUp == true) {
+    } else if (scrollController.position.pixels <=
+            scrollController.position.minScrollExtent &&
+        _scrolledUp == true) {
       setState(() => _scrolledUp = false);
       setReadMarker();
     }
@@ -518,6 +548,7 @@ class ChatController extends State<ChatPageWithRoom>
     loadTimelineFuture = _getTimeline();
     try {
       await loadTimelineFuture;
+      if (!mounted || timeline == null) return;
       // We launched the chat with a given initial event ID:
       if (initialEventId != null) {
         scrollToEventId(initialEventId);
@@ -536,7 +567,13 @@ class ChatController extends State<ChatPageWithRoom>
       // Read marker is existing but not found in first events. Try a single
       // requestHistory call before opening timeline on event context:
       if (readMarkerEventId.isNotEmpty && readMarkerEventIndex == -1) {
-        await timeline?.requestHistory(historyCount: _loadHistoryCount);
+        try {
+          await timeline?.requestHistory(historyCount: _loadHistoryCount);
+        } catch (e, s) {
+          // Best effort only. We show the scroll up banner instead.
+          Logs().w('Unable to request history to find read marker', e, s);
+        }
+        if (!mounted || timeline == null) return;
         readMarkerEventIndex = timeline!.events
             .filterByVisibleInGui(
               exceptionEventId: readMarkerEventId,
@@ -586,12 +623,22 @@ class ChatController extends State<ChatPageWithRoom>
   void updateView() {
     if (!mounted) return;
     setReadMarker();
+    // Once the timeline is live again and the user is at the bottom, remove
+    // the split so that new events show up at the bottom of the screen:
+    if (futureSplitEventId != null &&
+        timeline?.allowNewEvent == true &&
+        !_scrolledUp &&
+        scrollController.hasClients) {
+      futureSplitEventId = null;
+      scrollController.jumpTo(0);
+    }
     setState(() {});
   }
 
   Future<void>? loadTimelineFuture;
 
   Future<void> _getTimeline({String? eventContextId}) async {
+    futureSplitEventId = null;
     final matrix = Matrix.of(context);
     await matrix.client.roomsLoading;
     await matrix.client.accountDataLoading;
@@ -1385,7 +1432,11 @@ class ChatController extends State<ChatPageWithRoom>
       context: context,
       builder: (context) => ShareScaffoldDialog(
         items: forwardEvents
-            .map((event) => ContentShareItem(event.content.copy()))
+            .map(
+              (event) => ContentShareItem(
+                event.content.copy()..remove('m.relates_to'),
+              ),
+            )
             .toList(),
       ),
     );
@@ -1420,7 +1471,9 @@ class ChatController extends State<ChatPageWithRoom>
     bool highlightEvent = true,
     bool timelineReloaded = false,
   }) async {
-    final foundEvent = timeline!.events.firstWhereOrNull(
+    final timeline = this.timeline;
+    if (!mounted || timeline == null) return;
+    final foundEvent = timeline.events.firstWhereOrNull(
       (event) => event.eventId == eventId,
     );
 
@@ -1434,17 +1487,14 @@ class ChatController extends State<ChatPageWithRoom>
 
     final eventIndex = foundEvent == null
         ? -1
-        : timeline!.events
-              .filterByVisibleInGui(
-                exceptionEventId: eventId,
-                threadId: activeThreadId,
-              )
+        : timeline.events
+              .filterByVisibleInGui(threadId: activeThreadId)
               .indexOf(foundEvent);
 
     if (eventIndex == -1) {
       if (foundEvent != null || timelineReloaded) return;
       setState(() {
-        timeline = null;
+        this.timeline = null;
         _scrolledUp = false;
         loadTimelineFuture = _getTimeline(eventContextId: eventId).onError(
           ErrorReporter(
@@ -1469,7 +1519,7 @@ class ChatController extends State<ChatPageWithRoom>
       });
     }
     await scrollController.scrollToIndex(
-      eventIndex + 1,
+      eventIndex,
       duration: FluffyThemes.animationDuration,
       preferPosition: AutoScrollPosition.middle,
     );
@@ -1477,9 +1527,11 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   Future<void> scrollDown() async {
-    if (!timeline!.allowNewEvent) {
+    final timeline = this.timeline;
+    if (timeline == null) return;
+    if (!timeline.allowNewEvent) {
       setState(() {
-        timeline = null;
+        this.timeline = null;
         _scrolledUp = false;
         loadTimelineFuture = _getTimeline().onError(
           ErrorReporter(
@@ -1490,7 +1542,10 @@ class ChatController extends State<ChatPageWithRoom>
       });
       await loadTimelineFuture;
     }
-    scrollController.jumpTo(0);
+    if (!mounted) return;
+    // Without split, offset 0 is the bottom of the list again:
+    setState(() => futureSplitEventId = null);
+    if (scrollController.hasClients) scrollController.jumpTo(0);
   }
 
   void onEmojiSelected(_, Emoji? emoji) {
@@ -1645,13 +1700,7 @@ class ChatController extends State<ChatPageWithRoom>
     if (eventId is! String) {
       return null;
     }
-    // first fetch the last index the event was at
-    final index = thisEventsKeyMap[eventId];
-    if (index == null) {
-      return null;
-    }
-    // we need to +1 as 0 is the typing thing at the bottom
-    return index + 1;
+    return thisEventsKeyMap[eventId];
   }
 
   void onInputBarSubmitted(String _) {

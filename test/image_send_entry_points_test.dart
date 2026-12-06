@@ -32,6 +32,20 @@ void main() {
   Uint8List picture({int width = 80, int height = 40}) =>
       img.encodePng(img.Image(width: width, height: height));
 
+  test('clipboard images get a name matching their MIME type', () async {
+    for (final (bytes, mimeType, extension) in [
+      (img.encodeGif(img.Image(width: 2, height: 2)), 'image/gif', 'gif'),
+      (Uint8List.fromList([1, 2, 3]), 'image/png', 'png'),
+    ]) {
+      final file = clipboardImageToXFile(bytes, isWindows: false);
+      expect(file.mimeType, mimeType);
+      expect(file.name, startsWith('image_'));
+      expect(file.name, endsWith('.$extension'));
+      expect(file.path, file.name);
+      expect(await file.readAsBytes(), bytes);
+    }
+  });
+
   Future<void> showPreview(
     WidgetTester tester,
     _SendingRoom room,
@@ -160,7 +174,7 @@ void main() {
     expect(img.decodeImage(room.sent.single.bytes)!.width, 80);
   });
 
-  testWidgets('mixed previews can enable unnamed image compression locally', (
+  testWidgets('mixed previews can enable clipboard image compression locally', (
     tester,
   ) async {
     await AppSettings.compressImagesByDefault.setItem(false);

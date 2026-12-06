@@ -33,7 +33,7 @@ class KeyVerificationDialog extends StatefulWidget {
 
 class KeyVerificationPageState extends State<KeyVerificationDialog> {
   void Function()? originalOnUpdate;
-  late final List<dynamic> sasEmoji;
+  List<dynamic>? sasEmoji;
 
   @override
   void initState() {
@@ -47,8 +47,8 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
       setState(() {});
     });
     rootBundle.loadString('assets/sas-emoji.json').then((e) {
-      sasEmoji = json.decode(e);
-      setState(() {});
+      if (!mounted) return;
+      setState(() => sasEmoji = json.decode(e));
     });
     super.initState();
   }
@@ -324,9 +324,9 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
             const SizedBox(height: 16),
             Icon(Icons.cancel, color: theme.colorScheme.error, size: 64.0),
             const SizedBox(height: 16),
-            // TODO: Add better error UI to user
             Text(
-              'Error ${widget.request.canceledCode}: ${widget.request.canceledReason}',
+              widget.request.canceledReason ??
+                  L10n.of(context).theProcessWasCanceled,
               textAlign: TextAlign.center,
             ),
           ],
