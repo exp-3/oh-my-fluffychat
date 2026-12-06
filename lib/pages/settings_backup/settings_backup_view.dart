@@ -100,6 +100,13 @@ class SettingsBackupView extends StatelessWidget {
                         onTap: pending ? null : controller.resetRecoveryKey,
                       ),
                   ],
+                  if (controller.supported)
+                    ListTile(
+                      leading: const Icon(Icons.sync),
+                      title: Text(l10n.syncChatKeys),
+                      subtitle: Text(l10n.syncChatKeysDescription),
+                      onTap: pending ? null : controller.synchronizeChatKeys,
+                    ),
                 ],
               );
             },

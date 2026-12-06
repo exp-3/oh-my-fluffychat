@@ -996,6 +996,13 @@
         "placeholders": {}
     },
     "backupSettings": "備份",
+    "syncChatKeys": "同步訊息憑證",
+    "syncChatKeysDescription": "兩部裝置同時上線嗰陣，會即刻互相補齊缺少嘅聊天訊息解密憑證。",
+    "chooseChatKeySyncDevice": "請揀一部已驗證嘅裝置，並保持兩部裝置上線同開住個應用程式。",
+    "noChatKeySyncDevices": "請先驗證另一部登入咗同一帳號嘅裝置。",
+    "chatKeySyncResult": "同步完成。呢部裝置更新咗 {received} 把金鑰，另一部裝置更新咗 {sent} 把金鑰。",
+    "chatKeySyncTimedOut": "同步聊天金鑰逾時。請確認兩部裝置都在線，同埋都支援同步聊天金鑰。",
+    "chatKeySyncFailed": "同步唔到聊天金鑰，請再試。",
     "keyBackupDescription": "呢部裝置會先加密你嘅聊天金鑰，再備份到你嘅 Matrix 主伺服器。復原金鑰會留喺你手上，伺服器單憑備份睇唔到訊息。如果有人攞到備份，又攞到你嘅復原金鑰或者估中復原密語，就可能睇到備份涵蓋嘅訊息。",
     "disableKeyBackup": "關閉金鑰雲端備份？",
     "disableKeyBackupDescription": "咁做會刪除你個帳戶喺主伺服器上嘅金鑰備份，亦會停止你所有裝置嘅金鑰雲端備份。裝置上已有嘅金鑰會保留。如果有啲金鑰淨係喺備份入面，你可能會睇唔返相應嘅訊息。",

@@ -5,7 +5,9 @@
 import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/chat_key_sync.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/key_backup_extension.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -174,6 +176,78 @@ class SettingsBackupController extends State<SettingsBackup> {
       context: context,
       future: _client.clearInactiveKeyBackupSecret,
     );
+  });
+
+  Future<void> synchronizeChatKeys() => _runAction(() async {
+    final userId = _client.userID;
+    if (!supported || userId == null) return;
+
+    final result = await showFutureLoadingDialog(
+      context: context,
+      future: () async {
+        await _client.updateUserDeviceKeys(additionalUsers: {userId});
+        return _client.userDeviceKeys[userId]?.deviceKeys.values
+                .where(
+                  (device) =>
+                      device.userId == userId &&
+                      device.deviceId != _client.deviceID &&
+                      device.verified &&
+                      !device.blocked &&
+                      device.curve25519Key != null &&
+                      device.encryptToDevice,
+                )
+                .toList() ??
+            <DeviceKeys>[];
+      },
+    );
+    final devices = result.asValue?.value;
+    if (devices == null || !mounted) return;
+
+    final l10n = L10n.of(context);
+    if (devices.isEmpty) {
+      await showOkAlertDialog(
+        context: context,
+        title: l10n.syncChatKeys,
+        message: l10n.noChatKeySyncDevices,
+      );
+      return;
+    }
+
+    final device = await showModalActionPopup<DeviceKeys>(
+      context: context,
+      title: l10n.syncChatKeys,
+      message: l10n.chooseChatKeySyncDevice,
+      cancelLabel: l10n.cancel,
+      actions: devices.map((device) {
+        final id = device.deviceId ?? l10n.unknownDevice;
+        final name = device.deviceDisplayName?.trim();
+        return AdaptiveModalAction(
+          label: name == null || name.isEmpty ? id : '$name ($id)',
+          value: device,
+        );
+      }).toList(),
+    );
+    if (device == null || !mounted) return;
+
+    final syncResult = await showFutureLoadingDialog(
+      context: context,
+      title: l10n.synchronizingPleaseWait,
+      future: () async {
+        try {
+          final counts = await ChatKeySync.of(_client).syncWith(device);
+          return l10n.chatKeySyncResult(counts.received, counts.sent);
+        } on TimeoutException {
+          return l10n.chatKeySyncTimedOut;
+        } catch (_) {
+          return l10n.chatKeySyncFailed;
+        }
+      },
+    );
+    final message = syncResult.asValue?.value;
+    if (message == null || !mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   });
 
   Future<void> restoreIdentity() => _runAction(_openBootstrap);

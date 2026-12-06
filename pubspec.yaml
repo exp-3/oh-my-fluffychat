@@ -96,6 +96,7 @@ dependencies:
   url_launcher: ^6.3.3
   uuid: ^4.6.0
   video_player: ^2.14.1
+  vodozemac: ^0.10.0
   wakelock_plus: ^1.8.0
   web: ^1.1.1
 
@@ -111,7 +112,6 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   license_checker: ^1.6.2
-  vodozemac: ^0.10.0
 
 flutter:
   generate: true
