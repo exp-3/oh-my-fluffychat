@@ -181,14 +181,6 @@ class SettingsView extends StatelessWidget {
                   );
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.backup_outlined),
-                title: Text(L10n.of(context).backupSettings),
-                tileColor: activeRoute.startsWith('/rooms/settings/backup')
-                    ? theme.colorScheme.surfaceContainerHigh
-                    : null,
-                onTap: () => context.go('/rooms/settings/backup'),
-              ),
               FutureBuilder(
                 future: Result.capture(
                   Matrix.of(context).client.getAuthMetadata(),

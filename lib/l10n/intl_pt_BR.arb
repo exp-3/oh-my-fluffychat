@@ -472,13 +472,12 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "Usar backup de chaves na nuvem",
+    "chatBackup": "Backup das mensagens de conversas na nuvem",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
     },
     "backupSettings": "Cópia de segurança",
-    "keyBackupDescription": "Este dispositivo criptografa as chaves das suas conversas antes de fazer o backup no seu servidor Matrix. A chave de recuperação fica com você, por isso o servidor não consegue ler as mensagens apenas com o backup. Quem obtiver o backup poderá ler as mensagens que ele abrange se também obtiver sua chave de recuperação ou adivinhar sua frase secreta de recuperação.",
     "syncChatKeys": "Sincronizar dados de descriptografia de mensagens",
     "syncChatKeysDescription": "Quando os dois dispositivos estão online ao mesmo tempo, eles trocam imediatamente os dados que faltam para descriptografar as mensagens das conversas.",
     "chooseChatKeySyncDevice": "Selecione um dispositivo verificado. Mantenha os dois dispositivos online e deixe o app aberto em ambos.",
@@ -486,11 +485,13 @@
     "chatKeySyncResult": "Sincronização concluída. Chaves atualizadas neste dispositivo: {received}. No outro dispositivo: {sent}.",
     "chatKeySyncTimedOut": "O tempo limite para sincronizar os dados de descriptografia das mensagens foi atingido. Confira se os dois dispositivos estão online e se são compatíveis com esse recurso.",
     "chatKeySyncFailed": "Não foi possível sincronizar os dados de descriptografia das mensagens. Tente novamente.",
+    "keyBackupDescription": "Os dados usados para descriptografar as mensagens são criptografados no seu dispositivo antes de serem salvos em um backup no seu servidor Matrix. A chave de recuperação nunca é enviada. O servidor não consegue descriptografar as mensagens só com o backup. Quem conseguir uma cópia do backup poderá descriptografar as mensagens cobertas por ele se também obtiver sua chave de recuperação ou adivinhar sua frase secreta de recuperação.",
     "disableKeyBackup": "Desativar o backup de chaves na nuvem?",
     "disableKeyBackupDescription": "Isso exclui do seu servidor os backups de chaves da conta e desativa o backup na nuvem em todos os seus dispositivos. As chaves que já estão nos dispositivos são mantidas. Você pode perder o acesso a mensagens cujas chaves só estão no backup.",
     "finishDisablingKeyBackup": "Concluir a desativação do backup de chaves na nuvem",
     "keyBackupMissingSecret": "Este backup não contém as informações necessárias para a recuperação. Você pode criar um novo backup desativando e reativando o backup na nuvem.",
     "resetBackupRecoveryKeyDescription": "Isso substitui sua chave de recuperação e redefine a verificação dos dispositivos. Talvez você precise verificar seus outros dispositivos novamente.",
+    "resetRecoveryKeyDescription": "Redefina sua identidade digital apenas se você não tiver acesso a nenhum outro dispositivo conectado à sua conta e tiver perdido a chave de recuperação.",
     "restoreDeviceVerificationDescription": "Digite a frase secreta ou a chave de recuperação para verificar este dispositivo.",
     "deviceVerificationPassphraseDescription": "Escolha uma frase secreta forte para proteger suas chaves de verificação de dispositivos.",
     "storeDeviceVerificationKeyDescription": "Guarde esta chave de recuperação para verificar novos dispositivos.",
@@ -2310,7 +2311,9 @@
     "files": "Arquivos",
     "more": "Mais",
     "deletePushRuleCanNotBeUndone": "Se você apagar esta configuração de notificação, isso não poderá ser desfeito.",
-    "shareKeysWith": "Compartilhar chaves com...",
+    "messageEncryptionAndBackup": "Criptografia e backup de mensagens",
+    "directlyVerifiedDevicesOnly": "Somente dispositivos verificados diretamente",
+    "shareKeysWith": "Compartilhamento de dados para descriptografar mensagens",
     "contentNotificationSettings": "Configurações de notificações de conteúdo",
     "generalNotificationSettings": "Configurações de notificações gerais",
     "notificationRuleContainsUserNameDescription": "Notifica o usuário quando a mensagem contém o seu nome de usuário.",
@@ -2345,7 +2348,7 @@
     "invalidUrl": "URL inválida",
     "appWantsToUseForLoginDescription": "Aqui, você permite que o app e o site compartilhem informações sobre você.",
     "notificationRuleMemberEvent": "Evento de membro",
-    "crossVerifiedDevicesIfEnabled": "Dispositivos verificados por ambos se ativado",
+    "crossVerifiedDevicesIfEnabled": "Somente dispositivos com verificação cruzada quando a assinatura cruzada estiver ativada",
     "countInvited": "{count} convidados",
     "@countInvited": {
         "type": "String",
@@ -2421,7 +2424,7 @@
             }
         }
     },
-    "crossVerifiedDevices": "Dispositivos verificados por ambos",
+    "crossVerifiedDevices": "Somente dispositivos com verificação cruzada",
     "takeAPhoto": "Tirar uma foto",
     "youHaveKnocked": "Bateram na sua porta",
     "changeGeneralChatSettings": "Alterar configurações gerais de conversa",
@@ -2477,7 +2480,7 @@
     "notificationRuleRoomServerAclDescription": "Omite notificações de listas de controle de acesso de servidor de uma sala (ACL).",
     "notificationRuleIsUserMentionDescription": "Notifica o usuário quando é mencionado diretamente em uma mensagem.",
     "notificationRuleSuppressEdits": "Omitir edições",
-    "shareKeysWithDescription": "Quais dispositivos devem ser confiados para que possam ler suas mensagens em conversas criptografas?",
+    "shareKeysWithDescription": "Escolha quais dispositivos em conversas criptografadas podem receber os dados que você compartilha para descriptografar mensagens.",
     "allDevices": "Todos os dispositivos",
     "aboutHomeserver": "Sobre {homeserver}",
     "@aboutHomeserver": {

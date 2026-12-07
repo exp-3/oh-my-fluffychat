@@ -192,7 +192,8 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
       value.recoveryKey = await client.initCryptoIdentity(
         passphrase: passphrase,
         setupOnlineKeyBackup:
-            value.cloudBackupEnabled || !value.hasCryptoIdentity,
+            value.cloudBackupEnabled ||
+            (!value.reset && !value.hasCryptoIdentity),
       );
 
       if (reloadBackup) {

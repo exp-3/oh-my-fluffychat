@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
@@ -17,13 +18,22 @@ import 'package:matrix/matrix.dart';
 import 'settings_security_view.dart';
 
 class SettingsSecurity extends StatefulWidget {
-  const SettingsSecurity({super.key});
+  final Client client;
+
+  const SettingsSecurity({required this.client, super.key});
 
   @override
   SettingsSecurityController createState() => SettingsSecurityController();
 }
 
 class SettingsSecurityController extends State<SettingsSecurity> {
+  Client get client => widget.client;
+
+  late final capabilities = client.getCapabilities().timeout(
+    const Duration(seconds: 10),
+  );
+  bool _choosingShareKeysWith = false;
+
   Future<void> toggleBiometrics() async {
     AppLock.of(context).showLockScreen();
 
@@ -163,11 +173,29 @@ class SettingsSecurityController extends State<SettingsSecurity> {
 
   Future<void> dehydrateAction() => Matrix.of(context).dehydrateAction(context);
 
-  Future<void> changeShareKeysWith(ShareKeysWith? shareKeysWith) async {
-    if (shareKeysWith == null) return;
-    AppSettings.shareKeysWith.setItem(shareKeysWith.name);
-    Matrix.of(context).client.shareKeysWith = shareKeysWith;
-    setState(() {});
+  Future<void> chooseShareKeysWith() async {
+    if (_choosingShareKeysWith) return;
+    _choosingShareKeysWith = true;
+    try {
+      final shareKeysWith = await showShareKeysWithDialog(
+        context,
+        client.shareKeysWith,
+      );
+      if (!mounted || shareKeysWith == null) return;
+      if (!identical(client, Matrix.of(context).client)) return;
+
+      await AppSettings.shareKeysWith.setItem(shareKeysWith.name);
+      client.shareKeysWith = shareKeysWith;
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (!mounted) return;
+      await showOkAlertDialog(
+        context: context,
+        title: error.toLocalizedString(context),
+      );
+    } finally {
+      _choosingShareKeysWith = false;
+    }
   }
 
   @override

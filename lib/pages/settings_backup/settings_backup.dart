@@ -42,6 +42,12 @@ class SettingsBackupController extends State<SettingsBackup> {
   Client get _client => widget.client;
   bool get supported => _client.encryptionEnabled;
 
+  String? get _recoveryStorageKeyId {
+    final storage = _client.encryption?.ssss;
+    return storage?.defaultKeyId ??
+        storage?.keyIdFromType(EventTypes.CrossSigningMasterKey);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -111,10 +117,7 @@ class SettingsBackupController extends State<SettingsBackup> {
 
   Future<void> _enableBackup(BackupStatus current) async {
     final l10n = L10n.of(context);
-    final storage = _client.encryption!.ssss;
-    final keyId =
-        storage.defaultKeyId ??
-        storage.keyIdFromType(EventTypes.CrossSigningMasterKey);
+    final keyId = _recoveryStorageKeyId;
     if (!current.hasCryptoIdentity && keyId == null) {
       if (current.hasBackupSecret) {
         final cleared = await showFutureLoadingDialog(
@@ -251,6 +254,15 @@ class SettingsBackupController extends State<SettingsBackup> {
   });
 
   Future<void> restoreIdentity() => _runAction(_openBootstrap);
+
+  bool canResetRecoveryKey(BackupStatus current) {
+    if (current.version != null) {
+      return current.hasBackupSecret && current.connected;
+    }
+    return current.hasCryptoIdentity
+        ? current.connected
+        : _recoveryStorageKeyId != null;
+  }
 
   Future<void> resetRecoveryKey() => _runAction(() async {
     final l10n = L10n.of(context);

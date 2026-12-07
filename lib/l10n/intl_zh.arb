@@ -475,7 +475,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "chatBackup": "使用密钥云备份",
+    "chatBackup": "聊天消息云备份",
     "@chatBackup": {
         "type": "String",
         "placeholders": {}
@@ -488,12 +488,13 @@
     "chatKeySyncResult": "同步完成。本机更新了 {received} 个密钥，另一台设备更新了 {sent} 个密钥。",
     "chatKeySyncTimedOut": "聊天密钥同步超时。请确保两台设备都在线，且都支持聊天密钥同步。",
     "chatKeySyncFailed": "无法同步聊天密钥，请重试。",
-    "keyBackupDescription": "聊天密钥会在设备上加密，再备份到你的 Matrix 服务器。恢复密钥不会上传，服务器仅凭备份无法解密消息。若恢复密钥泄露或恢复口令被猜中，取得备份的人可能解密备份所覆盖的消息。",
+    "keyBackupDescription": "消息解密凭据会在您的设备上加密，再备份到您的 Matrix 服务器。恢复密钥不会上传，服务器仅凭备份无法解密消息。若恢复密钥泄露或恢复口令被猜中，取得备份的人可能解密备份所覆盖的消息。",
     "disableKeyBackup": "关闭密钥云备份？",
     "disableKeyBackupDescription": "这会删除账号在服务器上的密钥备份，并停止所有设备的云备份。设备上已有的密钥会保留。若某些密钥只存在于备份中，你可能无法再读取对应的消息。",
     "finishDisablingKeyBackup": "完成关闭密钥云备份",
     "keyBackupMissingSecret": "这份备份缺少恢复信息。可以先关闭云备份，再重新开启以创建新备份。",
     "resetBackupRecoveryKeyDescription": "这会更换恢复密钥并重置设备验证。你可能需要重新验证其他设备。",
+    "resetRecoveryKeyDescription": "仅当你无法访问其它已登录的设备并且丢失了恢复密钥时才重置数字身份。",
     "restoreDeviceVerificationDescription": "请输入恢复口令或恢复密钥以验证此设备。",
     "deviceVerificationPassphraseDescription": "请选择一个强口令来保护你的设备验证密钥。",
     "storeDeviceVerificationKeyDescription": "请保存此恢复密钥，以便验证新设备。",
@@ -2519,12 +2520,14 @@
             }
         }
     },
-    "crossVerifiedDevices": "交叉验证设备",
-    "shareKeysWithDescription": "选择应当信任哪些设备允许它们读取你在加密聊天中的消息？",
-    "shareKeysWith": "与哪些设备分享密钥…",
+    "crossVerifiedDevices": "仅限交叉验证设备",
+    "shareKeysWithDescription": "选择加密聊天中哪些设备可以接收你共享的消息解密凭据。",
+    "messageEncryptionAndBackup": "消息加密与备份",
+    "shareKeysWith": "消息凭据共享范围",
     "allDevices": "所有设备",
-    "crossVerifiedDevicesIfEnabled": "交叉验证设备（如启用）",
-    "verifiedDevicesOnly": "仅已验证设备",
+    "crossVerifiedDevicesIfEnabled": "启用交叉签名时仅限交叉验证设备",
+    "verifiedDevicesOnly": "仅限已验证设备",
+    "directlyVerifiedDevicesOnly": "仅限直接验证过的设备",
     "optionalMessage": "（可选）消息…",
     "takeAPhoto": "拍照",
     "recordAVideo": "录像",

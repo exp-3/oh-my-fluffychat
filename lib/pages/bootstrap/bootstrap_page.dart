@@ -31,7 +31,7 @@ class BootstrapPage extends StatelessWidget {
       context.pop();
       return;
     }
-    context.go(fromBackupSettings ? '/rooms/settings/backup' : '/rooms');
+    context.go(fromBackupSettings ? '/rooms/settings/security' : '/rooms');
   }
 
   @override

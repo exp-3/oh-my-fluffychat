@@ -24,7 +24,6 @@ import 'package:fluffychat/pages/new_group/new_group.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/pages/settings/settings.dart';
 import 'package:fluffychat/pages/settings_3pid/settings_3pid.dart';
-import 'package:fluffychat/pages/settings_backup/settings_backup.dart';
 import 'package:fluffychat/pages/settings_chat/settings_chat.dart';
 import 'package:fluffychat/pages/settings_emotes/settings_emotes.dart';
 import 'package:fluffychat/pages/settings_homeserver/settings_homeserver.dart';
@@ -239,21 +238,6 @@ abstract class AppRoutes {
                   ),
                   routes: [
                     GoRoute(
-                      path: 'backup',
-                      redirect: loggedOutRedirect,
-                      pageBuilder: (context, state) {
-                        final client = Matrix.of(context).client;
-                        return defaultPageBuilder(
-                          context,
-                          state,
-                          SettingsBackup(
-                            key: ObjectKey(client),
-                            client: client,
-                          ),
-                        );
-                      },
-                    ),
-                    GoRoute(
                       path: 'notifications',
                       pageBuilder: (context, state) => defaultPageBuilder(
                         context,
@@ -412,7 +396,15 @@ abstract class AppRoutes {
                       pageBuilder: (context, state) => defaultPageBuilder(
                         context,
                         state,
-                        const SettingsSecurity(),
+                        Builder(
+                          builder: (context) {
+                            final client = Matrix.of(context).client;
+                            return SettingsSecurity(
+                              key: ObjectKey(client),
+                              client: client,
+                            );
+                          },
+                        ),
                       ),
                       routes: [
                         GoRoute(
