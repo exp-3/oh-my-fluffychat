@@ -2,14 +2,19 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fluffychat/utils/translation/translation_api_client.dart';
+import 'package:fluffychat/utils/translation/translation_batcher.dart';
 import 'package:fluffychat/utils/translation/translation_diagnostics.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import 'translation_test_logs.dart';
 
 void main() {
   test('strict response matching ignores array order', () {
@@ -63,6 +68,7 @@ void main() {
       TranslationReasoningEffort.high,
     ]) {
       test('${protocol.name} request with ${effort.name} effort', () async {
+        final logs = TranslationTestLogs();
         late http.Request request;
         final apiClient = TranslationApiClient(
           MockClient((value) async {
@@ -76,6 +82,8 @@ void main() {
           {'opaque-id': 'waves'},
         );
         expect(request.method, 'POST');
+        expect(logs.warnings, isEmpty);
+        expect(logs.errors, isEmpty);
         expect(request.url.path, switch (protocol) {
           TranslationProtocol.chatCompletions => '/v1/chat/completions',
           TranslationProtocol.responses => '/v1/responses',
@@ -266,6 +274,7 @@ void main() {
   };
   for (final entry in invalidAnthropicResponses.entries) {
     test('Anthropic rejects ${entry.key}', () async {
+      final logs = TranslationTestLogs();
       final apiClient = TranslationApiClient(
         MockClient((_) async => http.Response(jsonEncode(entry.value), 200)),
       );
@@ -274,6 +283,14 @@ void main() {
         _translate(apiClient, protocol: TranslationProtocol.anthropicMessages),
         throwsA(isA<TranslationProtocolException>()),
       );
+      expect(logs.errors, isEmpty);
+      expect(logs.warnings.single, contains('HTTP 200'));
+      if (entry.key == 'refusal') {
+        expect(logs.warnings.single, contains('provider refused'));
+      }
+      if (entry.key == 'truncated output') {
+        expect(logs.warnings.single, contains('response truncated'));
+      }
     });
   }
 
@@ -346,6 +363,197 @@ void main() {
     },
   );
 
+  for (final status in [200, 401, 429, 500]) {
+    test('HTTP $status logs a single sanitized provider warning', () async {
+      final logs = TranslationTestLogs();
+      final api = TranslationApiClient(
+        MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'quota_exceeded',
+                'type': 'rate_limit_error',
+                'message': 'Limit reached for waves with Bearer test-key',
+                'request': 'private request',
+              },
+              'other': 'private response',
+            }),
+            status,
+          ),
+        ),
+      );
+      await expectLater(
+        _translate(api, protocol: TranslationProtocol.responses),
+        throwsA(
+          status == 200
+              ? isA<TranslationProtocolException>()
+              : isA<TranslationHttpException>(),
+        ),
+      );
+      expect(logs.errors, isEmpty);
+      final log = logs.warnings.single;
+      for (final detail in [
+        'Provider: Example',
+        'Model: example-model',
+        'Protocol: responses',
+        'Language: auto -> en',
+        'Messages: 1',
+        'HTTP $status',
+        'quota_exceeded',
+        'rate_limit_error',
+        'Limit reached',
+      ]) {
+        expect(log, contains(detail));
+      }
+      for (final value in ['test-key', 'waves', 'private', 'opaque-id']) {
+        expect(log, isNot(contains(value)));
+      }
+    });
+  }
+
+  for (final (protocol, body, reason) in [
+    (
+      TranslationProtocol.chatCompletions,
+      {
+        'choices': [
+          {'finish_reason': 'length'},
+        ],
+      },
+      'response truncated',
+    ),
+    (
+      TranslationProtocol.responses,
+      {
+        'output': [
+          {
+            'content': [
+              {'type': 'refusal', 'refusal': 'private explanation'},
+            ],
+          },
+        ],
+      },
+      'provider refused',
+    ),
+    (
+      TranslationProtocol.responses,
+      {'code': 429, 'message': 'Quota exhausted', 'data': 'private'},
+      'Quota exhausted',
+    ),
+  ]) {
+    test('HTTP 200 reports $reason without exposing output', () async {
+      final logs = TranslationTestLogs();
+      final api = TranslationApiClient(
+        MockClient((_) async => http.Response(jsonEncode(body), 200)),
+      );
+      await expectLater(
+        _translate(api, protocol: protocol),
+        throwsA(isA<TranslationProtocolException>()),
+      );
+      expect(logs.errors, isEmpty);
+      expect(logs.warnings.single, contains(reason));
+      expect(logs.warnings.single, isNot(contains('private')));
+    });
+  }
+
+  for (final (error, detail) in <(Object, String)>[
+    (TimeoutException('private'), 'TimeoutException'),
+    (const SocketException('Failed host lookup'), 'Failed host lookup'),
+    (const HandshakeException('TLS failed'), 'TLS failed'),
+    (http.ClientException('offline test-key waves'), 'offline'),
+    (StateError('private'), 'StateError'),
+  ]) {
+    test('network errors retain $detail without exposing data', () async {
+      final logs = TranslationTestLogs();
+      final api = TranslationApiClient(MockClient((_) async => throw error));
+      await expectLater(
+        _translate(api, protocol: TranslationProtocol.responses),
+        throwsA(isA<TranslationHttpException>()),
+      );
+      expect(logs.errors, isEmpty);
+      final log = logs.warnings.single;
+      expect(log, contains(detail));
+      expect(log, isNot(contains('private')));
+      expect(log, isNot(contains('test-key')));
+      expect(log, isNot(contains('waves')));
+    });
+  }
+
+  test('a malformed batch logs each attempt once before recovery', () async {
+    final logs = TranslationTestLogs();
+    var attempts = 0;
+    final api = TranslationApiClient(
+      MockClient((_) async {
+        attempts++;
+        if (attempts == 1) return http.Response('private body', 200);
+        if (attempts == 2) {
+          return http.Response(
+            jsonEncode({'output_text': 'private text'}),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'output_text': jsonEncode({
+              'translations': [
+                for (var i = 0; i < 5; i++) {'id': '$i', 'text': 'ok'},
+              ],
+            }),
+          }),
+          200,
+        );
+      }),
+    );
+    const key = TranslationBatchKey(
+      roomId: '!private:test',
+      providerId: 'provider-id',
+      protocol: TranslationProtocol.responses,
+      model: 'example-model',
+      sourceLanguage: 'auto',
+      targetLanguage: 'en',
+      promptRevision: 1,
+      runtimeRevision: 1,
+    );
+    final batcher = TranslationBatcher(
+      settings: () => const TranslationBatchSettings(mergeWindowMs: 0),
+      sender: (_, messages, _) =>
+          _translate(api, protocol: key.protocol, messages: messages),
+    );
+    addTearDown(batcher.dispose);
+    final results = await Future.wait([
+      for (var i = 0; i < 5; i++)
+        batcher.add(
+          key,
+          TranslationBatchTask(
+            requestId: '$i',
+            source: 'private source $i',
+            isValid: () => true,
+          ),
+        ),
+    ]);
+    expect(results, List.filled(5, 'ok'));
+    expect(attempts, 3);
+    expect(logs.errors, isEmpty);
+    final warnings = logs.warnings;
+    expect(warnings, hasLength(2));
+    expect(warnings, everyElement(contains('Messages: 5')));
+    expect(warnings.join(), contains('Invalid provider response'));
+    expect(warnings.join(), contains('Invalid translation JSON'));
+    expect(warnings.join(), isNot(contains('private')));
+  });
+
+  test('short messages preserve status and credential filtering', () {
+    final result = translationHttpResponseDetails(
+      http.Response(
+        jsonEncode({'error': 'r\nAuthorization: Basic xyz123'}),
+        429,
+      ),
+      secrets: ['4', 'r', 'a', 'e', 'd'],
+    );
+    expect(result, startsWith('HTTP 429\n[redacted]\n'));
+    expect(result, isNot(contains('xyz123')));
+    expect(result.length, lessThan(150));
+  });
+
   test('diagnostic formatting bounds text and omits decoder source', () {
     const secret = 'secret/with"quotes';
     final json = jsonEncode(secret);
@@ -412,6 +620,12 @@ Future<Map<String, String>> _translate(
   TranslationApiClient apiClient, {
   required TranslationProtocol protocol,
   TranslationReasoningEffort effort = TranslationReasoningEffort.unspecified,
+  Map<String, TranslationRequestMessage> messages = const {
+    'opaque-id': TranslationRequestMessage(
+      text: 'waves',
+      messageType: 'm.emote',
+    ),
+  },
 }) => apiClient.translate(
   provider: TranslationProviderConfig(
     id: 'provider-id',
@@ -423,12 +637,7 @@ Future<Map<String, String>> _translate(
     reasoningEffort: effort,
   ),
   apiKey: ' test-key ',
-  messages: const {
-    'opaque-id': TranslationRequestMessage(
-      text: 'waves',
-      messageType: 'm.emote',
-    ),
-  },
+  messages: messages,
   sourceLanguage: 'auto',
   targetLanguage: 'en',
 );

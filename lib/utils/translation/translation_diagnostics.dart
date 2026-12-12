@@ -7,9 +7,24 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:matrix/matrix.dart' show Logs;
 
 abstract interface class TranslationDiagnosticException implements Exception {
   String? get diagnosticDetails;
+}
+
+void logTranslationCacheFailure(String operation, Object error) {
+  const descriptions = {
+    'Translation cache key unavailable',
+    'Translation cache disappeared',
+    'Translation cache reference owner missing',
+    'Translation cache archive upgrade required',
+    'Main database password unavailable',
+  };
+  final reason = error is StateError && descriptions.contains(error.message)
+      ? error.message
+      : error.runtimeType.toString();
+  Logs().e('[Translation] Local cache $operation failed: $reason');
 }
 
 /// Removes credentials before bounding text so a cut cannot expose a secret.
@@ -17,6 +32,8 @@ String sanitizeTranslationDiagnostic(
   String text, {
   Iterable<String> secrets = const [],
 }) {
+  // Short messages can otherwise break header names before they are filtered.
+  var result = _maskCredentials(text);
   final sensitive = <String>{};
   for (final value in secrets) {
     if (value.isEmpty) continue;
@@ -25,6 +42,7 @@ String sanitizeTranslationDiagnostic(
       final json = jsonEncode(secret);
       sensitive.addAll([
         secret,
+        if (result != text && text.contains(secret)) _maskCredentials(secret),
         Uri.encodeComponent(secret),
         json.substring(1, json.length - 1),
       ]);
@@ -32,11 +50,17 @@ String sanitizeTranslationDiagnostic(
   }
   final ordered = sensitive.toList()
     ..sort((first, second) => second.length.compareTo(first.length));
-  var result = text;
+  // A batch can contain single letters that would match the replacement itself.
   for (final secret in ordered) {
-    result = result.replaceAll(secret, '[redacted]');
+    result = result.replaceAll(secret, '\x00');
   }
-  result = result.replaceAllMapped(
+  result = result.replaceAll('\x00', '[redacted]');
+  result = result.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]'), '');
+  return boundTranslationDiagnostic(result);
+}
+
+String _maskCredentials(String text) {
+  var result = text.replaceAllMapped(
     RegExp(r'''[A-Za-z][A-Za-z0-9+.-]*://[^\s<>"')]+'''),
     (match) {
       final uri = Uri.tryParse(match[0]!);
@@ -55,19 +79,19 @@ String sanitizeTranslationDiagnostic(
     ),
     'Authorization: [redacted]',
   );
-  result = result.replaceAllMapped(
+  return result.replaceAllMapped(
     RegExp(
       r'''\b(authorization|proxy-authorization|x-api-key|api[_ -]?key|password|passwd|token|secret|pre[_ -]?shared[_ -]?key)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)''',
       caseSensitive: false,
     ),
     (match) => '${match[1]}: [redacted]',
   );
-  result = result.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]'), '');
-  const maximumLength = 4096;
-  return result.length > maximumLength
-      ? '${result.substring(0, maximumLength - 1)}…'
-      : result;
 }
+
+String boundTranslationDiagnostic(String text, {int maximumLength = 4096}) =>
+    text.length > maximumLength
+        ? '${text.substring(0, maximumLength - 1)}…'
+        : text;
 
 /// Never falls back to arbitrary exception strings, which may contain a body.
 String translationErrorDetails(
@@ -97,7 +121,7 @@ String translationHttpResponseDetails(
   http.Response response, {
   Iterable<String> secrets = const [],
 }) {
-  final lines = ['HTTP ${response.statusCode}'];
+  final lines = <String>[];
   // Large proxy pages are not useful diagnostic objects and need not be parsed.
   if (response.bodyBytes.length <= 65536) {
     try {
@@ -122,5 +146,11 @@ String translationHttpResponseDetails(
       // Do not include the decoder exception, which can echo the response body.
     }
   }
-  return sanitizeTranslationDiagnostic(lines.join('\n'), secrets: secrets);
+  final status = 'HTTP ${response.statusCode}';
+  if (lines.isEmpty) return status;
+  final details = sanitizeTranslationDiagnostic(
+    lines.join('\n'),
+    secrets: secrets,
+  );
+  return boundTranslationDiagnostic('$status\n$details');
 }

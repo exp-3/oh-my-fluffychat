@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:matrix/matrix.dart' show Logs;
 
 import 'translation_diagnostics.dart';
 import 'translation_models.dart';
@@ -44,12 +45,39 @@ class TranslationApiClient {
     required String targetLanguage,
   }) async {
     if (!provider.isValid) {
+      Logs().w('[Translation] Invalid provider configuration');
       throw ArgumentError.value(provider, 'provider');
     }
     final normalizedApiKey = apiKey.trim();
     if (normalizedApiKey.isEmpty) {
+      Logs().w('[Translation] Provider API key missing');
       throw ArgumentError.value(apiKey, 'apiKey');
     }
+    late final secrets = [
+      normalizedApiKey,
+      ...messages.values.map((message) => message.text),
+    ];
+
+    void logFailure(String details) {
+      String field(String value) => boundTranslationDiagnostic(
+        sanitizeTranslationDiagnostic(
+          value,
+          secrets: [normalizedApiKey],
+        ).replaceAll(RegExp(r'[\r\n\t]+'), ' '),
+        maximumLength: 128,
+      );
+
+      Logs().w(
+        boundTranslationDiagnostic(
+          '[Translation] Provider request failed\n'
+          'Provider: ${field(provider.name)}\nModel: ${field(provider.model)}\n'
+          'Protocol: ${provider.protocol.name}\n'
+          'Language: ${field(sourceLanguage)} -> ${field(targetLanguage)}\n'
+          'Messages: ${messages.length}\n$details',
+        ),
+      );
+    }
+
     final prompt = _userPrompt(messages, sourceLanguage, targetLanguage);
     final effort = provider.reasoningEffort;
     final hasEffort = effort != TranslationReasoningEffort.unspecified;
@@ -110,33 +138,85 @@ class TranslationApiClient {
         body: jsonEncode(body),
       );
     } catch (error) {
+      final details = translationErrorDetails(error, secrets: secrets);
+      logFailure(details);
       throw TranslationHttpException(
         'Translation provider request failed',
-        diagnosticDetails: translationErrorDetails(
-          error,
-          secrets: [normalizedApiKey],
-        ),
+        diagnosticDetails: details,
       );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      final details = translationHttpResponseDetails(
+        response,
+        secrets: secrets,
+      );
+      logFailure(details);
       throw TranslationHttpException(
         'Translation provider returned HTTP ${response.statusCode}',
-        diagnosticDetails: translationHttpResponseDetails(
-          response,
-          secrets: [normalizedApiKey],
-        ),
+        diagnosticDetails: details,
       );
     }
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    if (decoded is! Map<Object?, Object?>) {
-      throw const TranslationProtocolException('Response is not an object');
+    Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map<Object?, Object?>) {
+        throw const TranslationProtocolException('Response is not an object');
+      }
+      final responseText = switch (provider.protocol) {
+        TranslationProtocol.chatCompletions => _chatCompletionText(decoded),
+        TranslationProtocol.responses => _responsesText(decoded),
+        TranslationProtocol.anthropicMessages => _anthropicMessageText(decoded),
+      };
+      return parseTranslations(responseText, messages.keys.toSet());
+    } catch (error) {
+      final hasError =
+          decoded is Map<Object?, Object?> &&
+          (decoded['error'] is Map<Object?, Object?> ||
+              decoded['error'] is String ||
+              (decoded['code'] != null && decoded['message'] is String));
+      final status = hasError
+          ? translationHttpResponseDetails(response, secrets: secrets)
+          : 'HTTP ${response.statusCode}';
+      final reason = _responseFailureReason(decoded, error);
+      logFailure('$status\n$reason');
+      rethrow;
     }
-    final responseText = switch (provider.protocol) {
-      TranslationProtocol.chatCompletions => _chatCompletionText(decoded),
-      TranslationProtocol.responses => _responsesText(decoded),
-      TranslationProtocol.anthropicMessages => _anthropicMessageText(decoded),
-    };
-    return parseTranslations(responseText, messages.keys.toSet());
+  }
+
+  static String _responseFailureReason(Object? decoded, Object error) {
+    if (decoded case {'choices': [final choice, ...]}) {
+      if (choice case {'finish_reason': 'length'}) {
+        return 'Translation response truncated';
+      }
+      if (choice case {'finish_reason': 'content_filter'} ||
+          {'message': {'refusal': String()}}) {
+        return 'Translation provider refused';
+      }
+    }
+    if (decoded case {'incomplete_details': {'reason': final reason}}) {
+      if (reason == 'max_output_tokens') {
+        return 'Translation response truncated';
+      }
+      if (reason == 'content_filter') return 'Translation provider refused';
+    }
+    if (decoded case {'output': List<Object?> output}) {
+      for (final item in output) {
+        if (item is! Map<Object?, Object?>) continue;
+        final content = item['content'];
+        if (content is! List<Object?>) continue;
+        for (final part in content) {
+          if (part case {'type': 'refusal'}) {
+            return 'Translation provider refused';
+          }
+        }
+      }
+    }
+    if (error is FormatException) {
+      return decoded == null
+          ? 'Invalid provider response encoding or JSON'
+          : 'Invalid translation JSON';
+    }
+    return translationErrorDetails(error);
   }
 
   static Map<String, String> parseTranslations(
