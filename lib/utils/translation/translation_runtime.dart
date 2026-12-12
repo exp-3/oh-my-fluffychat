@@ -15,6 +15,7 @@ import '../file_description.dart';
 import 'translation_api_client.dart';
 import 'translation_batcher.dart';
 import 'translation_cache.dart';
+import 'translation_diagnostics.dart';
 import 'translation_languages.dart';
 import 'translation_models.dart';
 import 'translation_preferences.dart';
@@ -910,6 +911,20 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     return true;
   }
 
+  Future<String?> _readProviderApiKey(
+    String providerId, {
+    bool Function()? isStillValid,
+  }) async {
+    try {
+      return await preferences.readApiKey(providerId);
+    } catch (error) {
+      if (isStillValid?.call() != false) {
+        Logs().e('[Translation] API key read failed: ${error.runtimeType}');
+      }
+      rethrow;
+    }
+  }
+
   Future<void> testProvider(
     TranslationProviderConfig provider,
     String apiKey,
@@ -917,8 +932,13 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     final enteredApiKey = apiKey.trim();
     final resolvedApiKey = enteredApiKey.isNotEmpty
         ? enteredApiKey
-        : await preferences.readApiKey(provider.id);
+        : await _readProviderApiKey(provider.id);
     if (!provider.isValid || resolvedApiKey == null || resolvedApiKey.isEmpty) {
+      Logs().w(
+        provider.isValid
+            ? '[Translation] Provider API key missing'
+            : '[Translation] Invalid provider configuration',
+      );
       throw ArgumentError('Provider and API key are required');
     }
     await _apiClient!.translate(
@@ -1023,6 +1043,11 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   Future<String> translateInputText(Room room, String text) async {
     if (text.trim().isEmpty) throw ArgumentError.value(text, 'text');
     if (!canTranslateInput(room)) {
+      if (_enabled &&
+          !_providerMutationInProgress &&
+          _activeProvider?.isValid != true) {
+        Logs().w('[Translation] No valid provider configured');
+      }
       throw StateError('Input translation is not available in this room');
     }
     final taskRevision = _revision;
@@ -1056,6 +1081,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     );
     if (!isValid()) throw StateError('Input translation task expired');
     if (result.trim().isEmpty) {
+      Logs().w('[Translation] Input translation returned empty text');
       throw StateError('Input translation returned empty text');
     }
     return result;
@@ -1570,6 +1596,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     );
     try {
       if (provider == null || !provider.isValid || !valid()) {
+        if (!_providerMutationInProgress && provider?.isValid != true) {
+          Logs().w('[Translation] No valid provider configured');
+        }
         throw StateError('Translation provider unavailable');
       }
       final result = await _batcher!.add(
@@ -1592,7 +1621,14 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       );
       if (!valid()) throw StateError('Translation task expired');
       final writeKey = _cacheKey(event, key.source, model: provider.model);
-      await cache.write(writeKey, result, ticket: ticket, isValid: valid);
+      try {
+        await cache.write(writeKey, result, ticket: ticket, isValid: valid);
+      } catch (error) {
+        if (valid() && error is! TranslationCacheWriteInvalidated) {
+          logTranslationCacheFailure('write', error);
+        }
+        rethrow;
+      }
       if (!valid()) throw StateError('Translation task expired');
       _forgetCacheReads(writeKey);
       _publish(contentKey, TranslationResultState.translated(result));
@@ -1621,8 +1657,12 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     if (provider == null || !_providerMatchesBatch(provider, key)) {
       throw StateError('Translation provider changed');
     }
-    final apiKey = await preferences.readApiKey(provider.id);
+    final apiKey = await _readProviderApiKey(
+      provider.id,
+      isStillValid: isStillValid,
+    );
     if (apiKey == null || apiKey.trim().isEmpty) {
+      if (isStillValid()) Logs().w('[Translation] Provider API key missing');
       throw StateError('Translation provider has no API key');
     }
     _ensureBatchValid(key, isStillValid);

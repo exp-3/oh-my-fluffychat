@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_client.dart';
 import 'translation_test_backend.dart';
+import 'translation_test_logs.dart';
 
 final _provider = TranslationProviderConfig(
   id: 'provider',
@@ -748,6 +749,60 @@ void main() {
     );
   });
 
+  test('missing credentials are logged before calling the provider', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    addTearDown(fixture.runtime.dispose);
+    fixture.secrets.values.clear();
+    final logs = TranslationTestLogs();
+    await expectLater(
+      fixture.runtime.translateEvent(_event(fixture), manual: true),
+      throwsStateError,
+    );
+    expect(logs.warnings.single, contains('API key missing'));
+    expect(logs.errors, isEmpty);
+    expect(api.calls, 0);
+  });
+
+  test('provider tests log key read errors without storage details', () async {
+    final fixture = await _RuntimeFixture.create(withClient: false);
+    addTearDown(fixture.runtime.dispose);
+    fixture.secrets.readError = StateError('private storage details');
+    final logs = TranslationTestLogs();
+    await expectLater(
+      fixture.runtime.testProvider(_provider, ''),
+      throwsStateError,
+    );
+    expect(logs.warnings, isEmpty);
+    expect(logs.errors.single, contains('API key read failed'));
+    expect(logs.errors.single, isNot(contains('private')));
+  });
+
+  test('an empty input translation is logged without the draft', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+      inputMode: InputTranslationMode.manual,
+    );
+    addTearDown(fixture.runtime.dispose);
+    await fixture.runtime.setInputScope(InputTranslationScope.allRooms);
+    final room = Room(id: '!private:test', client: fixture.client);
+    final logs = TranslationTestLogs();
+    final failure = expectLater(
+      fixture.runtime.translateInputText(room, 'private draft'),
+      throwsStateError,
+    );
+    (await api.waitForCall(0)).complete('   ');
+    await failure;
+    expect(logs.errors, isEmpty);
+    expect(logs.warnings.single, contains('empty text'));
+    expect(logs.warnings.single, isNot(contains('private')));
+  });
+
   test('input translation response expires after a runtime change', () async {
     final api = _ControlledApiClient();
     final fixture = await _RuntimeFixture.create(
@@ -761,11 +816,14 @@ void main() {
     await fixture.runtime.setInputMode(InputTranslationMode.manual);
     await fixture.runtime.setInputScope(InputTranslationScope.allRooms);
 
+    final logs = TranslationTestLogs();
     final translation = fixture.runtime.translateInputText(room, 'hello');
     final call = await api.waitForCall(0);
     await fixture.runtime.setInputLanguages(source: 'de', target: 'fr');
     call.complete('late');
     await expectLater(translation, throwsA(isA<StateError>()));
+    expect(logs.warnings, isEmpty);
+    expect(logs.errors, isEmpty);
     expect(fixture.backend.present, isFalse);
   });
 
@@ -1417,7 +1475,27 @@ void main() {
     },
   );
 
+  test('local write errors do not implicate the provider', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    addTearDown(fixture.runtime.dispose);
+    fixture.backend.beforePutAll = () async => throw StateError('private');
+    final logs = TranslationTestLogs();
+    await expectLater(
+      fixture.runtime.translateEvent(_event(fixture), manual: true),
+      throwsStateError,
+    );
+    expect(api.calls, 1);
+    expect(logs.warnings, isEmpty);
+    expect(logs.errors.single, contains('Local cache write failed'));
+    expect(logs.errors.single, isNot(contains('private')));
+  });
+
   test('a runtime change rolls back an in-flight cache write', () async {
+    final logs = TranslationTestLogs();
     final api = _ControlledApiClient();
     final fixture = await _RuntimeFixture.create(
       apiClient: api,
@@ -1443,6 +1521,8 @@ void main() {
     releaseWrite.complete();
 
     await expectation;
+    expect(logs.warnings, isEmpty);
+    expect(logs.errors, isEmpty);
     expect(fixture.backend.records, isEmpty);
     expect(fixture.runtime.stateForEvent(event).value.translation, isNull);
   });
@@ -1643,8 +1723,11 @@ void main() {
       );
       final event = _event(fixture);
       await fixture.runtime.setScope(TranslationScope.allRooms);
+      final logs = TranslationTestLogs();
       fixture.backend.unavailable = true;
       expect(await fixture.runtime.restoreEvent(event), isNull);
+      expect(logs.warnings, isEmpty);
+      expect(logs.errors.single, contains('Local cache read failed'));
       expect(api.calls, 0);
       fixture.backend.unavailable = false;
       await fixture.runtime.setEnabled(false);
@@ -2256,6 +2339,7 @@ class _MemorySecrets implements TranslationSecretStore {
   final Completer<void>? readStarted;
   final Completer<void>? releaseRead;
   int readCalls = 0;
+  StateError? readError;
   Future<void> Function(String key)? beforeWrite;
 
   _MemorySecrets({this.delayedReadNumber, this.readStarted, this.releaseRead});
@@ -2266,6 +2350,7 @@ class _MemorySecrets implements TranslationSecretStore {
   @override
   Future<String?> read(String key) async {
     readCalls++;
+    if (readError case final error?) throw error;
     if (readCalls == delayedReadNumber) {
       readStarted?.complete();
       await releaseRead?.future;

@@ -11,6 +11,7 @@ import 'package:pointycastle/export.dart';
 
 import 'translation_cache_backend.dart';
 import 'translation_cache_backend_interface.dart';
+import 'translation_diagnostics.dart';
 import 'translation_preferences.dart';
 
 class TranslationCacheKey {
@@ -258,6 +259,9 @@ class TranslationCache {
           batch[i].$4.complete(results[i]);
         }
       } catch (error, stack) {
+        if (error is! TranslationCacheWriteInvalidated && !_disposed) {
+          logTranslationCacheFailure('read', error);
+        }
         for (final item in batch) {
           item.$4.completeError(error, stack);
         }
@@ -346,7 +350,10 @@ class TranslationCache {
           }
           return results;
         }, write: true);
-      } catch (_) {
+      } catch (error) {
+        if (error is! TranslationCacheWriteInvalidated && !_disposed) {
+          logTranslationCacheFailure('read', error);
+        }
         return [for (final _ in items) TranslationCacheLookup.unavailable];
       }
     });

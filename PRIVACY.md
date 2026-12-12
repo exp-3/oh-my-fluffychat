@@ -14,6 +14,12 @@ Optional LM translation sends message text, media descriptions, and drafts
 includes content from encrypted rooms. The provider can read the original text
 and translations; its privacy and retention policies apply.
 
+When translation fails, the app log can include the provider name, model,
+protocol, language pair, batch size and error details. The app filters known
+credentials and exact copies of the submitted text from provider errors.
+Providers may still echo fragments or reworded content. Review logs before
+sharing them.
+
 Optional translation roaming stores encrypted message translations with a
 service you configure. Encryption happens on your device; the pre-shared key
 is never sent to that service. Devices sharing the key and storage configuration
