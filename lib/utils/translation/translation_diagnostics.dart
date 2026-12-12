@@ -90,8 +90,8 @@ String _maskCredentials(String text) {
 
 String boundTranslationDiagnostic(String text, {int maximumLength = 4096}) =>
     text.length > maximumLength
-        ? '${text.substring(0, maximumLength - 1)}…'
-        : text;
+    ? '${text.substring(0, maximumLength - 1)}…'
+    : text;
 
 /// Never falls back to arbitrary exception strings, which may contain a body.
 String translationErrorDetails(

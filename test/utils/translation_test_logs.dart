@@ -13,11 +13,8 @@ class TranslationTestLogs {
   List<String> _messages(Level level) => Logs().outputEvents
       .where((event) => !_previous.contains(event) && event.level == level)
       .map(
-        (event) => [
-          event.title,
-          ?event.exception,
-          ?event.stackTrace,
-        ].join('\n'),
+        (event) =>
+            [event.title, ?event.exception, ?event.stackTrace].join('\n'),
       )
       .where((message) => message.startsWith('[Translation]'))
       .toList();

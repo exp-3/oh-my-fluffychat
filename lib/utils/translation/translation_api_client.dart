@@ -188,8 +188,9 @@ class TranslationApiClient {
       if (choice case {'finish_reason': 'length'}) {
         return 'Translation response truncated';
       }
-      if (choice case {'finish_reason': 'content_filter'} ||
-          {'message': {'refusal': String()}}) {
+      if (choice
+          case {'finish_reason': 'content_filter'} ||
+              {'message': {'refusal': String()}}) {
         return 'Translation provider refused';
       }
     }
@@ -199,7 +200,7 @@ class TranslationApiClient {
       }
       if (reason == 'content_filter') return 'Translation provider refused';
     }
-    if (decoded case {'output': List<Object?> output}) {
+    if (decoded case {'output': final List<Object?> output}) {
       for (final item in output) {
         if (item is! Map<Object?, Object?>) continue;
         final content = item['content'];
