@@ -32,7 +32,8 @@ class ChatSearchMediaState {
 
 class ChatSearchController extends State<ChatSearchPage>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  Room? get room => Matrix.of(context).client.getRoomById(widget.roomId);
+  Room? get room =>
+      Matrix.of(context).client.getRoomById(RoomId(widget.roomId));
 
   final TextEditingController searchController = TextEditingController();
   late final TabController tabController;

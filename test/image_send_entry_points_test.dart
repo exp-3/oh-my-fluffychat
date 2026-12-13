@@ -65,8 +65,8 @@ void main() {
                   room: room,
                   files: files,
                   outerContext: context,
-                  threadRootEventId: 'thread-root',
-                  threadLastEventId: 'thread-last',
+                  threadRootEventId: EventId('thread-root'),
+                  threadLastEventId: EventId('thread-last'),
                 ),
               ),
               child: const Text('Open preview'),
@@ -254,14 +254,14 @@ class _SendingRoom implements Room {
         sent.add(invocation.positionalArguments.single as MatrixFile);
         calls.add(invocation);
         if (retryFirstSend && sent.length == 1) {
-          return Future<String?>.error(
+          return Future<EventId?>.error(
             MatrixException.fromJson({
               'errcode': 'M_LIMIT_EXCEEDED',
               'retry_after_ms': -1000,
             }),
           );
         }
-        return Future<String?>.value('event-id');
+        return Future<EventId?>.value(EventId('event-id'));
       default:
         throw StateError('Unexpected room call: ${invocation.memberName}');
     }

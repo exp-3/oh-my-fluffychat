@@ -731,11 +731,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Discussions directes",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "displaynameHasBeenChanged": "Renommage effectué",
     "@displaynameHasBeenChanged": {
         "type": "String",
@@ -1896,7 +1891,7 @@
     "unsupportedAndroidVersion": "Version d'Android non prise en charge",
     "unsupportedAndroidVersionLong": "Cette fonctionnalité nécessite une nouvelle version d'Android. Veuillez vérifier les mises à jour ou la prise en charge de Lineage OS.",
     "pinMessage": "Épingler au salon",
-    "confirmEventUnpin": "Voulez-vous vraiment désépingler définitivement l'événement ?",
+    "confirmEventUnpin": "Voulez-vous vraiment désépingler définitivement l'événement ?",
     "youRejectedTheInvitation": "Vous avez rejeté l'invitation",
     "youJoinedTheChat": "Vous avez rejoint la discussion",
     "youHaveWithdrawnTheInvitationFor": "Vous avez invalidé l'invitation pour {user}",
@@ -2086,7 +2081,6 @@
     "passwordIsWrong": "Votre mot de passe saisi est erroné",
     "joinSpace": "Rejoindre l'espace",
     "publicSpaces": "Espaces publics",
-    "addChatOrSubSpace": "Ajouter une discussion ou un sous-espace",
     "thisDevice": "Cet appareil",
     "sendReadReceipts": "Envoyer des accusés de réception",
     "sendTypingNotificationsDescription": "Les autres participants à une discussion peuvent voir que vous êtes en train de taper un nouveau message.",
@@ -2286,12 +2280,6 @@
     "markAsUnread": "Marquer comme non lu",
     "wrongRecoveryKey": "Désolé... il ne semble pas s'agir de la bonne clé de récupération.",
     "searchChatsRooms": "Rechercher des #discussions, @utilisateurs/trices...",
-    "createGroupAndInviteUsers": "Créer un groupe et inviter des utilisateurs/trices",
-    "goToSpace": "Aller dans l'espace : {space}",
-    "@goToSpace": {
-        "type": "String",
-        "space": {}
-    },
     "exportEmotePack": "Exporter le pack d'émoticônes au format .zip",
     "noChatDescriptionYet": "Aucune description de discussion n'a encore été créée.",
     "invite": "Inviter",

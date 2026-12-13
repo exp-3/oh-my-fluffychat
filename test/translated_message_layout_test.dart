@@ -34,7 +34,7 @@ void main() {
     (style) => style != TranslationBilingualStyle.flip,
   );
   late final _LayoutCache cache;
-  final room = Room(id: '!layout:test', client: _LayoutClient());
+  final room = Room(id: RoomId('!layout:test'), client: _LayoutClient());
   var nextId = 0;
 
   setUpAll(() async {
@@ -72,8 +72,8 @@ void main() {
   _LayoutEvent event(String body, {bool own = false}) => _LayoutEvent(
     room: room,
     body: body,
-    eventId: 'layout-${nextId++}',
-    senderId: own ? '@self:test' : '@sender:test',
+    eventId: EventId('layout-${nextId++}'),
+    senderId: UserId(own ? '@self:test' : '@sender:test'),
   );
 
   void setTranslation(Event event, String? translation) {
@@ -1007,8 +1007,8 @@ void main() {
     final image = _LayoutEvent(
       room: room,
       body: 'caption',
-      eventId: 'layout-${nextId++}',
-      senderId: '@sender:test',
+      eventId: EventId('layout-${nextId++}'),
+      senderId: UserId('@sender:test'),
       messageType: MessageTypes.Image,
       content: const {
         'msgtype': MessageTypes.Image,
@@ -1085,9 +1085,9 @@ class _LayoutEvent implements Event {
   @override
   final String body;
   @override
-  final String eventId;
+  final EventId eventId;
   @override
-  final String senderId;
+  final UserId senderId;
   @override
   final String messageType;
   @override
@@ -1129,7 +1129,7 @@ class _LayoutEvent implements Event {
 
 class _LayoutClient implements Client {
   @override
-  String get userID => '@self:test';
+  UserId get userID => UserId('@self:test');
 
   @override
   bool isLogged() => false;

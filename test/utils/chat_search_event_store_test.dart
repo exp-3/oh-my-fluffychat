@@ -22,8 +22,8 @@ void main() {
     EventStatus status = EventStatus.synced,
   }) => Event(
     room: room,
-    eventId: id,
-    senderId: sender,
+    eventId: EventId(id),
+    senderId: UserId(sender),
     type: EventTypes.Message,
     originServerTs: DateTime.utc(2026).add(Duration(milliseconds: time)),
     status: status,
@@ -39,8 +39,8 @@ void main() {
     String sender = '@sender:test',
   }) => Event(
     room: room,
-    eventId: id,
-    senderId: sender,
+    eventId: EventId(id),
+    senderId: UserId(sender),
     type: EventTypes.Message,
     originServerTs: DateTime.utc(2026).add(Duration(milliseconds: time)),
     content: {
@@ -56,18 +56,18 @@ void main() {
 
   Event redaction(String id, String target) => Event(
     room: room,
-    eventId: id,
-    senderId: '@sender:test',
+    eventId: EventId(id),
+    senderId: UserId('@sender:test'),
     type: EventTypes.Redaction,
     originServerTs: DateTime.utc(2026, 2),
-    redacts: target,
+    redacts: EventId(target),
     content: {},
   );
 
   Event encrypted(String id) => Event(
     room: room,
-    eventId: id,
-    senderId: '@sender:test',
+    eventId: EventId(id),
+    senderId: UserId('@sender:test'),
     type: EventTypes.Encrypted,
     originServerTs: DateTime.utc(2026),
     content: {
@@ -86,7 +86,7 @@ void main() {
   }
 
   setUp(() {
-    room = Room(id: '!search:test', client: _SearchClient());
+    room = Room(id: RoomId('!search:test'), client: _SearchClient());
     missingEvents = {};
     requestedIds = [];
     notifications = 0;
@@ -317,6 +317,7 @@ void main() {
       store.setQuery('needle');
       await store.ingest(pending, live: true);
       store.flush();
+      expect(store.results.single.originalEvent.status, EventStatus.sent);
       await store.ingest(
         message('server', 'needle', transaction: 'transaction'),
       );
@@ -357,7 +358,7 @@ class _SearchClient extends Client {
   _SearchClient() : super('search store tests', database: _SearchDatabase());
 
   @override
-  String get userID => '@sender:test';
+  UserId get userID => UserId('@sender:test');
 }
 
 class _SearchDatabase implements DatabaseApi {

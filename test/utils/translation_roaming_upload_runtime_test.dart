@@ -116,8 +116,8 @@ void main() {
 
 Event _message(Room room, String id, DateTime sentAt) => Event(
   room: room,
-  eventId: id,
-  senderId: '@sender:test',
+  eventId: EventId(id),
+  senderId: UserId('@sender:test'),
   type: EventTypes.Message,
   originServerTs: sentAt,
   content: {'msgtype': MessageTypes.Text, 'body': 'original source'},
@@ -125,7 +125,7 @@ Event _message(Room room, String id, DateTime sentAt) => Event(
 
 Event _edit(Event original, DateTime sentAt) => Event(
   room: original.room,
-  eventId: r'$edit',
+  eventId: EventId(r'$edit'),
   senderId: original.senderId,
   type: EventTypes.Message,
   originServerTs: sentAt,
@@ -182,7 +182,7 @@ class _RuntimeHarness {
       for (var i = 0; i < clientCount; i++) _LocalClient(_LocalDatabase()),
     ];
     for (final client in clients) {
-      client.rooms = [Room(id: _roomId, client: client)];
+      client.rooms = [Room(id: RoomId(_roomId), client: client)];
     }
     runtime.attachClients(clients);
     return _RuntimeHarness(runtime, cache, clients, services);
@@ -211,7 +211,7 @@ class _LocalClient extends Client {
     : super('roaming upload resolver tests', database: localDatabase);
 
   @override
-  String get userID => _userId;
+  UserId get userID => UserId(_userId);
 
   @override
   bool isLogged() => true;
@@ -222,7 +222,7 @@ class _LocalDatabase implements DatabaseApi {
   final singleReads = <String>[];
 
   @override
-  Future<Event?> getEventById(String eventId, Room room) async {
+  Future<Event?> getEventById(EventId eventId, Room room) async {
     singleReads.add(eventId);
     for (final event in events) {
       if (event.eventId == eventId && event.room.id == room.id) return event;

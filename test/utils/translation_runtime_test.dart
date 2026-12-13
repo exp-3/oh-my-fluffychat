@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'room_with_test_state.dart';
 import 'test_client.dart';
 import 'translation_test_backend.dart';
 import 'translation_test_logs.dart';
@@ -446,19 +447,21 @@ void main() {
     () async {
       final fixture = await _RuntimeFixture.create();
       final unencrypted = Room(
-        id: '!plain:example.invalid',
+        id: RoomId('!plain:example.invalid'),
         client: fixture.client,
       );
       final encrypted =
-          Room(id: '!encrypted:example.invalid', client: fixture.client)
-            ..setState(
-              StrippedStateEvent(
-                type: EventTypes.Encryption,
-                content: {'algorithm': 'm.megolm.v1.aes-sha2'},
-                senderId: fixture.client.userID!,
-                stateKey: '',
-              ),
-            );
+          RoomWithTestState(
+            id: RoomId('!encrypted:example.invalid'),
+            client: fixture.client,
+          )..putTestState(
+            StrippedStateEvent(
+              type: EventTypes.Encryption,
+              content: {'algorithm': 'm.megolm.v1.aes-sha2'},
+              senderId: fixture.client.userID!,
+              stateKey: '',
+            ),
+          );
 
       await fixture.runtime.setScope(TranslationScope.allRooms);
       _expectControl(
@@ -514,7 +517,7 @@ void main() {
       expect(fixture.runtime.roomControl(unencrypted).value, isFalse);
 
       final otherClient = await prepareTestClient(loggedIn: true, id: 'other');
-      otherClient.setUserId('@bob:example.invalid');
+      otherClient.userID = UserId('@bob:example.invalid');
       final sameRoomForOtherUser = Room(
         id: unencrypted.id,
         client: otherClient,
@@ -591,17 +594,22 @@ void main() {
     'input translation eligibility follows mode, scope, and global state',
     () async {
       final fixture = await _RuntimeFixture.create();
-      final room = Room(id: '!input:example.invalid', client: fixture.client);
+      final room = Room(
+        id: RoomId('!input:example.invalid'),
+        client: fixture.client,
+      );
       final encrypted =
-          Room(id: '!input-encrypted:example.invalid', client: fixture.client)
-            ..setState(
-              StrippedStateEvent(
-                type: EventTypes.Encryption,
-                content: {'algorithm': 'm.megolm.v1.aes-sha2'},
-                senderId: fixture.client.userID!,
-                stateKey: '',
-              ),
-            );
+          RoomWithTestState(
+            id: RoomId('!input-encrypted:example.invalid'),
+            client: fixture.client,
+          )..putTestState(
+            StrippedStateEvent(
+              type: EventTypes.Encryption,
+              content: {'algorithm': 'm.megolm.v1.aes-sha2'},
+              senderId: fixture.client.userID!,
+              stateKey: '',
+            ),
+          );
 
       expect(fixture.runtime.canTranslateInput(room), isFalse);
       await fixture.runtime.setInputMode(InputTranslationMode.automatic);
@@ -639,7 +647,7 @@ void main() {
     () async {
       final fixture = await _RuntimeFixture.create();
       final room = Room(
-        id: '!input-both:example.invalid',
+        id: RoomId('!input-both:example.invalid'),
         client: fixture.client,
       );
       await fixture.runtime.setInputScope(InputTranslationScope.allRooms);
@@ -700,7 +708,7 @@ void main() {
   test('disabled global translation bypasses every input send mode', () async {
     final fixture = await _RuntimeFixture.create();
     final room = Room(
-      id: '!input-send:example.invalid',
+      id: RoomId('!input-send:example.invalid'),
       client: fixture.client,
     );
     await fixture.runtime.setInputMode(InputTranslationMode.automatic);
@@ -731,7 +739,7 @@ void main() {
       mergeWindowMs: 0,
     );
     final room = Room(
-      id: '!input-cache:example.invalid',
+      id: RoomId('!input-cache:example.invalid'),
       client: fixture.client,
     );
     await fixture.runtime.setInputMode(InputTranslationMode.manual);
@@ -790,7 +798,7 @@ void main() {
     );
     addTearDown(fixture.runtime.dispose);
     await fixture.runtime.setInputScope(InputTranslationScope.allRooms);
-    final room = Room(id: '!private:test', client: fixture.client);
+    final room = Room(id: RoomId('!private:test'), client: fixture.client);
     final logs = TranslationTestLogs();
     final failure = expectLater(
       fixture.runtime.translateInputText(room, 'private draft'),
@@ -810,7 +818,7 @@ void main() {
       mergeWindowMs: 0,
     );
     final room = Room(
-      id: '!input-race:example.invalid',
+      id: RoomId('!input-race:example.invalid'),
       client: fixture.client,
     );
     await fixture.runtime.setInputMode(InputTranslationMode.manual);
@@ -832,10 +840,10 @@ void main() {
     () async {
       final fixture = await _RuntimeFixture.create();
       final secondClient = await prepareTestClient(loggedIn: true);
-      secondClient.setUserId('@bob:example.invalid');
+      secondClient.userID = UserId('@bob:example.invalid');
       const roomId = '!shared:example.invalid';
-      fixture.client.rooms = [Room(id: roomId, client: fixture.client)];
-      secondClient.rooms = [Room(id: roomId, client: secondClient)];
+      fixture.client.rooms = [Room(id: RoomId(roomId), client: fixture.client)];
+      secondClient.rooms = [Room(id: RoomId(roomId), client: secondClient)];
       fixture.runtime.attachClients([fixture.client, secondClient]);
       final first = TranslationCacheKey(
         userId: fixture.client.userID!,
@@ -880,10 +888,10 @@ void main() {
         loggedIn: true,
         id: 'second',
       );
-      secondClient.setUserId('@bob:example.invalid');
+      secondClient.userID = UserId('@bob:example.invalid');
       const roomId = '!shared:example.invalid';
-      final firstRoom = Room(id: roomId, client: fixture.client);
-      final secondRoom = Room(id: roomId, client: secondClient);
+      final firstRoom = Room(id: RoomId(roomId), client: fixture.client);
+      final secondRoom = Room(id: RoomId(roomId), client: secondClient);
       fixture.client.rooms = [firstRoom];
       secondClient.rooms = [secondRoom];
       fixture.runtime.attachClient(fixture.client);
@@ -892,7 +900,7 @@ void main() {
       final event = Event(
         content: {'msgtype': MessageTypes.Text, 'body': 'source'},
         type: EventTypes.Message,
-        eventId: r'$event',
+        eventId: EventId(r'$event'),
         senderId: fixture.client.userID!,
         originServerTs: DateTime.utc(2026),
         room: firstRoom,
@@ -1201,6 +1209,49 @@ void main() {
     expect(api.pending, hasLength(1));
   });
 
+  test('a late decrypted edit invalidates the original translation', () async {
+    final fixture = await _RuntimeFixture.create(
+      apiClient: _RecordingApiClient(),
+      mergeWindowMs: 0,
+    );
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final original = _event(fixture);
+    fixture.client.rooms = [original.room];
+    runtime.attachClient(fixture.client);
+    expect(await runtime.translateEvent(original, manual: true), 'translated');
+    expect(fixture.backend.records, hasLength(1));
+
+    final invalidated = Completer<void>();
+    runtime.addListener(() {
+      if (!invalidated.isCompleted &&
+          runtime.canTranslateEvent(original) &&
+          fixture.backend.records.isEmpty) {
+        invalidated.complete();
+      }
+    });
+    fixture.client.onDecryptedTimelineEvent.add(
+      Event(
+        type: EventTypes.Message,
+        eventId: EventId(r'$decrypted-edit'),
+        senderId: original.senderId,
+        originServerTs: original.originServerTs.add(const Duration(seconds: 1)),
+        room: original.room,
+        content: {
+          'msgtype': MessageTypes.Text,
+          'body': '* edited',
+          'm.new_content': {'msgtype': MessageTypes.Text, 'body': 'edited'},
+          'm.relates_to': {
+            'rel_type': RelationshipTypes.edit,
+            'event_id': original.eventId,
+          },
+        },
+      ),
+    );
+    await invalidated.future.timeout(const Duration(seconds: 3));
+    expect(runtime.stateForEvent(original).value.translation, isNull);
+  });
+
   test('caption edits expire requests and invalidate caches', () async {
     final api = _ControlledApiClient();
     final fixture = await _RuntimeFixture.create(
@@ -1244,11 +1295,14 @@ void main() {
       apiClient: api,
       mergeWindowMs: 0,
     );
-    final room = Room(id: '!race:example.invalid', client: fixture.client);
+    final room = Room(
+      id: RoomId('!race:example.invalid'),
+      client: fixture.client,
+    );
     final event = Event(
       content: {'msgtype': MessageTypes.Text, 'body': 'hello'},
       type: EventTypes.Message,
-      eventId: r'$race',
+      eventId: EventId(r'$race'),
       senderId: fixture.client.userID!,
       originServerTs: DateTime.utc(2026),
       room: room,
@@ -1280,11 +1334,14 @@ void main() {
         apiClient: api,
         mergeWindowMs: 0,
       );
-      final room = Room(id: '!edit:example.invalid', client: fixture.client);
+      final room = Room(
+        id: RoomId('!edit:example.invalid'),
+        client: fixture.client,
+      );
       final event = Event(
         content: {'msgtype': MessageTypes.Text, 'body': 'before'},
         type: EventTypes.Message,
-        eventId: r'$edit',
+        eventId: EventId(r'$edit'),
         senderId: fixture.client.userID!,
         originServerTs: DateTime.utc(2026),
         room: room,
@@ -1360,15 +1417,15 @@ void main() {
         mergeWindowMs: 0,
       );
       final secondClient = await prepareTestClient(loggedIn: true);
-      secondClient.setUserId('@bob:example.invalid');
+      secondClient.userID = UserId('@bob:example.invalid');
       final first = _event(fixture);
       final second = Event(
         content: {'msgtype': MessageTypes.Text, 'body': 'hello'},
         type: EventTypes.Message,
-        eventId: r'$other-account',
+        eventId: EventId(r'$other-account'),
         senderId: secondClient.userID!,
         originServerTs: DateTime.utc(2026),
-        room: Room(id: '!other-account:test', client: secondClient),
+        room: Room(id: RoomId('!other-account:test'), client: secondClient),
       );
 
       expect(fixture.runtime.shouldAutoTranslate(second), isFalse);
@@ -1685,7 +1742,10 @@ void main() {
       addTearDown(fixture.runtime.dispose);
       await fixture.runtime.setInputMode(InputTranslationMode.manual);
       await fixture.runtime.setInputScope(InputTranslationScope.allRooms);
-      final room = Room(id: '!input-settings:test', client: fixture.client);
+      final room = Room(
+        id: RoomId('!input-settings:test'),
+        client: fixture.client,
+      );
 
       final queued = fixture.runtime.translateInputText(room, 'queued');
       final cancelled = expectLater(queued, throwsStateError);
@@ -2190,10 +2250,10 @@ Event _event(
 }) => Event(
   content: {'msgtype': MessageTypes.Text, 'body': source},
   type: EventTypes.Message,
-  eventId: id,
+  eventId: EventId(id),
   senderId: fixture.client.userID!,
   originServerTs: DateTime.utc(2026),
-  room: Room(id: room, client: fixture.client),
+  room: Room(id: RoomId(room), client: fixture.client),
 );
 
 Event _mediaEvent(
@@ -2213,10 +2273,10 @@ Event _mediaEvent(
     ...extraContent,
   },
   type: eventType,
-  eventId: id,
+  eventId: EventId(id),
   senderId: fixture.client.userID!,
   originServerTs: DateTime.utc(2026),
-  room: Room(id: room, client: fixture.client),
+  room: Room(id: RoomId(room), client: fixture.client),
 );
 
 void _expectControl(

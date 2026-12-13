@@ -18,9 +18,9 @@ import 'package:matrix/matrix.dart';
 class SessionBackup {
   final String? olmAccount;
   final String accessToken;
-  final String userId;
+  final UserId userId;
   final String homeserver;
-  final String? deviceId;
+  final DeviceId? deviceId;
   final String? deviceName;
 
   const SessionBackup({
@@ -59,7 +59,9 @@ class SessionBackup {
 
 extension InitWithRestoreExtension on Client {
   static Future<void> deleteSessionBackup(String clientName) async {
-    final storage = PlatformInfos.isMobile || PlatformInfos.isLinux
+    final storage =
+        PlatformInfos.isMobile ||
+            (PlatformInfos.isLinux && PlatformInfos.canUseSecureStorage)
         ? await getAppSecureStorage()
         : null;
     await storage?.delete(
@@ -70,7 +72,9 @@ extension InitWithRestoreExtension on Client {
   Future<void> initWithRestore({void Function()? onMigration}) async {
     final storageKey =
         '${AppSettings.productName.value}_session_backup_$clientName';
-    final storage = PlatformInfos.isMobile || PlatformInfos.isLinux
+    final storage =
+        PlatformInfos.isMobile ||
+            (PlatformInfos.isLinux && PlatformInfos.canUseSecureStorage)
         ? await getAppSecureStorage()
         : null;
 

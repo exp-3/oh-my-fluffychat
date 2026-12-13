@@ -21,7 +21,7 @@ void main() {
     await AppSettings.init(loadWebConfigFile: false);
     // The SDK creates an HTTP client, which requires an active test zone.
     room = Room(
-      id: '!room:test',
+      id: RoomId('!room:test'),
       client: Client('collapse test', database: _UnusedDatabase()),
     );
   });

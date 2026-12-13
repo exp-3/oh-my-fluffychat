@@ -18,8 +18,8 @@ void main() {
     String type = EventTypes.Message,
   }) => Event(
     type: type,
-    eventId: r'$caption',
-    senderId: '@sender:test',
+    eventId: EventId(r'$caption'),
+    senderId: UserId('@sender:test'),
     originServerTs: DateTime.utc(2026),
     content: {
       'msgtype': messageType,
@@ -27,7 +27,7 @@ void main() {
       'body': description,
     },
     room: Room(
-      id: '!room:test',
+      id: RoomId('!room:test'),
       client: Client('caption test', database: _UnusedDatabase()),
     ),
   );

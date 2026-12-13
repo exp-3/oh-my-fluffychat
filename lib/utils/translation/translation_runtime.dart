@@ -190,7 +190,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   Room? roamingUploadRoom(String userId, String roomId) {
     for (final client in _clients) {
       if (!client.isLogged() || client.userID != userId) continue;
-      final room = client.getRoomById(roomId);
+      final room = client.getRoomById(RoomId(roomId));
       if (room?.membership == Membership.join) return room;
     }
     return null;
@@ -219,7 +219,8 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
           _clients.contains(client) &&
           client.isLogged() &&
           client.userID == reference.userId &&
-          client.getRoomById(reference.roomId)?.membership == Membership.join,
+          client.getRoomById(RoomId(reference.roomId))?.membership ==
+              Membership.join,
     );
     _localHistories.clear();
     late final TranslationRoamingUploadSession session;
@@ -573,15 +574,10 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     final history = client.onHistoryEvent.stream.listen((event) {
       _trackSafetyFuture(_handleTimelineEvent(event));
     });
-    // The SDK currently exposes delayed decryption updates only on onEvent.
-    // ignore: deprecated_member_use, cancel_subscriptions
-    final decrypted = client.onEvent.stream.listen((update) {
-      if (update.type != EventUpdateType.decryptedTimelineQueue) return;
-      final room = client.getRoomById(update.roomID);
-      if (room == null) return;
-      _trackSafetyFuture(
-        _handleTimelineEvent(Event.fromJson(update.content, room)),
-      );
+    // ignore: cancel_subscriptions
+    final decrypted = client.onDecryptedTimelineEvent.stream.listen((event) {
+      if (client.getRoomById(event.room.id) == null) return;
+      _trackSafetyFuture(_handleTimelineEvent(event));
     });
     // ignore: cancel_subscriptions
     final sync = client.onSync.stream.listen((update) {
@@ -1711,7 +1707,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     final referenced = _clients.any((client) {
       if (identical(client, excludingClient)) return false;
       if (!client.isLogged()) return false;
-      final room = client.getRoomById(roomId);
+      final room = client.getRoomById(RoomId(roomId));
       return room != null && room.membership == Membership.join;
     });
     final userIds = {
@@ -1727,7 +1723,8 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
             client.userID != userId) {
           return false;
         }
-        return client.getRoomById(roomId)?.membership == Membership.join;
+        return client.getRoomById(RoomId(roomId))?.membership ==
+            Membership.join;
       });
       if (!userHasRoom) {
         await cache.invalidateRoomIfExists(roomId, userId: userId);
@@ -1769,10 +1766,13 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
           (userId.isNotEmpty && client.userID != userId)) {
         continue;
       }
-      final room = client.getRoomById(roomId);
+      final room = client.getRoomById(RoomId(roomId));
       if (room == null || room.membership != Membership.join) continue;
       try {
-        final event = await client.database.getEventById(eventId, room);
+        final event = await client.database.getEventById(
+          EventId(eventId),
+          room,
+        );
         if (event == null) continue;
         if (event.redacted) return TranslationLocalSource.obsolete;
         if ((event.type != EventTypes.Message &&
