@@ -7,7 +7,6 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/input_bar.dart';
 import 'package:fluffychat/pages/chat/send_file_dialog.dart';
 import 'package:fluffychat/pages/chat/utils/clipboard_image_to_x_file.dart';
-import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,8 +64,8 @@ void main() {
                   room: room,
                   files: files,
                   outerContext: context,
-                  threadRootEventId: 'thread-root',
-                  threadLastEventId: 'thread-last',
+                  threadRootEventId: EventId('thread-root'),
+                  threadLastEventId: EventId('thread-last'),
                 ),
               ),
               child: const Text('Open preview'),
@@ -88,6 +87,11 @@ void main() {
     await tester.runAsync(action.onPressed! as Future<void> Function());
     await tester.pumpAndSettle();
   }
+
+  Finder compressionSwitch(String label) => find.descendant(
+    of: find.widgetWithText(Row, label),
+    matching: find.byType(Switch),
+  );
 
   void expectSize(MatrixFile file, int width, int height) {
     expect(file, isA<MatrixImageFile>());
@@ -120,7 +124,7 @@ void main() {
       }
       final room = _SendingRoom();
       await showPreview(tester, room, [file]);
-      expect(find.byType(Switch), findsOneWidget);
+      expect(compressionSwitch('Compress'), findsOneWidget);
       await send(tester);
       expect(room.sent, hasLength(1));
       expectSize(room.sent.single, 32, 16);
@@ -167,7 +171,7 @@ void main() {
     final bytes = picture();
     final room = _SendingRoom();
     await showPreview(tester, room, [XFile.fromData(bytes, path: 'photo.png')]);
-    await tester.tap(find.byType(Switch));
+    await tester.tap(compressionSwitch('Compress'));
     await tester.pumpAndSettle();
     await send(tester);
     expect(room.sent.single.bytes, bytes);
@@ -183,12 +187,11 @@ void main() {
       clipboardImageToXFile(picture(), isWindows: false),
       XFile.fromData(Uint8List(0), name: 'video.mp4', mimeType: 'video/mp4'),
     ]);
-    final switches = find.byType(Switch);
-    expect(switches, findsNWidgets(PlatformInfos.isMobile ? 2 : 1));
-    expect(tester.widget<Switch>(switches.first).value, isFalse);
-    await tester.tap(switches.first);
+    final imageCompression = compressionSwitch('Compress images when sending');
+    expect(tester.widget<Switch>(imageCompression).value, isFalse);
+    await tester.tap(imageCompression);
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(switches.first).value, isTrue);
+    expect(tester.widget<Switch>(imageCompression).value, isTrue);
     await send(tester);
     expect(room.sent, hasLength(2));
     expectSize(room.sent.first, 32, 16);
@@ -254,14 +257,14 @@ class _SendingRoom implements Room {
         sent.add(invocation.positionalArguments.single as MatrixFile);
         calls.add(invocation);
         if (retryFirstSend && sent.length == 1) {
-          return Future<String?>.error(
+          return Future<EventId?>.error(
             MatrixException.fromJson({
               'errcode': 'M_LIMIT_EXCEEDED',
               'retry_after_ms': -1000,
             }),
           );
         }
-        return Future<String?>.value('event-id');
+        return Future<EventId?>.value(EventId('event-id'));
       default:
         throw StateError('Unexpected room call: ${invocation.memberName}');
     }

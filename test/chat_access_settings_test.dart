@@ -10,19 +10,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Visibility;
 import 'package:matrix/matrix.dart';
 
+import 'utils/room_with_test_state.dart';
+
 void main() {
   testWidgets('history visibility requires permission and one save at a time', (
     tester,
   ) async {
     final client = _HistoryVisibilityClient();
-    final room = Room(id: '!room:test', client: client);
+    final room = RoomWithTestState(id: RoomId('!room:test'), client: client);
 
     void setRoomState(String type, Map<String, Object?> content) {
-      room.setState(
+      room.putTestState(
         StrippedStateEvent(
           type: type,
           stateKey: '',
-          senderId: '@moderator:test',
+          senderId: UserId('@moderator:test'),
           content: content,
         ),
       );
@@ -86,7 +88,7 @@ void main() {
     setRoomState(EventTypes.HistoryVisibility, {
       'history_visibility': next.text,
     });
-    client.save.complete(r'$visibility');
+    client.save.complete(EventId(r'$visibility'));
     await tester.pumpAndSettle();
     expect(readGroup().groupValue, next);
     expect(nextTileEnabled(), isTrue);
@@ -109,17 +111,17 @@ class _ChatAccessSettingsController extends ChatAccessSettingsController {
 
 class _HistoryVisibilityClient extends Client {
   final requests = <Object?>[];
-  final save = Completer<String>();
+  final save = Completer<EventId>();
 
   _HistoryVisibilityClient()
     : super('Room settings test', database: _UnusedDatabase());
 
   @override
-  String get userID => '@member:test';
+  UserId get userID => UserId('@member:test');
 
   @override
-  Future<String> setRoomStateWithKey(
-    String roomId,
+  Future<EventId> setRoomStateWithKey(
+    RoomId roomId,
     String eventType,
     String stateKey,
     Map<String, Object?> body,

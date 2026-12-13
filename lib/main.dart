@@ -80,6 +80,7 @@ void main(List<String> args) => runZonedGuarded(() async {
     defaultTargetLanguage: uiLocale.toLanguageTag(),
   );
   await ClientManager.initializeNotifications(
+    locale: uiLocale,
     onDidReceiveNotificationResponse: (response) async {
       final context =
           FluffyChatApp.router.routerDelegate.navigatorKey.currentContext;

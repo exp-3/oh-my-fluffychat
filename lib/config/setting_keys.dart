@@ -103,7 +103,8 @@ enum AppSettings<T> {
     'https://api.github.com/repos/exp-3/oh-my-fluffychat/releases/latest',
   ),
   lastUpdateCheckDate<String>('chat.fluffy.last_update_check_date', ''),
-  fallbackLiveKitInstance<String>('chat.fluffy.fallback_live_kit_instance', '');
+  fallbackLiveKitInstance<String>('chat.fluffy.fallback_live_kit_instance', ''),
+  roomCreationMaxInvite<int>('chat.fluffy.room_creation_max_invite', 10);
 
   final String key;
   final T _defaultValue;

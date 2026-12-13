@@ -41,6 +41,11 @@ final _macOsStorage = MacOsSecureStorageSelector(
 );
 
 Future<FlutterSecureStorage> getAppSecureStorage() async {
+  if (!PlatformInfos.canUseSecureStorage) {
+    throw SecureStorageInitializationFailure(
+      StateError('The Snap password-manager-service plug is disconnected.'),
+    );
+  }
   if (!PlatformInfos.isMacOS) return const FlutterSecureStorage();
   return _macOsStorage.getStorage();
 }

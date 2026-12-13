@@ -319,8 +319,8 @@ Future<void> _showPreview(
                   ),
                 ],
                 outerContext: context,
-                threadRootEventId: 'thread-root',
-                threadLastEventId: 'thread-last',
+                threadRootEventId: EventId('thread-root'),
+                threadLastEventId: EventId('thread-last'),
               ),
             ),
             child: const Text('Open preview'),
@@ -408,7 +408,7 @@ class _CaptionSendingRoom implements Room {
   Object? noSuchMethod(Invocation invocation) {
     switch (invocation.memberName) {
       case #id:
-        return '!caption:test';
+        return RoomId('!caption:test');
       case #encrypted:
         return false;
       case #client:
@@ -416,14 +416,14 @@ class _CaptionSendingRoom implements Room {
       case #sendFileEvent:
         calls.add(invocation);
         if (retryFirstSend && calls.length == 1) {
-          return Future<String?>.error(
+          return Future<EventId?>.error(
             MatrixException.fromJson({
               'errcode': 'M_LIMIT_EXCEEDED',
               'retry_after_ms': -1000,
             }),
           );
         }
-        return Future<String?>.value('sent-event');
+        return Future<EventId?>.value(EventId('sent-event'));
       default:
         throw StateError('Unexpected room call: ${invocation.memberName}');
     }
@@ -435,7 +435,7 @@ class _CaptionSendingClient implements Client {
   Object? noSuchMethod(Invocation invocation) {
     switch (invocation.memberName) {
       case #userID:
-        return '@caption:test';
+        return UserId('@caption:test');
       case #getConfig:
         return Future.value(MediaConfig());
       default:

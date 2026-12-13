@@ -224,7 +224,8 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
   }
 
   bool get supportsSecureStorage =>
-      PlatformInfos.isMobile || PlatformInfos.isDesktop;
+      (PlatformInfos.isMobile || PlatformInfos.isDesktop) &&
+      PlatformInfos.canUseSecureStorage;
 
   Future<void> unlock(BuildContext context) async {
     if (value.isLoading) return;

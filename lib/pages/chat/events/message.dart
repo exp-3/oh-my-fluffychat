@@ -43,7 +43,7 @@ class Message extends StatelessWidget {
   final void Function() onSwipe;
   final void Function() onMention;
   final void Function() onEdit;
-  final void Function(String eventId)? enterThread;
+  final void Function(EventId eventId)? enterThread;
   final bool longPressSelect;
   final bool selected;
   final bool singleSelected;
@@ -899,7 +899,7 @@ class Message extends StatelessWidget {
 
 class _MessageReply extends StatelessWidget {
   final Event event;
-  final String replyEventId;
+  final EventId replyEventId;
   final bool ownMessage;
   final Timeline timeline;
   final void Function(String) scrollToEventId;
