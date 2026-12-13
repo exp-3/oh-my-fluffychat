@@ -828,11 +828,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Shaxsiy suhbatlar",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "globalChatId": "Ommaviy suhbat IDʼsi",
     "accessAndVisibility": "Kirish va koʻrinish",
     "accessAndVisibilityDescription": "Bu suhbatga kim qoʻshilishi mumkin va suhbatni qanday topish mumkin.",
@@ -2057,7 +2052,6 @@
     },
     "searchChatsRooms": "Qidiruv #chats, @users...",
     "publicChatAddresses": "Ommaviy suhbat manzillari",
-    "addChatOrSubSpace": "Suhbat yoki sub-maydon qoʻshing",
     "searchIn": "Suhbat \"{chat}\"da qidiring...",
     "@searchIn": {
         "type": "String",
@@ -2174,7 +2168,6 @@
     "knocking": "Taqillatmoqda",
     "nothingFound": "Hech nima topilmadi...",
     "groupName": "Guruh nomi",
-    "createGroupAndInviteUsers": "Guruh yaratish va foydalanuvchilarni taklif qilish",
     "groupCanBeFoundViaSearch": "Guruh qidiruv orqali topilishi mumkin",
     "wrongRecoveryKey": "Kechirasiz... bu toʻgʻri tiklash kaliti emasga oʻxshaydi.",
     "commandHint_sendraw": "Xom jsonni yuborish",
@@ -2316,11 +2309,6 @@
     "@thereAreCountUsersBlocked": {
         "type": "String",
         "count": {}
-    },
-    "goToSpace": "Maydonga o‘tish: {space}",
-    "@goToSpace": {
-        "type": "String",
-        "space": {}
     },
     "markAsUnread": "Ochilmagan deb belgilash",
     "userLevel": "{level} - Foydalanuvchi",

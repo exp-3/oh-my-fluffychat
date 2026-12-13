@@ -352,14 +352,14 @@ class ChatKeySync {
     for (final key in keys) {
       final senderDevice = _checkedPeer(peer);
       final manager = _client.encryption!.keyManager;
-      final roomId = key['room_id'];
+      final rawRoomId = key['room_id'];
       final sessionId = key['session_id'];
       final senderKey = key['sender_key'];
       final exported = key['session_key'];
       final signatureKey = key['sender_claimed_ed25519_key'];
       final chain = key['forwarding_curve25519_key_chain'];
-      if (roomId is! String ||
-          !roomId.startsWith('!') ||
+      if (rawRoomId is! String ||
+          !rawRoomId.startsWith('!') ||
           sessionId is! String ||
           senderKey is! String ||
           exported is! String ||
@@ -369,6 +369,7 @@ class ChatKeySync {
           key['algorithm'] != AlgorithmTypes.megolmV1AesSha2) {
         throw const FormatException('Invalid chat key sync entry.');
       }
+      final roomId = RoomId(rawRoomId);
       final incoming = vod.InboundGroupSession.import(exported);
       if (incoming.sessionId != sessionId) {
         throw const FormatException('Chat key sync session ID mismatch.');

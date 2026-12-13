@@ -699,11 +699,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Директна ћаскања",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "displaynameHasBeenChanged": "Име за приказ је измењено",
     "@displaynameHasBeenChanged": {
         "type": "String",

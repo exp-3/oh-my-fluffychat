@@ -17,8 +17,8 @@ void main() {
 
   Event message(String id, String body, {int time = 0}) => Event(
     room: room,
-    eventId: id,
-    senderId: '@sender:test',
+    eventId: EventId(id),
+    senderId: UserId('@sender:test'),
     type: EventTypes.Message,
     originServerTs: DateTime.utc(2026).add(Duration(milliseconds: time)),
     content: {'msgtype': MessageTypes.Text, 'body': body},
@@ -34,7 +34,7 @@ void main() {
   setUp(() {
     database = _SearchDatabase();
     client = _SearchClient(database);
-    room = Room(id: '!search:test', client: client);
+    room = Room(id: RoomId('!search:test'), client: client);
     session = ChatSearchSession(room);
   });
 
@@ -231,6 +231,21 @@ void main() {
     expect(session.results.single.originalEventId, 'beta');
   });
 
+  test('late decryption updates a paused search in the same room', () async {
+    final history = Completer<GetRoomEventsResponse>();
+    client.onRequest = (_) => history.future;
+    session.submitQuery('needle');
+    await client.requestStarted.future;
+    session.pause();
+
+    client.onDecryptedTimelineEvent.add(message('decrypted', 'needle'));
+    await _until(session, () => session.results.isNotEmpty);
+    expect(session.results.single.originalEventId, 'decrypted');
+    expect(session.runState, ChatSearchRunState.paused);
+    expect(client.requests, [null]);
+    history.complete(page([]));
+  });
+
   test('live redactions publish while paused with history pending', () async {
     database.events.add(message('root', 'needle'));
     final history = Completer<GetRoomEventsResponse>();
@@ -243,11 +258,11 @@ void main() {
     client.onTimelineEvent.add(
       Event(
         room: room,
-        eventId: 'live-redaction',
-        senderId: '@sender:test',
+        eventId: EventId('live-redaction'),
+        senderId: UserId('@sender:test'),
         type: EventTypes.Redaction,
         originServerTs: DateTime.utc(2026, 2),
-        redacts: 'root',
+        redacts: EventId('root'),
         content: {},
       ),
     );
@@ -308,11 +323,11 @@ void main() {
       final original = message('root', 'needle');
       final redaction = Event(
         room: room,
-        eventId: 'redaction',
-        senderId: '@sender:test',
+        eventId: EventId('redaction'),
+        senderId: UserId('@sender:test'),
         type: EventTypes.Redaction,
         originServerTs: DateTime.utc(2026, 2),
-        redacts: 'root',
+        redacts: EventId('root'),
         content: {},
       );
       final redacted = Event.fromJson({
@@ -372,7 +387,7 @@ class _SearchDatabase implements DatabaseApi {
   void Function()? onFirstBulkRead;
 
   @override
-  Future<List<String>> getEventIdList(
+  Future<List<EventId>> getEventIdList(
     Room room, {
     int start = 0,
     bool includeSending = false,
@@ -391,7 +406,7 @@ class _SearchDatabase implements DatabaseApi {
   }
 
   @override
-  Future<Event?> getEventById(String eventId, Room room) async {
+  Future<Event?> getEventById(EventId eventId, Room room) async {
     singleReads.add(eventId);
     for (final event in events) {
       if (event.eventId == eventId) return event;
@@ -414,11 +429,11 @@ class _SearchClient extends Client {
     : super('chat search session tests', database: database);
 
   @override
-  String get userID => '@sender:test';
+  UserId get userID => UserId('@sender:test');
 
   @override
   Future<GetRoomEventsResponse> getRoomEvents(
-    String roomId,
+    RoomId roomId,
     Direction dir, {
     String? from,
     String? to,

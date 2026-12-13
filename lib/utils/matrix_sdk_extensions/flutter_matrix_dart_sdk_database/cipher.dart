@@ -68,7 +68,9 @@ const iosOptions = IOSOptions(
 );
 
 Future<FlutterSecureStorage> getDatabaseSecureStorage() async {
-  if (PlatformInfos.isMacOS) return getAppSecureStorage();
+  if (PlatformInfos.isMacOS || !PlatformInfos.canUseSecureStorage) {
+    return getAppSecureStorage();
+  }
   return const FlutterSecureStorage(iOptions: iosOptions);
 }
 

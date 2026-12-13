@@ -14,6 +14,7 @@ import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call_memb
 import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 import 'package:matrix/encryption/utils/key_verification.dart';
@@ -204,17 +205,29 @@ abstract class ClientManager {
   static Future<void> initializeNotifications({
     required DidReceiveNotificationResponseCallback
     onDidReceiveNotificationResponse,
+    Locale? locale,
   }) async {
     try {
+      final notificationCategories = [
+        if (locale != null && (PlatformInfos.isIOS || PlatformInfos.isMacOS))
+          messageNotificationCategory(
+            await L10n.delegate.load(locale),
+            foreground: PlatformInfos.isIOS,
+          ),
+      ];
       final initialized = await FlutterLocalNotificationsPlugin().initialize(
         settings: InitializationSettings(
           android: const AndroidInitializationSettings('notifications_icon'),
-          iOS: const DarwinInitializationSettings(),
+          iOS: DarwinInitializationSettings(
+            notificationCategories: notificationCategories,
+          ),
           linux: LinuxInitializationSettings(
             defaultActionName: FluffyChatNotificationActions.open.name,
           ),
           windows: windowsNotificationSettings,
-          macOS: const DarwinInitializationSettings(),
+          macOS: DarwinInitializationSettings(
+            notificationCategories: notificationCategories,
+          ),
         ),
         onDidReceiveNotificationResponse: onDidReceiveNotificationResponse,
         onDidReceiveBackgroundNotificationResponse: notificationTapBackground,

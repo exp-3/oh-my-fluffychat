@@ -59,7 +59,7 @@ class _BackupClient implements Client {
   _BackupClient(this.versions);
 
   @override
-  String get userID => '@backup:example.org';
+  UserId get userID => UserId('@backup:example.org');
 
   @override
   Future<void>? get accountDataLoading => null;
@@ -92,7 +92,7 @@ class _BackupClient implements Client {
 
   @override
   Future<void> setAccountData(
-    String userId,
+    UserId userId,
     String type,
     Map<String, Object?> body,
   ) async {

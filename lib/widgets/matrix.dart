@@ -13,7 +13,8 @@ import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/chat_key_sync.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/notifications/background_push.dart';
-import 'package:fluffychat/utils/notifications/push_helper.dart';
+import 'package:fluffychat/utils/notifications/cancel_notifications_on_sync.dart';
+import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:fluffychat/utils/notifications/show_local_notification.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
@@ -371,6 +372,25 @@ class MatrixState extends State<Matrix> {
     }
     for (final c in widget.clients) {
       _registerSubs(c.clientName);
+    }
+
+    if (PlatformInfos.isDesktop && widget.clients.isNotEmpty) {
+      try {
+        final details = await FlutterLocalNotificationsPlugin()
+            .getNotificationAppLaunchDetails();
+        final response = details?.notificationResponse;
+        if (mounted &&
+            details?.didNotificationLaunchApp == true &&
+            response != null) {
+          await notificationTap(
+            response,
+            clients: widget.clients,
+            router: FluffyChatApp.router,
+          );
+        }
+      } catch (error, stackTrace) {
+        Logs().w('Unable to handle launch notification', error, stackTrace);
+      }
     }
   }
 

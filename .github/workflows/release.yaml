@@ -258,6 +258,8 @@ jobs:
       - name: Configure Flutter Pub cache
         shell: pwsh
         run: '"PUB_CACHE=$env:RUNNER_TEMP\pub-cache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+      # Workaround for https://github.com/subosito/flutter-action/issues/408
+      - run: choco install unzip -y
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
@@ -353,10 +355,6 @@ jobs:
           test "$(uname -m)" = "${{ matrix.xcode_arch }}"
           flutter config "${{ matrix.arm64_only_flag }}"
           flutter pub get
-          sed -e "s/^platform :osx, .*/platform :osx, '12.2'/" \
-            -e "/^  target 'RunnerTests' do$/,/^  end$/d" \
-            "$FLUTTER_ROOT/packages/flutter_tools/templates/cocoapods/Podfile-macos" \
-            > macos/Podfile
       - name: Build macOS Release
         run: >-
           flutter build macos --release

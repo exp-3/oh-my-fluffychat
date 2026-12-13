@@ -15,19 +15,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 
+import 'utils/room_with_test_state.dart';
+
 void main() {
   late Room room;
 
   setUp(() {
     room =
-        Room(
-          id: '!search:test',
+        RoomWithTestState(
+          id: RoomId('!search:test'),
           client: Client('search widget tests', database: _UnusedDatabase()),
-        )..setState(
+        )..putTestState(
           StrippedStateEvent(
             type: EventTypes.RoomMember,
             stateKey: '@sender:test',
-            senderId: '@sender:test',
+            senderId: UserId('@sender:test'),
             content: {'membership': 'join', 'displayname': 'Sender'},
           ),
         );
@@ -142,7 +144,7 @@ void main() {
     );
     final edit = Event(
       room: room,
-      eventId: r'$edit',
+      eventId: EventId(r'$edit'),
       senderId: original.senderId,
       originServerTs: DateTime.utc(2026, 1, 2),
       type: EventTypes.Message,
@@ -311,9 +313,9 @@ void main() {
 
 Event _message(Room room, String id, String body, DateTime timestamp) => Event(
   room: room,
-  eventId: id,
+  eventId: EventId(id),
   type: EventTypes.Message,
-  senderId: '@sender:test',
+  senderId: UserId('@sender:test'),
   originServerTs: timestamp,
   content: {'msgtype': MessageTypes.Text, 'body': body},
 );

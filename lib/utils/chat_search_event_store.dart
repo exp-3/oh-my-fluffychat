@@ -407,9 +407,8 @@ class ChatSearchEventStore {
   }
 
   static Event _snapshot(Event event) {
-    // Construct as synced to avoid the SDK constructor's sending timeout side
-    // effects, then retain the actual presentation status of the original.
-    return Event(
+    return _SearchEventSnapshot(
+      status: event.status,
       content: _copyMap(event.content),
       type: event.type,
       eventId: event.eventId,
@@ -419,7 +418,7 @@ class ChatSearchEventStore {
       unsigned: event.unsigned == null ? null : _copyMap(event.unsigned!),
       redacts: event.redacts,
       room: event.room,
-    )..status = event.status;
+    );
   }
 
   static Map<String, dynamic> _copyMap(Map<String, dynamic> source) => {
@@ -452,6 +451,26 @@ class ChatSearchEventStore {
   }
 }
 
+// Passing a pending status to Event can trigger a send timeout and a sync.
+// Search snapshots must preserve that status without changing the timeline.
+class _SearchEventSnapshot extends Event {
+  @override
+  final EventStatus status;
+
+  _SearchEventSnapshot({
+    required this.status,
+    required super.content,
+    required super.type,
+    required super.eventId,
+    required super.senderId,
+    required super.originServerTs,
+    required super.room,
+    super.stateKey,
+    super.unsigned,
+    super.redacts,
+  });
+}
+
 class _CachedEvent {
   final Event event;
   final bool live;
@@ -461,8 +480,8 @@ class _CachedEvent {
 }
 
 class _RootHeader {
-  final String id;
-  final String sender;
+  final EventId id;
+  final UserId sender;
   final String type;
   final DateTime timestamp;
   final EventStatus status;
@@ -476,7 +495,8 @@ class _RootHeader {
       status = event.status,
       transaction = event.transactionId;
 
-  Event event(Room room) => Event(
+  Event event(Room room) => _SearchEventSnapshot(
+    status: status,
     content: {},
     type: type,
     eventId: id,
@@ -484,7 +504,7 @@ class _RootHeader {
     originServerTs: timestamp,
     unsigned: transaction == null ? null : {'transaction_id': transaction},
     room: room,
-  )..status = status;
+  );
 }
 
 class _EditCandidate {

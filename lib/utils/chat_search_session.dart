@@ -40,7 +40,7 @@ class ChatSearchSession extends ChangeNotifier {
   bool _publishing = false;
   Object? _error;
   DateTime? _searchedUntil;
-  List<String>? _localIds;
+  List<EventId>? _localIds;
   int _localOffset = 0;
   String? _remoteCursor;
   final _visitedRemoteCursors = <String>{};
@@ -62,15 +62,7 @@ class ChatSearchSession extends ChangeNotifier {
       room.client.onHistoryEvent.stream.listen(_queueLiveEvent),
     );
     _subscriptions.add(
-      // Delayed decryption has no replacement stream in SDK 14.1.0 yet.
-      // ignore: deprecated_member_use
-      room.client.onEvent.stream.listen((update) {
-        if (update.roomID != room.id ||
-            update.type != EventUpdateType.decryptedTimelineQueue) {
-          return;
-        }
-        _queueLiveEvent(Event.fromJson(update.content, room));
-      }),
+      room.client.onDecryptedTimelineEvent.stream.listen(_queueLiveEvent),
     );
     _subscriptions.add(
       room.onSessionKeyReceived.stream.listen((sessionId) {
@@ -451,7 +443,7 @@ class ChatSearchSession extends ChangeNotifier {
 
   Future<Event?> _loadMissingEvent(String id) async {
     if (_disposed || _invalidated) return null;
-    final event = await room.getEventById(id);
+    final event = await room.getEventById(EventId(id));
     if (_disposed || _invalidated || event == null) return null;
     final resolved = await _decrypt(event);
     return _disposed || _invalidated ? null : resolved;
@@ -664,14 +656,14 @@ class _RemotePage {
 }
 
 class _PageReference {
-  final List<String> ids;
+  final List<EventId> ids;
   final String? nextBatch;
 
   const _PageReference(this.ids, this.nextBatch);
 }
 
 class _SearchBatch {
-  final List<String> ids;
+  final List<EventId> ids;
   final Map<String, Event> events;
   final bool isLocal;
   final String? from;
