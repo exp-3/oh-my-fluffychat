@@ -73,13 +73,32 @@ void main() {
         final apiClient = TranslationApiClient(
           MockClient((value) async {
             request = value;
-            return _successResponse(protocol);
+            return _successResponse(
+              protocol,
+              translations: const {
+                'translations': [
+                  {'id': 'opaque-id', 'text': 'waves'},
+                  {'id': 'plain-id', 'text': 'hello'},
+                ],
+              },
+            );
           }),
         );
 
         expect(
-          await _translate(apiClient, protocol: protocol, effort: effort),
-          {'opaque-id': 'waves'},
+          await _translate(
+            apiClient,
+            protocol: protocol,
+            effort: effort,
+            messages: const {
+              'opaque-id': TranslationRequestMessage(
+                text: 'waves',
+                translationNote: 'Keep the action wording.',
+              ),
+              'plain-id': TranslationRequestMessage(text: 'hello'),
+            },
+          ),
+          {'opaque-id': 'waves', 'plain-id': 'hello'},
         );
         expect(request.method, 'POST');
         expect(logs.warnings, isEmpty);
@@ -121,6 +140,7 @@ void main() {
               : containsPair('temperature', 0),
         );
 
+        late String systemPrompt;
         late String prompt;
         switch (protocol) {
           case TranslationProtocol.chatCompletions:
@@ -137,6 +157,9 @@ void main() {
               final messages = body['messages']! as List<Object?>;
               expect(messages, hasLength(2));
               expect(messages.first, containsPair('role', 'system'));
+              systemPrompt =
+                  (messages.first! as Map<String, Object?>)['content']!
+                      as String;
               prompt =
                   (messages.last! as Map<String, Object?>)['content']!
                       as String;
@@ -150,10 +173,7 @@ void main() {
                     : isNot(contains('reasoning')),
               );
               expect(body, isNot(contains('reasoning_effort')));
-              expect(
-                body['instructions'],
-                contains('precise message translator'),
-              );
+              systemPrompt = body['instructions']! as String;
               final format =
                   (body['text']! as Map<String, Object?>)['format']!
                       as Map<String, Object?>;
@@ -166,7 +186,7 @@ void main() {
           case TranslationProtocol.anthropicMessages:
             {
               expect(body['max_tokens'], 4096);
-              expect(body['system'], contains('precise message translator'));
+              systemPrompt = body['system']! as String;
               final output = body['output_config']! as Map<String, Object?>;
               expect(
                 output,
@@ -188,15 +208,67 @@ void main() {
                       as String;
             }
         }
+        expect(systemPrompt, TranslationApiClient.defaultSystemPrompt);
+        expect(systemPrompt, isNot(contains('message_type')));
+        expect(systemPrompt, contains('optional translation_note'));
         expect(jsonDecode(prompt), {
           'source_language': 'auto',
           'target_language': 'en',
           'messages': [
-            {'id': 'opaque-id', 'text': 'waves', 'message_type': 'm.emote'},
+            {
+              'id': 'opaque-id',
+              'text': 'waves',
+              'translation_note': 'Keep the action wording.',
+            },
+            {'id': 'plain-id', 'text': 'hello'},
           ],
         });
       });
     }
+
+    test(
+      '${protocol.name} reads the current system prompt per request',
+      () async {
+        var currentPrompt = TranslationApiClient.defaultSystemPrompt;
+        const customPrompt = '  Translate idiomatically.\nKeep the tone.  ';
+        final sentPrompts = <String>[];
+        var response = _successResponse(protocol);
+        final api = TranslationApiClient.withSystemPrompt(
+          readSystemPrompt: () => currentPrompt,
+          client: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map<String, Object?>;
+            final prompt = switch (protocol) {
+              TranslationProtocol.chatCompletions =>
+                ((body['messages']! as List<Object?>).first!
+                    as Map<String, Object?>)['content'],
+              TranslationProtocol.responses => body['instructions'],
+              TranslationProtocol.anthropicMessages => body['system'],
+            };
+            sentPrompts.add(prompt as String);
+            return response;
+          }),
+        );
+
+        await _translate(api, protocol: protocol);
+        currentPrompt = customPrompt;
+        expect(await _translate(api, protocol: protocol), {
+          'opaque-id': 'waves',
+        });
+        response = _successResponse(
+          protocol,
+          translations: const {'note': 'extra'},
+        );
+        await expectLater(
+          _translate(api, protocol: protocol),
+          throwsA(isA<TranslationProtocolException>()),
+        );
+        expect(sentPrompts, [
+          TranslationApiClient.defaultSystemPrompt,
+          customPrompt,
+          customPrompt,
+        ]);
+      },
+    );
   }
 
   test(
@@ -366,14 +438,18 @@ void main() {
   for (final status in [200, 401, 429, 500]) {
     test('HTTP $status logs a single sanitized provider warning', () async {
       final logs = TranslationTestLogs();
-      final api = TranslationApiClient(
-        MockClient(
+      const customPrompt = 'Confidential instruction\nCustom second line';
+      final api = TranslationApiClient.withSystemPrompt(
+        readSystemPrompt: () => customPrompt,
+        client: MockClient(
           (_) async => http.Response(
             jsonEncode({
               'error': {
                 'code': 'quota_exceeded',
                 'type': 'rate_limit_error',
-                'message': 'Limit reached for waves with Bearer test-key',
+                'message':
+                    'Limit reached for waves with Bearer test-key\n'
+                    '$customPrompt',
                 'request': 'private request',
               },
               'other': 'private response',
@@ -405,7 +481,14 @@ void main() {
       ]) {
         expect(log, contains(detail));
       }
-      for (final value in ['test-key', 'waves', 'private', 'opaque-id']) {
+      for (final value in [
+        'test-key',
+        'waves',
+        'private',
+        'opaque-id',
+        'Confidential instruction',
+        'Custom second line',
+      ]) {
         expect(log, isNot(contains(value)));
       }
     });
@@ -584,8 +667,11 @@ const _translations = {
   ],
 };
 
-http.Response _successResponse(TranslationProtocol protocol) {
-  final text = jsonEncode(_translations);
+http.Response _successResponse(
+  TranslationProtocol protocol, {
+  Map<String, Object?> translations = _translations,
+}) {
+  final text = jsonEncode(translations);
   return http.Response(
     jsonEncode(switch (protocol) {
       TranslationProtocol.chatCompletions => {
@@ -621,10 +707,7 @@ Future<Map<String, String>> _translate(
   required TranslationProtocol protocol,
   TranslationReasoningEffort effort = TranslationReasoningEffort.unspecified,
   Map<String, TranslationRequestMessage> messages = const {
-    'opaque-id': TranslationRequestMessage(
-      text: 'waves',
-      messageType: 'm.emote',
-    ),
+    'opaque-id': TranslationRequestMessage(text: 'waves'),
   },
 }) => apiClient.translate(
   provider: TranslationProviderConfig(

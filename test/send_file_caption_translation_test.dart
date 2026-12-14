@@ -81,7 +81,6 @@ void main() {
     await _send(tester);
 
     expect(api.requests.single.single.text, 'Hello <world>');
-    expect(api.requests.single.single.messageType, MessageTypes.Text);
     expect(room.calls, hasLength(1));
     expect(room.calls.single.namedArguments[#extraContent], {
       'body': 'Translated caption',

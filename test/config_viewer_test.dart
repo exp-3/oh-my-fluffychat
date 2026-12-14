@@ -48,6 +48,9 @@ void main() {
 
   testWidgets('reset requires explicit confirmation', (tester) async {
     await AppSettings.imageMaxDimension.setItem(2048);
+    const prompt = AppSettings.translationSystemPrompt;
+    const customPrompt = 'Translate in a friendly tone.';
+    await prompt.setItem(customPrompt);
     await showSettings(tester);
     final resetButton = find.descendant(
       of: find.byType(AppBar),
@@ -65,6 +68,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySubtype<AlertDialog>(), findsNothing);
     expect(AppSettings.imageMaxDimension.value, 2048);
+    expect(prompt.value, customPrompt);
 
     await tester.tap(resetButton);
     await tester.pumpAndSettle();
@@ -83,6 +87,8 @@ void main() {
       AppSettings.imageMaxDimension.value,
       AppSettings.imageMaxDimension.defaultValue,
     );
+    expect(prompt.value, prompt.defaultValue);
+    expect(AppSettings.store.containsKey(prompt.key), isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -140,5 +146,33 @@ void main() {
 
     expect(find.bySubtype<AlertDialog>(), findsNothing);
     expect(AppSettings.imageFormatPolicy.value, 'unknown');
+  });
+
+  testWidgets('searchable system prompt preserves multiline edits', (
+    tester,
+  ) async {
+    const prompt = AppSettings.translationSystemPrompt;
+    await editSetting(tester, prompt.name);
+    final editor = tester.widget<TextField>(inputField());
+    expect(editor.keyboardType, TextInputType.multiline);
+    expect(editor.controller?.text, prompt.defaultValue);
+
+    await tester.enterText(inputField(), ' \n  ');
+    await tester.tap(find.text('Ok'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invalid input!'), findsOneWidget);
+    expect(AppSettings.store.containsKey(prompt.key), isFalse);
+
+    const customPrompt =
+        '  Translate into natural prose.\nKeep paragraph breaks.  ';
+    await tester.enterText(inputField(), customPrompt);
+    await tester.tap(find.text('Ok'));
+    await tester.pumpAndSettle();
+    expect(find.bySubtype<AlertDialog>(), findsNothing);
+    expect(AppSettings.store.getString(prompt.key), customPrompt);
+    final row = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, prompt.name),
+    );
+    expect((row.subtitle as Text).maxLines, 2);
   });
 }
