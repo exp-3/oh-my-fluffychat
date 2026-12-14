@@ -62,14 +62,14 @@ class TranslationBatchKey {
 class TranslationBatchTask {
   final String requestId;
   final String source;
-  final String messageType;
+  final String? translationNote;
   final bool Function() isValid;
   final Completer<String> completer = Completer<String>();
 
   TranslationBatchTask({
     required this.source,
-    this.messageType = 'm.text',
     required this.isValid,
+    this.translationNote,
     String? requestId,
   }) : requestId = requestId ?? const Uuid().v4();
 }
@@ -200,7 +200,7 @@ class TranslationBatcher {
             for (final task in tasks)
               task.requestId: TranslationRequestMessage(
                 text: task.source,
-                messageType: task.messageType,
+                translationNote: task.translationNote,
               ),
           }, () => tasks.every((task) => task.isValid()));
           final expectedIds = tasks.map((task) => task.requestId).toSet();

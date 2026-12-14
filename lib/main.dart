@@ -19,6 +19,7 @@ import 'package:fluffychat/utils/notifications/notification_background_handler.d
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/secure_storage.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
+import 'package:fluffychat/utils/translation/translation_api_client.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
@@ -78,6 +79,9 @@ void main(List<String> args) => runZonedGuarded(() async {
   await TranslationRuntime.instance.initialize(
     store,
     defaultTargetLanguage: uiLocale.toLanguageTag(),
+    apiClient: TranslationApiClient.withSystemPrompt(
+      readSystemPrompt: () => AppSettings.translationSystemPrompt.value,
+    ),
   );
   await ClientManager.initializeNotifications(
     locale: uiLocale,

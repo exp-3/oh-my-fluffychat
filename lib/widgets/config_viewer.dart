@@ -34,13 +34,17 @@ class _ConfigViewerState extends State<ConfigViewer> {
 
   Future<void> _changeSetting<T>(AppSettings<T> appSetting) async {
     final currentValue = appSetting.value;
+    final isSystemPrompt = appSetting == AppSettings.translationSystemPrompt;
     final value = await showTextInputDialog(
       context: context,
       title: appSetting.name,
-      hintText: appSetting.defaultValue.toString(),
+      hintText: isSystemPrompt ? null : appSetting.defaultValue.toString(),
       initialText: currentValue is List<String>
           ? jsonEncode(currentValue)
           : currentValue.toString(),
+      minLines: isSystemPrompt ? 3 : null,
+      maxLines: isSystemPrompt ? 6 : null,
+      keyboardType: isSystemPrompt ? TextInputType.multiline : null,
       validator: (input) {
         try {
           appSetting.parseInput(input);
@@ -151,12 +155,16 @@ class _ConfigViewerState extends State<ConfigViewer> {
                       onChanged: (value) => _saveSetting(appSetting, value),
                     );
                   }
+                  final isSystemPrompt =
+                      appSetting == AppSettings.translationSystemPrompt;
                   return ListTile(
                     title: Text(appSetting.name),
                     subtitle: Text(
                       value is List<String>
                           ? jsonEncode(value)
                           : value.toString(),
+                      maxLines: isSystemPrompt ? 2 : null,
+                      overflow: isSystemPrompt ? TextOverflow.ellipsis : null,
                     ),
                     onTap: () => _changeSetting(appSetting),
                   );

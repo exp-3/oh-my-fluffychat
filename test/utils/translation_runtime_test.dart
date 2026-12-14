@@ -938,6 +938,28 @@ void main() {
     },
   );
 
+  test('emote translations receive a per-message action note', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    addTearDown(fixture.runtime.dispose);
+    final emote = _event(
+      fixture,
+      source: 'waves',
+      messageType: MessageTypes.Emote,
+    );
+
+    final translation = fixture.runtime.translateEvent(emote, manual: true);
+    final request = await api.waitForCall(0);
+    final message = request.messages.values.single;
+    expect(message.text, 'waves');
+    expect(message.translationNote, 'Preserve the action semantics.');
+    request.complete('挥手');
+    expect(await translation, '挥手');
+  });
+
   for (final (messageType, eventType) in const [
     (MessageTypes.Image, EventTypes.Message),
     (MessageTypes.File, EventTypes.Message),
@@ -964,7 +986,6 @@ void main() {
       final translation = fixture.runtime.translateEvent(event, manual: true);
       final request = await api.waitForCall(0);
       expect(request.messages.values.single.text, 'A caption to translate');
-      expect(request.messages.values.single.messageType, event.messageType);
       request.complete('Translated caption');
       expect(await translation, 'Translated caption');
       expect(
@@ -2247,8 +2268,9 @@ Event _event(
   String id = r'$event',
   String room = '!room:test',
   String source = 'hello',
+  String messageType = MessageTypes.Text,
 }) => Event(
-  content: {'msgtype': MessageTypes.Text, 'body': source},
+  content: {'msgtype': messageType, 'body': source},
   type: EventTypes.Message,
   eventId: EventId(id),
   senderId: fixture.client.userID!,
