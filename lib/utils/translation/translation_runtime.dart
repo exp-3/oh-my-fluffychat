@@ -60,7 +60,7 @@ class RoomTranslationControl {
 
 class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   static final TranslationRuntime instance = TranslationRuntime._();
-  static const promptRevision = 1;
+  static const promptRevision = 2;
 
   TranslationRuntime._();
 
@@ -940,12 +940,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     await _apiClient!.translate(
       provider: provider,
       apiKey: resolvedApiKey,
-      messages: const {
-        'test': TranslationRequestMessage(
-          text: 'Hello',
-          messageType: MessageTypes.Text,
-        ),
-      },
+      messages: const {'test': TranslationRequestMessage(text: 'Hello')},
       sourceLanguage: 'en',
       targetLanguage: 'fr',
     );
@@ -1069,11 +1064,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         promptRevision: promptRevision,
         runtimeRevision: taskRevision,
       ),
-      TranslationBatchTask(
-        source: text,
-        messageType: MessageTypes.Text,
-        isValid: isValid,
-      ),
+      TranslationBatchTask(source: text, isValid: isValid),
     );
     if (!isValid()) throw StateError('Input translation task expired');
     if (result.trim().isEmpty) {
@@ -1611,8 +1602,10 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         ),
         TranslationBatchTask(
           source: key.source,
-          messageType: key.messageType,
           isValid: valid,
+          translationNote: key.messageType == MessageTypes.Emote
+              ? 'Preserve the action semantics.'
+              : null,
         ),
       );
       if (!valid()) throw StateError('Translation task expired');

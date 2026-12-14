@@ -33,9 +33,17 @@ class TranslationApiClient {
   static const _isWeb = bool.fromEnvironment('dart.library.js_interop');
 
   final http.Client client;
+  final String Function()? _readSystemPrompt;
 
   TranslationApiClient([http.Client? client])
-    : client = client ?? http.Client();
+    : client = client ?? http.Client(),
+      _readSystemPrompt = null;
+
+  TranslationApiClient.withSystemPrompt({
+    required String Function() readSystemPrompt,
+    http.Client? client,
+  }) : client = client ?? http.Client(),
+       _readSystemPrompt = readSystemPrompt;
 
   Future<Map<String, String>> translate({
     required TranslationProviderConfig provider,
@@ -53,8 +61,13 @@ class TranslationApiClient {
       Logs().w('[Translation] Provider API key missing');
       throw ArgumentError.value(apiKey, 'apiKey');
     }
-    late final secrets = [
+    final systemPrompt = _readSystemPrompt?.call() ?? defaultSystemPrompt;
+    late final requestSecrets = [
       normalizedApiKey,
+      if (systemPrompt != defaultSystemPrompt) systemPrompt,
+    ];
+    late final secrets = [
+      ...requestSecrets,
       ...messages.values.map((message) => message.text),
     ];
 
@@ -62,7 +75,7 @@ class TranslationApiClient {
       String field(String value) => boundTranslationDiagnostic(
         sanitizeTranslationDiagnostic(
           value,
-          secrets: [normalizedApiKey],
+          secrets: requestSecrets,
         ).replaceAll(RegExp(r'[\r\n\t]+'), ' '),
         maximumLength: 128,
       );
@@ -88,7 +101,7 @@ class TranslationApiClient {
         if (!hasEffort) 'temperature': 0,
         'response_format': {'type': 'json_object'},
         'messages': [
-          {'role': 'system', 'content': _systemPrompt},
+          {'role': 'system', 'content': systemPrompt},
           {'role': 'user', 'content': prompt},
         ],
       },
@@ -96,7 +109,7 @@ class TranslationApiClient {
         'model': provider.model,
         if (hasEffort) 'reasoning': {'effort': effort.name},
         if (!hasEffort) 'temperature': 0,
-        'instructions': _systemPrompt,
+        'instructions': systemPrompt,
         'input': prompt,
         'text': {
           'format': {
@@ -110,7 +123,7 @@ class TranslationApiClient {
       TranslationProtocol.anthropicMessages => {
         'model': provider.model,
         'max_tokens': 4096,
-        'system': _systemPrompt,
+        'system': systemPrompt,
         'messages': [
           {'role': 'user', 'content': prompt},
         ],
@@ -327,19 +340,18 @@ class TranslationApiClient {
   ) => jsonEncode({
     'source_language': sourceLanguage,
     'target_language': targetLanguage,
-    'messages': messages.entries
-        .map(
-          (entry) => {
-            'id': entry.key,
-            'text': entry.value.text,
-            'message_type': entry.value.messageType,
-          },
-        )
-        .toList(),
+    'messages': [
+      for (final entry in messages.entries)
+        {
+          'id': entry.key,
+          'text': entry.value.text,
+          'translation_note': ?entry.value.translationNote,
+        },
+    ],
   });
 
-  static const _systemPrompt = '''You are a precise message translator.
-Return only a JSON object in exactly this form: {"translations":[{"id":"<input id>","text":"<translation>"}]}. Return every input ID exactly once and unchanged, with no extra fields or items. Translate every message independently; never use another message to infer or complete its meaning. Automatically detect the source language when source_language is "auto". Preserve Markdown, HTML, code, URLs, Matrix IDs, placeholders, paragraphs, line breaks, tone, and punctuation. When message_type is "m.emote", preserve its action semantics. Do not add explanations, labels, or commentary.''';
+  static const defaultSystemPrompt = '''You are a precise message translator.
+Return only a JSON object in exactly this form: {"translations":[{"id":"<input id>","text":"<translation>"}]}. Return every input ID exactly once and unchanged, with no extra fields or items. Translate every message independently; never use another message to infer or complete its meaning. Use each message's optional translation_note as guidance for translating that message only. Automatically detect the source language when source_language is "auto". Preserve Markdown, HTML, code, URLs, Matrix IDs, placeholders, paragraphs, line breaks, tone, and punctuation. Do not add explanations, labels, or commentary.''';
 
   static const Map<String, Object?> _responseSchema = {
     'type': 'object',

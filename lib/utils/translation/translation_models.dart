@@ -37,12 +37,9 @@ enum TranslationBilingualStyle {
 
 class TranslationRequestMessage {
   final String text;
-  final String messageType;
+  final String? translationNote;
 
-  const TranslationRequestMessage({
-    required this.text,
-    required this.messageType,
-  });
+  const TranslationRequestMessage({required this.text, this.translationNote});
 }
 
 class TranslationProviderConfig {

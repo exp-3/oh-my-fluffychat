@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:async/async.dart';
 import 'package:fluffychat/utils/legacy_migration.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/translation/translation_api_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:managed_configurations/managed_configurations.dart';
@@ -104,7 +105,11 @@ enum AppSettings<T> {
   ),
   lastUpdateCheckDate<String>('chat.fluffy.last_update_check_date', ''),
   fallbackLiveKitInstance<String>('chat.fluffy.fallback_live_kit_instance', ''),
-  roomCreationMaxInvite<int>('chat.fluffy.room_creation_max_invite', 10);
+  roomCreationMaxInvite<int>('chat.fluffy.room_creation_max_invite', 10),
+  translationSystemPrompt<String>(
+    'chat.fluffy.translation.system_prompt',
+    TranslationApiClient.defaultSystemPrompt,
+  );
 
   final String key;
   final T _defaultValue;
@@ -137,6 +142,11 @@ enum AppSettings<T> {
   }
 
   Object? _normalizeValue(Object? candidate) {
+    if (this == AppSettings.translationSystemPrompt &&
+        candidate is String &&
+        candidate.trim().isEmpty) {
+      return null;
+    }
     if (this is AppSettings<List<String>> &&
         candidate is List<Object?> &&
         candidate.every((item) => item is String)) {
@@ -148,7 +158,7 @@ enum AppSettings<T> {
   T parseInput(String input) {
     Object? parsed;
     if (this is AppSettings<String>) {
-      parsed = input;
+      parsed = _normalizeValue(input);
     }
     if (this is AppSettings<int>) {
       final text = input.trim();
