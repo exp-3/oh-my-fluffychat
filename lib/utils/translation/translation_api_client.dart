@@ -34,16 +34,20 @@ class TranslationApiClient {
 
   final http.Client client;
   final String Function()? _readSystemPrompt;
+  final bool Function()? _readLogOutputOnError;
 
   TranslationApiClient([http.Client? client])
     : client = client ?? http.Client(),
-      _readSystemPrompt = null;
+      _readSystemPrompt = null,
+      _readLogOutputOnError = null;
 
   TranslationApiClient.withSystemPrompt({
     required String Function() readSystemPrompt,
+    bool Function()? readLogOutputOnError,
     http.Client? client,
   }) : client = client ?? http.Client(),
-       _readSystemPrompt = readSystemPrompt;
+       _readSystemPrompt = readSystemPrompt,
+       _readLogOutputOnError = readLogOutputOnError;
 
   Future<Map<String, String>> translate({
     required TranslationProviderConfig provider,
@@ -71,7 +75,15 @@ class TranslationApiClient {
       ...messages.values.map((message) => message.text),
     ];
 
-    void logFailure(String details) {
+    String errorResponseJson(Object? decoded) {
+      final json = sanitizeTranslationResponseJson(
+        decoded,
+        secrets: requestSecrets,
+      );
+      return 'Provider error response JSON:\n$json';
+    }
+
+    void logFailure(String details, {String? Function()? readOutput}) {
       String field(String value) => boundTranslationDiagnostic(
         sanitizeTranslationDiagnostic(
           value,
@@ -80,15 +92,22 @@ class TranslationApiClient {
         maximumLength: 128,
       );
 
-      Logs().w(
-        boundTranslationDiagnostic(
-          '[Translation] Provider request failed\n'
-          'Provider: ${field(provider.name)}\nModel: ${field(provider.model)}\n'
-          'Protocol: ${provider.protocol.name}\n'
-          'Language: ${field(sourceLanguage)} -> ${field(targetLanguage)}\n'
-          'Messages: ${messages.length}\n$details',
-        ),
+      final summary = boundTranslationDiagnostic(
+        '[Translation] Provider request failed\n'
+        'Provider: ${field(provider.name)}\nModel: ${field(provider.model)}\n'
+        'Protocol: ${provider.protocol.name}\n'
+        'Language: ${field(sourceLanguage)} -> ${field(targetLanguage)}\n'
+        'Messages: ${messages.length}\n$details',
       );
+      String? output;
+      if (readOutput != null) {
+        try {
+          if (_readLogOutputOnError?.call() == true) output = readOutput();
+        } catch (_) {
+          // Diagnostic processing must not replace the original failure.
+        }
+      }
+      Logs().w(output == null ? summary : '$summary\n$output');
     }
 
     final prompt = _userPrompt(messages, sourceLanguage, targetLanguage);
@@ -163,7 +182,11 @@ class TranslationApiClient {
         response,
         secrets: secrets,
       );
-      logFailure(details);
+      logFailure(
+        details,
+        readOutput: () =>
+            errorResponseJson(jsonDecode(utf8.decode(response.bodyBytes))),
+      );
       throw TranslationHttpException(
         'Translation provider returned HTTP ${response.statusCode}',
         diagnosticDetails: details,
@@ -186,15 +209,72 @@ class TranslationApiClient {
           decoded is Map<Object?, Object?> &&
           (decoded['error'] is Map<Object?, Object?> ||
               decoded['error'] is String ||
-              (decoded['code'] != null && decoded['message'] is String));
+              (decoded['code'] != null && decoded['message'] is String) ||
+              decoded['status'] == 'failed' ||
+              decoded['status'] == 'error' ||
+              decoded['type'] == 'error');
       final status = hasError
           ? translationHttpResponseDetails(response, secrets: secrets)
           : 'HTTP ${response.statusCode}';
       final reason = _responseFailureReason(decoded, error);
-      logFailure('$status\n$reason');
+      logFailure(
+        '$status\n$reason',
+        readOutput: () {
+          if (hasError) return errorResponseJson(decoded);
+          final responseObject = decoded;
+          if (responseObject is! Map<Object?, Object?>) return null;
+          final output = _modelOutput(responseObject, provider.protocol);
+          if (output == null || output.isEmpty) return null;
+          final text = sanitizeTranslationOutput(
+            output,
+            secrets: requestSecrets,
+          );
+          return 'Model output:\n$text';
+        },
+      );
       rethrow;
     }
   }
+
+  static String? _modelOutput(
+    Map<Object?, Object?> response,
+    TranslationProtocol protocol,
+  ) => switch (protocol) {
+    TranslationProtocol.chatCompletions => switch (response) {
+      {'choices': [{'message': {'content': final String text}}, ...]}
+          when text.isNotEmpty =>
+        text,
+      {'choices': [{'message': {'refusal': final String text}}, ...]} => text,
+      _ => null,
+    },
+    TranslationProtocol.responses => _responsesOutput(response),
+    TranslationProtocol.anthropicMessages => [
+      for (final part in _contentBlocks(response['content']))
+        if (part case {'type': 'text', 'text': final String text}) text,
+    ].join(),
+  };
+
+  static String _responsesOutput(Map<Object?, Object?> response) {
+    final output = response['output_text'];
+    if (output is String && output.isNotEmpty) return output;
+    return [
+      for (final item in _contentBlocks(response['output']))
+        if (item['type'] == null || item['type'] == 'message')
+          for (final part in _contentBlocks(item['content']))
+            switch (part) {
+              {'type': 'refusal', 'refusal': final String text} => text,
+              {'text': final String text}
+                  when part['type'] == null || part['type'] == 'output_text' =>
+                text,
+              _ => '',
+            },
+    ].join();
+  }
+
+  static Iterable<Map<Object?, Object?>> _contentBlocks(Object? value) =>
+      value is List<Object?>
+      ? value.whereType<Map<Object?, Object?>>()
+      : const [];
 
   static String _responseFailureReason(Object? decoded, Object error) {
     if (decoded case {'choices': [final choice, ...]}) {
@@ -213,12 +293,9 @@ class TranslationApiClient {
       }
       if (reason == 'content_filter') return 'Translation provider refused';
     }
-    if (decoded case {'output': final List<Object?> output}) {
-      for (final item in output) {
-        if (item is! Map<Object?, Object?>) continue;
-        final content = item['content'];
-        if (content is! List<Object?>) continue;
-        for (final part in content) {
+    if (decoded case {'output': final output}) {
+      for (final item in _contentBlocks(output)) {
+        for (final part in _contentBlocks(item['content'])) {
           if (part case {'type': 'refusal'}) {
             return 'Translation provider refused';
           }
@@ -288,17 +365,9 @@ class TranslationApiClient {
     if (response['output_text'] is String) {
       return response['output_text']! as String;
     }
-    final output = response['output'];
-    if (output is List<Object?>) {
-      for (final item in output) {
-        if (item is! Map<Object?, Object?>) continue;
-        final content = item['content'];
-        if (content is! List<Object?>) continue;
-        for (final part in content) {
-          if (part is Map<Object?, Object?> && part['text'] is String) {
-            return part['text']! as String;
-          }
-        }
+    for (final item in _contentBlocks(response['output'])) {
+      for (final part in _contentBlocks(item['content'])) {
+        if (part['text'] case final String text) return text;
       }
     }
     throw const TranslationProtocolException('Missing response output text');

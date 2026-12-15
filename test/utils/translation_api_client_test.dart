@@ -494,6 +494,148 @@ void main() {
     });
   }
 
+  for (final status in [200, 429]) {
+    test('opt-in preserves the redacted error JSON for HTTP $status', () async {
+      final logs = TranslationTestLogs();
+      final longDetail = List.filled(5000, 'x').join();
+      final api = TranslationApiClient.withSystemPrompt(
+        readSystemPrompt: () => TranslationApiClient.defaultSystemPrompt,
+        readLogOutputOnError: () => true,
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'status': 'failed',
+              'output_text': 'partial translation test-key',
+              'detail': [
+                {
+                  'authorization': 'Basic private-credentials',
+                  'apiKey': 'private-provider-key',
+                  'password': 'private-password',
+                  'refresh_token': 'private-refresh-token',
+                },
+                'recall Bearer private-bearer',
+                longDetail,
+              ],
+              'metadata': {'attempt': 2},
+            }),
+            status,
+          ),
+        ),
+      );
+
+      await expectLater(
+        _translate(api, protocol: TranslationProtocol.responses),
+        throwsA(
+          status == 200
+              ? isA<FormatException>()
+              : isA<TranslationHttpException>().having(
+                  (error) => error.diagnosticDetails,
+                  'diagnosticDetails',
+                  'HTTP 429',
+                ),
+        ),
+      );
+      expect(logs.errors, isEmpty);
+      final warning = logs.warnings.single;
+      expect(warning, contains('HTTP $status'));
+      final json = warning.split('\nProvider error response JSON:\n').last;
+      expect(jsonDecode(json), {
+        'status': 'failed',
+        'output_text': 'partial translation [redacted]',
+        'detail': [
+          {
+            'authorization': '[redacted]',
+            'apiKey': '[redacted]',
+            'password': '[redacted]',
+            'refresh_token': '[redacted]',
+          },
+          'recall Bearer [redacted]',
+          longDetail,
+        ],
+        'metadata': {'attempt': 2},
+      });
+    });
+  }
+
+  for (final protocol in TranslationProtocol.values) {
+    test('opt-in logs failed ${protocol.name} output only', () async {
+      var enabled = false;
+      const text =
+          'Partial translation\nBearer test-key\n'
+          r'{"password":"private\"password","access_token":'
+          '\n"private-token"}';
+      const redacted =
+          'Partial translation\nBearer [redacted]\n'
+          '{"password":"[redacted]","access_token":\n"[redacted]"}';
+      var response = _responseWithOutput(protocol, text);
+      final api = TranslationApiClient.withSystemPrompt(
+        readSystemPrompt: () => TranslationApiClient.defaultSystemPrompt,
+        readLogOutputOnError: () => enabled,
+        client: MockClient((_) async => response),
+      );
+
+      final disabledLogs = TranslationTestLogs();
+      await expectLater(
+        _translate(api, protocol: protocol),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        disabledLogs.warnings.single,
+        isNot(contains('Partial translation')),
+      );
+      expect(disabledLogs.errors, isEmpty);
+
+      enabled = true;
+      for (final truncated in [false, true]) {
+        final logs = TranslationTestLogs();
+        response = _responseWithOutput(protocol, text, truncated: truncated);
+        await expectLater(
+          _translate(api, protocol: protocol),
+          throwsA(
+            truncated && protocol == TranslationProtocol.anthropicMessages
+                ? isA<TranslationProtocolException>()
+                : isA<FormatException>(),
+          ),
+        );
+        final warning = logs.warnings.single;
+        expect(
+          warning,
+          contains(
+            truncated ? 'response truncated' : 'Invalid translation JSON',
+          ),
+        );
+        expect(warning, endsWith('\nModel output:\n$redacted'));
+        expect(warning, isNot(contains('private response metadata')));
+        expect(warning, isNot(contains('private reasoning')));
+        expect(logs.errors, isEmpty);
+      }
+
+      final successLogs = TranslationTestLogs();
+      response = _successResponse(protocol);
+      await _translate(api, protocol: protocol);
+      expect(successLogs.warnings, isEmpty);
+      expect(successLogs.errors, isEmpty);
+    });
+  }
+
+  test('opt-in keeps non-JSON HTTP errors to the summary', () async {
+    final logs = TranslationTestLogs();
+    final api = TranslationApiClient.withSystemPrompt(
+      readSystemPrompt: () => TranslationApiClient.defaultSystemPrompt,
+      readLogOutputOnError: () => true,
+      client: MockClient(
+        (_) async => http.Response('<html>Private proxy page</html>', 502),
+      ),
+    );
+
+    await expectLater(
+      _translate(api, protocol: TranslationProtocol.responses),
+      throwsA(isA<TranslationHttpException>()),
+    );
+    expect(logs.warnings.single, endsWith('\nHTTP 502'));
+    expect(logs.errors, isEmpty);
+  });
+
   for (final (protocol, body, reason) in [
     (
       TranslationProtocol.chatCompletions,
@@ -537,6 +679,40 @@ void main() {
       expect(logs.warnings.single, isNot(contains('private')));
     });
   }
+
+  test('opt-in logs the visible refusal text', () async {
+    final logs = TranslationTestLogs();
+    final api = TranslationApiClient.withSystemPrompt(
+      readSystemPrompt: () => TranslationApiClient.defaultSystemPrompt,
+      readLogOutputOnError: () => true,
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'output': [
+              {
+                'type': 'message',
+                'content': [
+                  {'type': 'refusal', 'refusal': 'Cannot translate test-key'},
+                ],
+              },
+            ],
+          }),
+          200,
+        ),
+      ),
+    );
+
+    await expectLater(
+      _translate(api, protocol: TranslationProtocol.responses),
+      throwsA(isA<TranslationProtocolException>()),
+    );
+    expect(logs.warnings.single, contains('provider refused'));
+    expect(
+      logs.warnings.single,
+      endsWith('\nModel output:\nCannot translate [redacted]'),
+    );
+    expect(logs.errors, isEmpty);
+  });
 
   for (final (error, detail) in <(Object, String)>[
     (TimeoutException('private'), 'TimeoutException'),
@@ -670,32 +846,55 @@ const _translations = {
 http.Response _successResponse(
   TranslationProtocol protocol, {
   Map<String, Object?> translations = _translations,
+}) => _responseWithOutput(protocol, jsonEncode(translations));
+
+http.Response _responseWithOutput(
+  TranslationProtocol protocol,
+  String text, {
+  bool truncated = false,
 }) {
-  final text = jsonEncode(translations);
+  final splitAt = text.length ~/ 2;
+  final textBlocks = truncated
+      ? [text.substring(0, splitAt), text.substring(splitAt)]
+      : [text];
   return http.Response(
-    jsonEncode(switch (protocol) {
-      TranslationProtocol.chatCompletions => {
-        'choices': [
-          {
-            'message': {'content': text},
-          },
-        ],
-      },
-      TranslationProtocol.responses => {
-        'output': [
-          {
-            'type': 'message',
-            'content': [
-              {'type': 'output_text', 'text': text},
-            ],
-          },
-        ],
-      },
-      TranslationProtocol.anthropicMessages => {
-        'stop_reason': 'end_turn',
-        'content': [
-          {'type': 'text', 'text': text},
-        ],
+    jsonEncode({
+      'id': 'private response metadata',
+      ...switch (protocol) {
+        TranslationProtocol.chatCompletions => {
+          'choices': [
+            {
+              if (truncated) 'finish_reason': 'length',
+              'message': {'content': text},
+            },
+          ],
+        },
+        TranslationProtocol.responses => {
+          if (truncated) 'status': 'incomplete',
+          if (truncated) 'incomplete_details': {'reason': 'max_output_tokens'},
+          'output': [
+            {
+              'type': 'message',
+              'content': [
+                for (final block in textBlocks)
+                  {'type': 'output_text', 'text': block},
+              ],
+            },
+            {
+              'type': 'reasoning',
+              'content': [
+                {'type': 'reasoning_text', 'text': 'private reasoning'},
+              ],
+            },
+          ],
+        },
+        TranslationProtocol.anthropicMessages => {
+          'stop_reason': truncated ? 'max_tokens' : 'end_turn',
+          'content': [
+            {'type': 'thinking', 'thinking': 'private reasoning'},
+            for (final block in textBlocks) {'type': 'text', 'text': block},
+          ],
+        },
       },
     }),
     200,

@@ -109,6 +109,10 @@ enum AppSettings<T> {
   translationSystemPrompt<String>(
     'chat.fluffy.translation.system_prompt',
     TranslationApiClient.defaultSystemPrompt,
+  ),
+  translationLogOutputOnError<bool>(
+    'chat.fluffy.translation.log_output_on_error',
+    false,
   );
 
   final String key;
