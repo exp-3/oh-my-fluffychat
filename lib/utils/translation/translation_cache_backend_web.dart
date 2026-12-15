@@ -375,6 +375,17 @@ class _WebTransaction implements TranslationCacheTransaction {
   }
 
   @override
+  Future<Map<String, CacheRow>> getMany(
+    CacheStore store,
+    Set<String> keys,
+  ) async {
+    final rows = await Future.wait(keys.map((key) => get(store, key)));
+    return {
+      for (final row in rows.nonNulls) cacheString(row, 'cache_key'): row,
+    };
+  }
+
+  @override
   Future<void> put(CacheStore store, CacheRow row) async {
     await _request(
       tx

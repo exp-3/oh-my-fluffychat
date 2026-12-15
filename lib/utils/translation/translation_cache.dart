@@ -286,77 +286,127 @@ class TranslationCache {
     final epochs = [for (final key in items) _epoch(key)];
     final safetyEpoch = _safetyEpoch;
     return _serialized(() async {
+      final results = List.filled(
+        items.length,
+        TranslationCacheLookup.unavailable,
+      );
+      bool current(int i) =>
+          !_disposed &&
+          safetyEpoch == _safetyEpoch &&
+          _epoch(items[i]) == epochs[i];
       try {
         if (!await _openExisting()) {
-          return [
-            for (var i = 0; i < items.length; i++)
-              TranslationCacheLookup(
-                TranslationCacheLookupStatus.miss,
-                ticket: TranslationCacheTicket(
-                  items[i].referenceKey,
-                  epochs[i],
-                  '',
-                ),
-              ),
-          ];
-        }
-        await _replayPending();
-        return await backend.transaction((tx) async {
-          final storeId = await _storeId(tx);
-          final texts = <String, String?>{};
-          final results = <TranslationCacheLookup>[];
           for (var i = 0; i < items.length; i++) {
-            final key = items[i];
-            final storageKey = _translationId(key);
-            if (!texts.containsKey(storageKey)) {
-              final content = await tx.get(
-                CacheStore.sharedContents,
-                storageKey,
-              );
-              String? text;
-              if (content != null) {
-                try {
-                  text = _readContent(_masterKey!, key, content);
-                } catch (_) {
-                  // Corrupt content is never returned as a cache hit.
-                }
-              }
-              texts[storageKey] = text;
-            }
-            final ticket = TranslationCacheTicket(
-              key.referenceKey,
-              epochs[i],
-              await _generation(tx, key),
-              storeId,
-            );
-            await _attachReference(tx, key, storageKey);
-            final text = texts[storageKey];
-            results.add(
-              TranslationCacheLookup(
-                text == null
-                    ? TranslationCacheLookupStatus.miss
-                    : TranslationCacheLookupStatus.hit,
-                translation: text,
-                ticket: ticket,
+            if (!current(i)) continue;
+            results[i] = TranslationCacheLookup(
+              TranslationCacheLookupStatus.miss,
+              ticket: TranslationCacheTicket(
+                items[i].referenceKey,
+                epochs[i],
+                '',
               ),
             );
-          }
-          if (safetyEpoch != _safetyEpoch ||
-              List.generate(
-                items.length,
-                (i) => _epoch(items[i]) != epochs[i],
-              ).any((changed) => changed)) {
-            throw TranslationCacheWriteInvalidated();
           }
           return results;
-        }, write: true);
+        }
+        await _replayPending();
+        final active = [
+          for (var i = 0; i < items.length; i++)
+            if (current(i)) i,
+        ];
+        while (active.isNotEmpty) {
+          try {
+            final batch = await backend.transaction((tx) async {
+              final values = await _readBatch(tx, [
+                for (final i in active) items[i],
+              ]);
+              // Roll back obsolete references and retry surviving rows.
+              if (!active.every(current)) {
+                throw TranslationCacheWriteInvalidated();
+              }
+              return values;
+            }, write: true);
+            for (var j = 0; j < active.length; j++) {
+              final i = active[j];
+              if (current(i)) results[i] = batch[j];
+            }
+            break;
+          } on TranslationCacheWriteInvalidated {
+            if (active.every(current)) rethrow;
+            active.removeWhere((i) => !current(i));
+          }
+        }
       } catch (error) {
         if (error is! TranslationCacheWriteInvalidated && !_disposed) {
           logTranslationCacheFailure('read', error);
         }
-        return [for (final _ in items) TranslationCacheLookup.unavailable];
       }
+      return results;
     });
+  }
+
+  Future<List<TranslationCacheLookup>> _readBatch(
+    TranslationCacheTransaction tx,
+    List<TranslationCacheKey> items,
+  ) async {
+    final storeId = await _storeId(tx);
+    final ids = items.map(_translationId).toList(growable: false);
+    final scopes = items.map(_scopes).toList(growable: false);
+    final rows = await Future.wait([
+      tx.getMany(CacheStore.sharedContents, ids.toSet()),
+      tx.getMany(CacheStore.revisions, {for (final group in scopes) ...group}),
+      tx.getMany(CacheStore.messageRefs, {
+        for (final key in items) key.referenceKey,
+      }),
+    ]);
+    final contents = rows.first;
+    final revisions = rows[1];
+    final references = rows[2];
+    final texts = <String, String?>{};
+    final results = <TranslationCacheLookup>[];
+    for (var i = 0; i < items.length; i++) {
+      final key = items[i];
+      final id = ids[i];
+      final text = texts.putIfAbsent(id, () {
+        final content = contents[id];
+        if (content == null) return null;
+        try {
+          return _readContent(_masterKey!, key, content);
+        } catch (_) {
+          // Corrupt content is never returned as a cache hit.
+          return null;
+        }
+      });
+      final ticket = TranslationCacheTicket(
+        key.referenceKey,
+        _epoch(key),
+        _encodeGeneration([
+          for (final scope in scopes[i])
+            cacheString(revisions[scope] ?? {}, 'value'),
+        ]),
+        storeId,
+      );
+      final detached = await _attachReference(
+        tx,
+        key,
+        id,
+        references: references,
+      );
+      if (detached != null) {
+        contents.remove(detached);
+        texts.remove(detached);
+      }
+      results.add(
+        TranslationCacheLookup(
+          text == null
+              ? TranslationCacheLookupStatus.miss
+              : TranslationCacheLookupStatus.hit,
+          translation: text,
+          ticket: ticket,
+        ),
+      );
+    }
+    return results;
   }
 
   Future<void> write(
@@ -862,7 +912,7 @@ class TranslationCache {
     }
   }
 
-  static Future<void> _detachReference(
+  static Future<String?> _detachReference(
     TranslationCacheTransaction tx,
     CacheRow reference,
   ) async {
@@ -878,17 +928,23 @@ class TranslationCache {
       limit: 1,
     )).isEmpty) {
       await tx.delete(CacheStore.sharedContents, contentKey);
+      return contentKey;
     }
+    return null;
   }
 
-  static Future<void> _attachReference(
+  static Future<String?> _attachReference(
     TranslationCacheTransaction tx,
     TranslationCacheKey key,
-    String contentKey,
-  ) async {
-    final existing = await tx.get(CacheStore.messageRefs, key.referenceKey);
+    String contentKey, {
+    Map<String, CacheRow>? references,
+  }) async {
+    final existing = references == null
+        ? await tx.get(CacheStore.messageRefs, key.referenceKey)
+        : references[key.referenceKey];
+    String? detached;
     if (existing != null && existing['content_key'] != contentKey) {
-      await _detachReference(tx, existing);
+      detached = await _detachReference(tx, existing);
     }
     final original = cacheString(existing ?? {}, 'original_event_id');
     final originalId =
@@ -898,9 +954,9 @@ class TranslationCache {
         existing['original_event_id'] == originalId &&
         existing['source_language'] == key.sourceLanguage &&
         existing['message_type'] == key.messageType) {
-      return;
+      return null;
     }
-    await tx.put(CacheStore.messageRefs, {
+    final row = {
       'cache_key': key.referenceKey,
       'user_id': key.userId,
       'room_id': key.roomId,
@@ -910,7 +966,10 @@ class TranslationCache {
       'message_type': key.messageType,
       'content_key': contentKey,
       'original_event_id': originalId,
-    });
+    };
+    await tx.put(CacheStore.messageRefs, row);
+    references?[key.referenceKey] = row;
+    return detached;
   }
 
   Future<TranslationCacheCleanupResult> cleanInvalid(
@@ -1389,10 +1448,11 @@ class TranslationCache {
         cacheString(await tx.get(CacheStore.revisions, scope) ?? {}, 'value'),
       );
     }
-    return revisions.every((value) => value.isEmpty)
-        ? ''
-        : jsonEncode(revisions);
+    return _encodeGeneration(revisions);
   }
+
+  static String _encodeGeneration(List<String> revisions) =>
+      revisions.every((value) => value.isEmpty) ? '' : jsonEncode(revisions);
 
   static Future<String> _storeId(TranslationCacheTransaction tx) async {
     var id = cacheString(

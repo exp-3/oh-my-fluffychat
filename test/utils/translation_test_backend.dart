@@ -11,10 +11,12 @@ class MemoryTranslationBackend implements TranslationCacheBackend {
   };
   bool present = false, unavailable = false;
   int transactions = 0;
+  final bulkReads = <(CacheStore, int)>[];
   String? lastDatabaseKey;
   int createCalls = 0, openExistingCalls = 0, deleteCalls = 0, queries = 0;
   bool failOpenAfterCreate = false;
   void Function()? afterOpenOrCreate;
+  Future<void> Function()? beforeBulkRead;
   Future<void> Function()? beforePutAll;
   void Function()? afterPutAll;
   final deletedRoomIds = <String>[];
@@ -128,6 +130,16 @@ class _MemoryTransaction implements TranslationCacheTransaction {
   @override
   Future<CacheRow?> get(CacheStore store, String key) async =>
       rows[store]![key];
+  @override
+  Future<Map<String, CacheRow>> getMany(
+    CacheStore store,
+    Set<String> keys,
+  ) async {
+    backend.bulkReads.add((store, keys.length));
+    await backend.beforeBulkRead?.call();
+    return {for (final key in keys) key: ?rows[store]![key]};
+  }
+
   @override
   Future<void> put(CacheStore store, CacheRow row) async {
     if (store == CacheStore.sharedContents) await backend.beforePutAll?.call();
