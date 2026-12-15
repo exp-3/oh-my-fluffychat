@@ -113,6 +113,14 @@ enum AppSettings<T> {
   translationLogOutputOnError<bool>(
     'chat.fluffy.translation.log_output_on_error',
     false,
+  ),
+  translationPlaceholderScale<double>(
+    'chat.fluffy.translation.placeholder_scale',
+    1.0,
+  ),
+  translationPlaceholderMaxLines<int>(
+    'chat.fluffy.translation.placeholder_max_lines',
+    5,
   );
 
   final String key;

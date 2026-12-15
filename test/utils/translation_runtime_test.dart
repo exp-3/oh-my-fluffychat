@@ -14,6 +14,7 @@ import 'package:fluffychat/utils/translation/translation_preferences.dart';
 import 'package:fluffychat/utils/translation/translation_roaming.dart';
 import 'package:fluffychat/utils/translation/translation_roaming_upload.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -247,6 +248,249 @@ void main() {
 
     expect(store.getString(_bilingualColorPreference), 'accent');
     expect(store.getString(_bilingualLayoutPreference), 'background');
+  });
+
+  test('prefetch reads a whole timeline offline', () async {
+    final services = <_ImmediateRoaming>[];
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      roamingFactory: (config, secrets) {
+        final service = _ImmediateRoaming(config, secrets);
+        services.add(service);
+        return service;
+      },
+    );
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    await _enableRoaming(runtime);
+    final prefetch = TranslationTimelinePrefetch(runtime);
+    addTearDown(prefetch.dispose);
+    final events = [
+      for (var i = 0; i < 100; i++)
+        _event(fixture, id: 'event-$i', source: 'source-$i'),
+    ];
+    await runtime.cache.writeAll({
+      for (var i = 0; i < 99; i++) _eventCacheKey(events[i]): 'local-$i',
+    });
+    expect(runtime.shouldAutoTranslate(events.first), isFalse);
+    final before = fixture.backend.transactions;
+    await prefetch.updateEvents(events, priorityEventId: events[53].eventId);
+    expect(fixture.backend.transactions - before, 5);
+    expect(
+      fixture.backend.bulkReads.where(
+        (read) => read.$1 == CacheStore.sharedContents,
+      ),
+      everyElement((CacheStore.sharedContents, 20)),
+    );
+    for (var i = 0; i < 99; i++) {
+      expect(runtime.stateForEvent(events[i]).value.translation, 'local-$i');
+    }
+    expect(runtime.stateForEvent(events.last).value.translation, isNull);
+    expect(runtime.waitingForEvent(events.last).value, isFalse);
+    runtime.scheduleRestoreEvent(events[73]);
+    expect(runtime.waitingForEvent(events[73]).value, isFalse);
+    await prefetch.updateEvents(events);
+    expect(fixture.backend.transactions - before, 5);
+    await runtime.setScope(TranslationScope.allRooms);
+    await prefetch.updateEvents([
+      _event(fixture, id: 'newer', source: 'not cached'),
+      ...events,
+      _event(fixture, id: 'older', source: 'also missing'),
+    ]);
+    expect(services, isEmpty);
+    expect(api.calls, 0);
+  });
+
+  test('prefetch and visible restoration join one delayed local hit', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(apiClient: api);
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    await runtime.setScope(TranslationScope.allRooms);
+    final event = _event(fixture);
+    final prefetch = TranslationTimelinePrefetch(runtime);
+    addTearDown(prefetch.dispose);
+    await runtime.cache.write(_eventCacheKey(event), 'local');
+    final before = fixture.backend.transactions;
+    final started = Completer<void>();
+    final release = Completer<void>();
+    fixture.backend.beforeExists = () async {
+      if (!started.isCompleted) started.complete();
+      await release.future;
+    };
+    final reading = prefetch.updateEvents([event]);
+    await started.future.timeout(const Duration(seconds: 3));
+    expect(runtime.waitingForEvent(event).value, isFalse);
+    final visible = runtime.restoreEvent(event);
+    release.complete();
+    await reading;
+    expect(await visible, 'local');
+    expect(runtime.stateForEvent(event).value.translation, 'local');
+    expect(fixture.backend.transactions - before, 1);
+    expect(api.calls, 0);
+  });
+
+  test('prefetched misses still allow normal automatic translation', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final event = _event(fixture);
+    final prefetch = TranslationTimelinePrefetch(runtime);
+    addTearDown(prefetch.dispose);
+    await runtime.setScope(TranslationScope.allRooms);
+    await prefetch.updateEvents([event]);
+    expect(api.calls, 0);
+    expect(fixture.backend.createCalls, 0);
+    expect(await runtime.restoreEvent(event), 'translated');
+    expect(api.calls, 1);
+    await runtime.setEnabled(false);
+    final reads = fixture.backend.transactions;
+    await prefetch.updateEvents([event]);
+    expect(fixture.backend.transactions, reads);
+    expect(runtime.stateForEvent(event).value.translation, isNull);
+  });
+
+  test('prefetch releases only unclaimed rows after the last owner', () async {
+    final fixture = await _RuntimeFixture.create();
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final first = TranslationTimelinePrefetch(runtime);
+    final second = TranslationTimelinePrefetch(runtime);
+    final offscreen = _event(fixture);
+    final visible = _event(fixture, id: 'visible', source: 'visible');
+    await runtime.cache.writeAll({
+      _eventCacheKey(offscreen): 'offscreen text',
+      _eventCacheKey(visible): 'visible text',
+    });
+    await first.updateEvents([offscreen, visible]);
+    await second.updateEvents([offscreen]);
+    final retained = runtime.stateForEvent(visible);
+    final reads = fixture.backend.transactions;
+    first.dispose();
+    await second.updateEvents([offscreen]);
+    expect(fixture.backend.transactions, reads);
+    second.dispose();
+    expect(runtime.stateForEvent(offscreen).value.translation, isNull);
+    expect(runtime.stateForEvent(visible), same(retained));
+    expect(retained.value.translation, 'visible text');
+  });
+
+  test('a replacement timeline drops unfinished prefetch work', () async {
+    final fixture = await _RuntimeFixture.create();
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final prefetch = TranslationTimelinePrefetch(runtime);
+    addTearDown(prefetch.dispose);
+    final old = [
+      for (var i = 0; i < 50; i++)
+        _event(fixture, id: 'old-$i', source: 'old-$i'),
+    ];
+    final current = _event(fixture, id: 'new', source: 'new');
+    await runtime.cache.writeAll({
+      _eventCacheKey(old.first): 'old',
+      _eventCacheKey(current): 'current',
+    });
+    final started = Completer<void>();
+    final release = Completer<void>();
+    fixture.backend.beforeExists = () async {
+      if (!started.isCompleted) started.complete();
+      await release.future;
+    };
+    final reads = fixture.backend.transactions;
+    final first = prefetch.updateEvents(old);
+    await started.future.timeout(const Duration(seconds: 3));
+    final second = prefetch.updateEvents([
+      current,
+    ], priorityEventId: current.eventId);
+    release.complete();
+    await Future.wait([first, second]);
+    expect(fixture.backend.transactions - reads, 2);
+    expect(runtime.stateForEvent(old.first).value.translation, isNull);
+    expect(runtime.stateForEvent(current).value.translation, 'current');
+  });
+
+  test('prefetch tracks displayed edits and caption text', () async {
+    final fixture = await _RuntimeFixture.create();
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final prefetch = TranslationTimelinePrefetch(runtime);
+    addTearDown(prefetch.dispose);
+    final original = _event(fixture);
+    final edit = _event(fixture, id: 'edit', source: 'edited');
+    final caption = _mediaEvent(fixture);
+    await runtime.cache.writeAll({
+      _eventCacheKey(edit): 'new version',
+      _eventCacheKey(caption): 'translated caption',
+    });
+    await prefetch.updateEvents([
+      original,
+      caption,
+    ], displayEvent: (event) => identical(event, original) ? edit : event);
+    expect(runtime.stateForEvent(edit).value.translation, 'new version');
+    expect(
+      runtime.stateForEvent(caption).value.translation,
+      'translated caption',
+    );
+    final references = fixture.backend.rows[CacheStore.messageRefs]!;
+    expect(
+      references[_eventCacheKey(edit).referenceKey]!['original_event_id'],
+      original.eventId,
+    );
+  });
+
+  test('mobile resume preserves completed and pending work', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+      mobile: true,
+    );
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final first = _event(fixture);
+    final second = _event(fixture, id: 'second', source: 'second');
+    await runtime.cache.write(_eventCacheKey(first), 'cached');
+    expect(await runtime.restoreEvent(first), 'cached');
+    final state = runtime.stateForEvent(first);
+    final pending = runtime.translateEvent(second, manual: true);
+    final request = await api.waitForCall(0);
+    final revision = runtime.revision;
+    final reads = fixture.backend.transactions;
+    for (var i = 0; i < 3; i++) {
+      runtime.didChangeAppLifecycleState(AppLifecycleState.paused);
+      runtime.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      runtime.scheduleRestoreEvent(first);
+      expect(runtime.stateForEvent(first), same(state));
+      expect(state.value.translation, 'cached');
+      expect(runtime.waitingForEvent(second).value, isTrue);
+    }
+    expect(runtime.revision, revision);
+    expect(await runtime.restoreEvent(first), 'cached');
+    expect(fixture.backend.transactions, reads);
+    request.complete('new');
+    expect(await pending, 'new');
+    expect(api.pending, hasLength(1));
+    await runtime.setLanguages(source: 'auto', target: 'de');
+    expect(state.value.translation, isNull);
+  });
+
+  test('non-mobile resumes still recheck external cache changes', () async {
+    final fixture = await _RuntimeFixture.create(mobile: false);
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final event = _event(fixture);
+    await runtime.cache.write(_eventCacheKey(event), 'cached');
+    await runtime.restoreEvent(event);
+    final state = runtime.stateForEvent(event);
+    runtime.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(state.value.translation, isNull);
+    expect(await runtime.restoreEvent(event), 'cached');
+    expect(runtime.stateForEvent(event), isNot(same(state)));
   });
 
   test('queued restore defers notifications and stops at a miss', () async {
@@ -1228,6 +1472,110 @@ void main() {
     expect(fixture.backend.present, isFalse);
     expect(await fixture.runtime.translateEvent(event, manual: true), isNull);
     expect(api.pending, hasLength(1));
+  });
+
+  test('a historical redaction only invalidates the edited chain', () async {
+    final fixture = await _RuntimeFixture.create();
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final original = _event(fixture);
+    final edit = _event(fixture, id: 'edit', source: 'edited');
+    final sibling = _event(fixture, id: 'sibling', source: 'another edit');
+    final unrelated = _event(fixture, id: 'unrelated', source: 'unrelated');
+    final alias = _event(fixture, id: 'alias', room: '!another:test');
+    fixture.client.rooms = [original.room, alias.room];
+    runtime.attachClient(fixture.client);
+    runtime.observeDisplayEvent(original, edit);
+    runtime.observeDisplayEvent(original, sibling);
+    for (final event in [original, edit, sibling, unrelated, alias]) {
+      await runtime.cache.write(_eventCacheKey(event), 'local ${event.body}');
+      await runtime.restoreEvent(event);
+    }
+    final before = runtime.revision;
+    final otherState = runtime.stateForEvent(unrelated);
+    final sharedState = runtime.stateForEvent(alias);
+    final notifications = <String?>[];
+    otherState.addListener(
+      () => notifications.add(otherState.value.translation),
+    );
+    final done = Completer<void>();
+    var blocked = false;
+    runtime.addListener(() {
+      if (!runtime.canTranslateEvent(original)) blocked = true;
+      if (blocked && runtime.canTranslateEvent(original) && !done.isCompleted) {
+        done.complete();
+      }
+    });
+    fixture.client.onHistoryEvent.add(
+      Event(
+        room: original.room,
+        eventId: EventId('redaction'),
+        senderId: original.senderId,
+        type: EventTypes.Redaction,
+        originServerTs: DateTime.utc(2026, 2),
+        redacts: edit.eventId,
+        content: {},
+      ),
+    );
+    await done.future.timeout(const Duration(seconds: 3));
+    for (final event in [original, edit, sibling]) {
+      expect(runtime.stateForEvent(event).value.translation, isNull);
+    }
+    expect(runtime.revision, before);
+    expect(notifications, isEmpty);
+    expect(runtime.stateForEvent(unrelated), same(otherState));
+    expect(otherState.value.translation, 'local unrelated');
+    expect(runtime.stateForEvent(alias), same(sharedState));
+    expect(sharedState.value.translation, 'local hello');
+    expect(fixture.backend.records, hasLength(2));
+  });
+
+  test('a revoked message leaves batch peers running', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(apiClient: api);
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final first = _event(fixture);
+    final second = _event(fixture, id: 'peer', source: 'peer');
+    final old = runtime.translateEvent(first, manual: true);
+    final expired = expectLater(old, throwsStateError);
+    final other = runtime.translateEvent(second, manual: true);
+    final call = await api.waitForCall(0);
+    expect(call.messages, hasLength(2));
+    await runtime.invalidateEventIfExists(first.room.id, first.eventId);
+    final replacement = runtime.stateForEvent(first);
+    expect(runtime.waitingForEvent(second).value, isTrue);
+    call.complete('survived');
+    await expired;
+    expect(await other, 'survived');
+    expect(replacement.value.translation, isNull);
+    expect(await runtime.cache.read(_eventCacheKey(first)), isNull);
+    expect(await runtime.cache.read(_eventCacheKey(second)), 'survived');
+    expect(api.pending, hasLength(1));
+  });
+
+  test('a stale prefetch cannot replace a new target language', () async {
+    final fixture = await _RuntimeFixture.create();
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final prefetch = TranslationTimelinePrefetch(runtime);
+    addTearDown(prefetch.dispose);
+    final event = _event(fixture);
+    await runtime.cache.write(_eventCacheKey(event), 'old language');
+    final started = Completer<void>();
+    final release = Completer<void>();
+    fixture.backend.beforeExists = () async {
+      if (!started.isCompleted) started.complete();
+      await release.future;
+    };
+    final pending = prefetch.updateEvents([event]);
+    await started.future.timeout(const Duration(seconds: 3));
+    final original = runtime.stateForEvent(event);
+    await runtime.setLanguages(source: 'auto', target: 'de');
+    release.complete();
+    await pending;
+    expect(original.value.translation, isNull);
+    expect(runtime.stateForEvent(event).value.translation, isNull);
   });
 
   test('a late decrypted edit invalidates the original translation', () async {
@@ -2324,6 +2672,7 @@ class _RuntimeFixture {
 
   static Future<_RuntimeFixture> create({
     bool withClient = true,
+    bool? mobile,
     _MemorySecrets? secrets,
     TranslationApiClient? apiClient,
     TranslationRoamingServiceFactory? roamingFactory,
@@ -2347,7 +2696,7 @@ class _RuntimeFixture {
       () => 'secret',
     );
     final backend = _MemoryBackend();
-    final runtime = TranslationRuntime.forTesting();
+    final runtime = TranslationRuntime.forTesting(mobile: mobile);
     await runtime.initialize(
       store,
       secrets: memorySecrets,

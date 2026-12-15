@@ -211,6 +211,35 @@ void main() {
     expect(individualAttempts, 2);
   });
 
+  test('an expired member before transport leaves its peers queued', () async {
+    var valid = true;
+    final sent = <String>[];
+    final batcher = TranslationBatcher(
+      settings: () => const TranslationBatchSettings(mergeWindowMs: 0),
+      sender: (_, messages, isStillValid) async {
+        valid = false;
+        if (!isStillValid()) throw TranslationBatchExpired();
+        sent.addAll(messages.values.map((message) => message.text));
+        return {messages.keys.single: 'ok'};
+      },
+    );
+    addTearDown(batcher.dispose);
+    final expired = expectLater(
+      batcher.add(
+        key,
+        TranslationBatchTask(source: 'deleted', isValid: () => valid),
+      ),
+      throwsStateError,
+    );
+    final peer = batcher.add(
+      key,
+      TranslationBatchTask(source: 'peer', isValid: () => true),
+    );
+    await expired;
+    expect(await peer, 'ok');
+    expect(sent, ['peer']);
+  });
+
   test('sender validity callback rejects an expired response', () async {
     var valid = true;
     late bool Function() isStillValid;

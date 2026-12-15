@@ -53,6 +53,8 @@ void main() {
     const customPrompt = 'Translate in a friendly tone.';
     await prompt.setItem(customPrompt);
     await logOutput.setItem(true);
+    await AppSettings.translationPlaceholderScale.setItem(0.7);
+    await AppSettings.translationPlaceholderMaxLines.setItem(8);
     await showSettings(tester);
     final resetButton = find.descendant(
       of: find.byType(AppBar),
@@ -94,6 +96,8 @@ void main() {
     expect(AppSettings.store.containsKey(prompt.key), isFalse);
     expect(logOutput.value, isFalse);
     expect(AppSettings.store.containsKey(logOutput.key), isFalse);
+    expect(AppSettings.translationPlaceholderScale.value, 1.0);
+    expect(AppSettings.translationPlaceholderMaxLines.value, 5);
     expect(tester.takeException(), isNull);
   });
 
@@ -116,6 +120,27 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(AppSettings.store.getBool(setting.key), isFalse);
+  });
+
+  testWidgets('translation placeholder settings can be found and edited', (
+    tester,
+  ) async {
+    const scale = AppSettings.translationPlaceholderScale;
+    const lines = AppSettings.translationPlaceholderMaxLines;
+    await editSetting(tester, scale.name);
+    await tester.enterText(inputField(), '1.25');
+    await tester.tap(find.text('Ok'));
+    await tester.pumpAndSettle();
+    expect(AppSettings.store.getDouble(scale.key), 1.25);
+
+    await tester.enterText(find.byType(TextField), lines.name);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, lines.name));
+    await tester.pumpAndSettle();
+    await tester.enterText(inputField(), '0');
+    await tester.tap(find.text('Ok'));
+    await tester.pumpAndSettle();
+    expect(AppSettings.store.getInt(lines.key), 0);
   });
 
   testWidgets('invalid integer stays in the dialog and preserves the value', (
