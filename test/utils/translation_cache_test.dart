@@ -331,6 +331,70 @@ void main() {
     },
   );
 
+  test('bulk reads preserve order and per-event tickets', () async {
+    final first = key();
+    final second = key(event: 'second', source: 'second');
+    final missing = key(event: 'missing', source: 'missing');
+    final alias = key(event: 'alias', originalId: 'original');
+    await cache.writeAll({first: 'one', second: 'two'});
+    await cache.invalidateEventIfExists(first.roomId, 'original');
+    final results = await cache.lookupAll([
+      second,
+      first,
+      missing,
+      alias,
+      first,
+    ]);
+    expect(results.map((result) => result.translation), [
+      'two',
+      'one',
+      null,
+      'one',
+      'one',
+    ]);
+    expect(backend.bulkReads, [
+      (CacheStore.sharedContents, 3),
+      (CacheStore.revisions, 8),
+      (CacheStore.messageRefs, 4),
+    ]);
+    expect(backend.rows[CacheStore.messageRefs], hasLength(4));
+    expect(results[3].ticket!.generation, isNotEmpty);
+    expect(results[1].ticket!.generation, isEmpty);
+    await cache.write(alias, 'updated', ticket: results[3].ticket);
+    expect(await cache.read(first), 'updated');
+  });
+
+  test('a detached last reference cannot leak into a later bulk hit', () async {
+    await cache.write(key(), 'old');
+    final results = await cache.lookupAll([
+      key(source: 'replacement'),
+      key(event: 'later'),
+    ]);
+    expect(results.map((result) => result.translation), [null, null]);
+    expect(backend.records, isEmpty);
+  });
+
+  test('one revoked read rolls back without losing unrelated hits', () async {
+    final first = key();
+    final second = key(event: 'second', source: 'second');
+    await cache.writeAll({first: 'one', second: 'two'});
+    final started = Completer<void>();
+    final release = Completer<void>();
+    backend.beforeBulkRead = () async {
+      if (!started.isCompleted) started.complete();
+      await release.future;
+    };
+    final reads = cache.lookupAll([first, second]);
+    await started.future.timeout(const Duration(seconds: 3));
+    final cleanup = cache.invalidateEventIfExists(first.roomId, first.eventId);
+    release.complete();
+    final results = await reads;
+    await cleanup;
+    expect(results.first.status, TranslationCacheLookupStatus.unavailable);
+    expect(results.last.translation, 'two');
+    expect(backend.records, hasLength(1));
+  });
+
   test('one stale write does not reject another item in the batch', () async {
     final validKey = key(event: r'$valid', source: 'valid source');
     await cache.write(key(), 'original');

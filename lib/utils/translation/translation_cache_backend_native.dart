@@ -506,6 +506,21 @@ class _NativeTransaction implements TranslationCacheTransaction {
   }
 
   @override
+  Future<Map<String, CacheRow>> getMany(
+    CacheStore store,
+    Set<String> keys,
+  ) async {
+    if (keys.isEmpty || !hasStore(store)) return {};
+    final placeholders = List.filled(keys.length, '?').join(',');
+    final rows = await db.query(
+      store.tableName,
+      where: 'cache_key IN ($placeholders)',
+      whereArgs: keys.toList(growable: false),
+    );
+    return {for (final row in rows) cacheString(row, 'cache_key'): row};
+  }
+
+  @override
   Future<void> put(CacheStore store, CacheRow row) async {
     await db.insert(
       store.tableName,
