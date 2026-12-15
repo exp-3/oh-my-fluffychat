@@ -83,6 +83,28 @@ nonce TEXT NOT NULL, ciphertext TEXT NOT NULL, source_binding TEXT NOT NULL, aad
     }
   }
 
+  test('bulk lookups preserve request order and misses', () async {
+    final first = key();
+    final second = key(event: 'second', source: 'second');
+    await cache.writeAll({first: 'one', second: 'two'});
+    final results = await cache.lookupAll([
+      second,
+      key(event: 'missing', source: 'not cached'),
+      first,
+      key(event: 'alias'),
+    ]);
+    expect(results.map((result) => result.translation), [
+      'two',
+      null,
+      'one',
+      'one',
+    ]);
+    expect(
+      await backend.transaction((tx) => tx.count(CacheStore.messageRefs)),
+      4,
+    );
+  });
+
   test('native missing-store probes never create a file', () async {
     expect(await cache.read(key()), isNull);
     await cache.invalidateEventIfExists('!room:test', r'$event');

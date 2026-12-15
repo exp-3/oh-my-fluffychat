@@ -88,6 +88,7 @@ const cacheIndexes = <CacheStore, Map<String, List<String>>>{
 abstract interface class TranslationCacheTransaction {
   bool hasStore(CacheStore store);
   Future<CacheRow?> get(CacheStore store, String key);
+  Future<Map<String, CacheRow>> getMany(CacheStore store, Set<String> keys);
   Future<void> put(CacheStore store, CacheRow row);
   Future<void> delete(CacheStore store, String key);
 
