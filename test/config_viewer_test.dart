@@ -49,8 +49,10 @@ void main() {
   testWidgets('reset requires explicit confirmation', (tester) async {
     await AppSettings.imageMaxDimension.setItem(2048);
     const prompt = AppSettings.translationSystemPrompt;
+    const logOutput = AppSettings.translationLogOutputOnError;
     const customPrompt = 'Translate in a friendly tone.';
     await prompt.setItem(customPrompt);
+    await logOutput.setItem(true);
     await showSettings(tester);
     final resetButton = find.descendant(
       of: find.byType(AppBar),
@@ -69,6 +71,7 @@ void main() {
     expect(find.bySubtype<AlertDialog>(), findsNothing);
     expect(AppSettings.imageMaxDimension.value, 2048);
     expect(prompt.value, customPrompt);
+    expect(logOutput.value, isTrue);
 
     await tester.tap(resetButton);
     await tester.pumpAndSettle();
@@ -89,7 +92,30 @@ void main() {
     );
     expect(prompt.value, prompt.defaultValue);
     expect(AppSettings.store.containsKey(prompt.key), isFalse);
+    expect(logOutput.value, isFalse);
+    expect(AppSettings.store.containsKey(logOutput.key), isFalse);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('translation output logging is a searchable opt-in switch', (
+    tester,
+  ) async {
+    const setting = AppSettings.translationLogOutputOnError;
+    await showSettings(tester);
+    await tester.enterText(find.byType(TextField), setting.name);
+    await tester.pumpAndSettle();
+
+    final row = find.widgetWithText(SwitchListTile, setting.name);
+    expect(tester.widget<SwitchListTile>(row).value, isFalse);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(AppSettings.store.getBool(setting.key), isTrue);
+    expect(tester.widget<SwitchListTile>(row).value, isTrue);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(AppSettings.store.getBool(setting.key), isFalse);
   });
 
   testWidgets('invalid integer stays in the dialog and preserves the value', (
