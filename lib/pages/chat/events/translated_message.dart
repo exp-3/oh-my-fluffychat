@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
@@ -12,6 +13,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/event_checkbox_extension.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
+import 'package:fluffychat/utils/translation/translation_placeholder.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +22,7 @@ import 'package:matrix/matrix.dart';
 import 'html_message.dart';
 
 final _whitespacePattern = RegExp(r'\s+', unicode: true);
+const _messagePadding = EdgeInsets.symmetric(horizontal: 16, vertical: 8);
 
 bool _sameTextIgnoringWhitespace(String first, String second) =>
     first.replaceAll(_whitespacePattern, '') ==
@@ -38,8 +41,19 @@ String? _visibleTranslation(Event event, TranslationResultState state) {
   return translation;
 }
 
+bool _canReserveTranslationSpace(Event event) {
+  final runtime = TranslationRuntime.instance;
+  return runtime.displayMode == TranslationDisplayMode.bilingual &&
+      runtime.bilingualStyle != TranslationBilingualStyle.flip &&
+      runtime.shouldAutoTranslate(event) &&
+      AppSettings.translationPlaceholderMaxLines.value != 0 &&
+      AppSettings.translationPlaceholderScale.value != 0;
+}
+
 bool _needsTranslationPlaceholder(TranslationResultState state, bool waiting) =>
-    state.translation == null && waiting;
+    waiting &&
+    state.translation == null &&
+    state.status != TranslationStatus.failed;
 
 @visibleForTesting
 String translationHtmlForEvent(Event event, String translation) {
@@ -68,11 +82,40 @@ Color _translationTextColor(
   TranslationBilingualColor.muted => textColor.withAlpha(170),
 };
 
-int _placeholderLineCount(int count) => count < 1
-    ? 1
-    : count > 5
-    ? 5
-    : count;
+bool _useFoldedLineCount(Event event) =>
+    event.isRichMessage &&
+    AppSettings.renderHtml.value &&
+    event.fileDescription == null;
+
+// Capture the width before the outermost IntrinsicWidth. LayoutBuilder cannot
+// answer the intrinsic queries of a reply containing a translated message.
+class _MeasureTranslationWidth extends StatelessWidget {
+  final Widget child;
+
+  const _MeasureTranslationWidth({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    if (_TranslationWidth.maybeOf(context) != null) return child;
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _TranslationWidth(width: constraints.maxWidth, child: child),
+    );
+  }
+}
+
+class _TranslationWidth extends InheritedWidget {
+  final double width;
+
+  const _TranslationWidth({required this.width, required super.child});
+
+  static double? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TranslationWidth>()?.width;
+
+  @override
+  bool updateShouldNotify(_TranslationWidth oldWidget) =>
+      width != oldWidget.width;
+}
 
 class _OriginalMessageLayout extends InheritedWidget {
   final ValueNotifier<int> foldedLines;
@@ -162,14 +205,16 @@ class _TranslationBubbleState extends State<TranslationBubble> {
           );
         }
         runtime.scheduleRestoreEvent(event);
-        final waiting = runtime.waitingForEvent(event);
+        final waiting = _canReserveTranslationSpace(event)
+            ? runtime.waitingForEvent(event)
+            : null;
         return AnimatedBuilder(
           animation: Listenable.merge([state, waiting]),
           builder: (context, _) {
             final translation = _visibleTranslation(event, state.value);
             final placeholder = _needsTranslationPlaceholder(
               state.value,
-              waiting.value,
+              waiting?.value == true,
             );
             if (translation == null && !placeholder) return child;
             final colorScheme = Theme.of(context).colorScheme;
@@ -180,9 +225,14 @@ class _TranslationBubbleState extends State<TranslationBubble> {
             );
             const padding = EdgeInsets.symmetric(horizontal: 16, vertical: 4);
             final translatedContent = translation == null
-                ? Padding(
-                    padding: padding,
-                    child: _TranslationPlaceholder(foldedLines: _foldedLines),
+                ? _MeasureTranslationWidth(
+                    child: Padding(
+                      padding: padding,
+                      child: _TranslationPlaceholder(
+                        event: event,
+                        foldedLines: _foldedLines,
+                      ),
+                    ),
                   )
                 : _TranslationHtml(
                     event: event,
@@ -256,7 +306,7 @@ class MessageBubbleContent extends StatelessWidget {
             runtime.displayMode == TranslationDisplayMode.bilingual &&
             runtime.bilingualStyle == TranslationBilingualStyle.duotone &&
             runtime.canTranslateEvent(event);
-        return IntrinsicWidth(
+        final content = IntrinsicWidth(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: stretch
@@ -272,6 +322,11 @@ class MessageBubbleContent extends StatelessWidget {
             ],
           ),
         );
+        if (!_canReserveTranslationSpace(event) ||
+            runtime.bilingualStyle == TranslationBilingualStyle.outside) {
+          return content;
+        }
+        return _MeasureTranslationWidth(child: content);
       },
     );
   }
@@ -361,18 +416,19 @@ class _TranslatedMessageState extends State<TranslatedMessage> {
         if (!runtime.canTranslateEvent(widget.event)) return original;
         runtime.scheduleRestoreEvent(widget.event);
         final state = runtime.stateForEvent(widget.event);
-        final waiting = runtime.waitingForEvent(widget.event);
+        final waiting = _canReserveTranslationSpace(widget.event)
+            ? runtime.waitingForEvent(widget.event)
+            : null;
         return AnimatedBuilder(
           animation: Listenable.merge([state, waiting]),
           builder: (context, _) {
             final layout = _OriginalMessageLayout.maybeOf(context);
             final result = state.value;
             final translation = _visibleTranslation(widget.event, result);
-            final showBoth =
-                runtime.displayMode == TranslationDisplayMode.bilingual &&
-                runtime.bilingualStyle != TranslationBilingualStyle.flip;
-            final placeholder =
-                showBoth && _needsTranslationPlaceholder(result, waiting.value);
+            final placeholder = _needsTranslationPlaceholder(
+              result,
+              waiting?.value == true,
+            );
             final showTranslation =
                 layout?.showOriginal != true &&
                 (translation != null || placeholder);
@@ -392,31 +448,31 @@ class _TranslatedMessageState extends State<TranslatedMessage> {
                     foldedLines: layout?.foldedLines ?? _foldedLines,
                   )
                 : original;
-            if (result.status != TranslationStatus.loading &&
-                result.status != TranslationStatus.failed) {
-              return content;
-            }
+            final loading = result.status == TranslationStatus.loading;
+            final failed = result.status == TranslationStatus.failed;
+            if (!placeholder && !loading && !failed) return content;
             return Stack(
               fit: StackFit.passthrough,
               children: [
                 content,
-                Positioned(
-                  top: 4,
-                  right: 4,
-                  child: result.status == TranslationStatus.loading
-                      ? const SizedBox.square(
-                          dimension: 12,
-                          child: CircularProgressIndicator(strokeWidth: 1.5),
-                        )
-                      : Tooltip(
-                          message: L10n.of(context).translationFailed,
-                          child: Icon(
-                            Icons.translate_outlined,
-                            size: 14,
-                            color: Theme.of(context).colorScheme.error,
+                if (loading || failed)
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: loading
+                        ? const SizedBox.square(
+                            dimension: 12,
+                            child: CircularProgressIndicator(strokeWidth: 1.5),
+                          )
+                        : Tooltip(
+                            message: L10n.of(context).translationFailed,
+                            child: Icon(
+                              Icons.translate_outlined,
+                              size: 14,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
                           ),
-                        ),
-                ),
+                  ),
               ],
             );
           },
@@ -455,8 +511,7 @@ class _TranslatedContent extends StatelessWidget {
     required this.foldedLines,
   });
 
-  void _updateFoldedLines(int count) =>
-      foldedLines.value = _placeholderLineCount(count);
+  void _updateFoldedLines(int count) => foldedLines.value = count;
 
   @override
   Widget build(BuildContext context) {
@@ -480,6 +535,7 @@ class _TranslatedContent extends StatelessWidget {
     }
     final outside = bilingualStyle == TranslationBilingualStyle.outside;
     final glow = bilingualStyle == TranslationBilingualStyle.glow;
+    final measureLines = translation == null && _useFoldedLineCount(event);
     final original = _OriginalTranslation(
       event: event,
       originalHtml: originalHtml,
@@ -489,9 +545,9 @@ class _TranslatedContent extends StatelessWidget {
       originalFontSize: originalFontSize,
       timeline: timeline,
       padding: outside
-          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
-          : EdgeInsets.fromLTRB(16, 8, 16, glow ? 3 : 4),
-      onFoldedLineCountChanged: translation == null ? _updateFoldedLines : null,
+          ? _messagePadding
+          : _messagePadding.copyWith(bottom: glow ? 3 : 4),
+      onFoldedLineCountChanged: measureLines ? _updateFoldedLines : null,
     );
     if (outside) return original;
     final backgroundColor = textColor.withAlpha(38);
@@ -514,11 +570,15 @@ class _TranslatedContent extends StatelessWidget {
     final background = bilingualStyle == TranslationBilingualStyle.background;
     final translationPadding = background
         ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
-        : EdgeInsets.fromLTRB(16, glow ? 3 : 4, 16, 8);
+        : _messagePadding.copyWith(top: glow ? 3 : 4);
     final translatedContent = translation == null
         ? Padding(
             padding: translationPadding,
-            child: _TranslationPlaceholder(foldedLines: foldedLines),
+            child: _TranslationPlaceholder(
+              event: event,
+              foldedLines: foldedLines,
+              originalFontSize: originalFontSize,
+            ),
           )
         : _TranslationHtml(
             event: event,
@@ -531,7 +591,7 @@ class _TranslatedContent extends StatelessWidget {
             padding: translationPadding,
           );
     const backgroundInset = 8.0;
-    return IntrinsicWidth(
+    final content = IntrinsicWidth(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -566,33 +626,81 @@ class _TranslatedContent extends StatelessWidget {
         ],
       ),
     );
+    return translation == null
+        ? _MeasureTranslationWidth(child: content)
+        : content;
   }
 }
 
-class _TranslationPlaceholder extends StatelessWidget {
+class _TranslationPlaceholder extends StatefulWidget {
+  final Event event;
   final ValueNotifier<int> foldedLines;
+  final double originalFontSize;
 
-  const _TranslationPlaceholder({required this.foldedLines});
+  const _TranslationPlaceholder({
+    required this.event,
+    required this.foldedLines,
+    this.originalFontSize = AppConfig.messageFontSize,
+  });
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<int>(
-    valueListenable: foldedLines,
-    builder: (context, count, _) => ExcludeSemantics(
-      key: const ValueKey('translation-placeholder'),
-      child: IgnorePointer(
-        child: SelectionContainer.disabled(
-          child: SizedBox(
-            width: 0,
-            child: Text(
-              List.filled(_placeholderLineCount(count), ' ').join('\n'),
-              softWrap: false,
-              style: const TextStyle(fontSize: AppConfig.messageFontSize),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
+  State<_TranslationPlaceholder> createState() =>
+      _TranslationPlaceholderState();
+}
+
+class _TranslationPlaceholderState extends State<_TranslationPlaceholder> {
+  TranslationPlaceholderLayout? _lastLayout;
+  SizedBox? _space;
+
+  @override
+  Widget build(BuildContext context) {
+    final event = widget.event;
+    final caption = event.fileDescription;
+    final rich = _useFoldedLineCount(event);
+    late final body = caption ?? event.calcUnlocalizedBody(hideReply: true);
+    late final text = event.messageType == MessageTypes.Emote
+        ? '* $body'
+        : body;
+    final width = _TranslationWidth.maybeOf(context)!;
+    final available = width.isFinite ? width : FluffyThemes.columnWidth * 1.5;
+    final scale = AppSettings.translationPlaceholderScale.value;
+    final maxLines = AppSettings.translationPlaceholderMaxLines.value;
+    final style = DefaultTextStyle.of(
+      context,
+    ).style.copyWith(fontSize: AppConfig.messageFontSize);
+    return ValueListenableBuilder<int>(
+      valueListenable: widget.foldedLines,
+      builder: (context, lines, _) {
+        final layout = (
+          text: rich ? null : text,
+          foldedLines: rich ? lines : 1,
+          style: style,
+          originalFontSize: widget.originalFontSize,
+          scaler: MediaQuery.textScalerOf(context),
+          direction: Directionality.of(context),
+          locale: Localizations.maybeLocaleOf(context),
+          width: math.max(1.0, available - _messagePadding.horizontal),
+          previewLines: caption == null
+              ? AppSettings.messagePreviewMaxLines.value
+              : 0,
+          scale: scale.isFinite && scale >= 0 ? scale : 1.0,
+          maxLines: maxLines < 0 ? 5 : maxLines,
+        );
+        if (layout != _lastLayout) {
+          final height = translationPlaceholderHeight(layout);
+          _lastLayout = layout;
+          if (height != _space?.height) {
+            _space = SizedBox(
+              key: const ValueKey('translation-placeholder'),
+              width: 0,
+              height: height,
+            );
+          }
+        }
+        return _space!;
+      },
+    );
+  }
 }
 
 class _OriginalTranslation extends StatelessWidget {
@@ -614,7 +722,7 @@ class _OriginalTranslation extends StatelessWidget {
     required this.linkColor,
     required this.originalFontSize,
     required this.timeline,
-    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    this.padding = _messagePadding,
     this.onFoldedLineCountChanged,
   });
 
@@ -666,7 +774,7 @@ class _TranslationHtml extends StatelessWidget {
     required this.linkColor,
     required this.fontSize,
     required this.timeline,
-    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    this.padding = _messagePadding,
     this.textShadows,
     this.onFoldedLineCountChanged,
   });

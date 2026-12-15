@@ -125,6 +125,17 @@ class ChatController extends State<ChatPageWithRoom>
   late Client sendingClient;
 
   Timeline? timeline;
+  final _translationPrefetch = TranslationTimelinePrefetch(
+    TranslationRuntime.instance,
+  );
+
+  void _prefetchTranslations({String? priorityEventId}) {
+    final current = timeline;
+    if (!mounted || current == null) return;
+    unawaited(
+      _translationPrefetch.update(current, priorityEventId: priorityEventId),
+    );
+  }
 
   EventId? activeThreadId;
 
@@ -305,6 +316,7 @@ class ChatController extends State<ChatPageWithRoom>
     }
     Logs().v('Requesting history...');
     await timeline.requestHistory(historyCount: _loadHistoryCount);
+    if (timeline == this.timeline) _prefetchTranslations();
   }
 
   Future<void> requestFuture() async {
@@ -335,6 +347,7 @@ class ChatController extends State<ChatPageWithRoom>
     }
 
     await timeline.requestFuture(historyCount: _loadHistoryCount);
+    if (timeline == this.timeline) _prefetchTranslations();
 
     if (mounted && this.timeline == timeline && mostRecentEvent != null) {
       setReadMarker(eventId: mostRecentEvent.eventId);
@@ -569,6 +582,7 @@ class ChatController extends State<ChatPageWithRoom>
       if (readMarkerEventId.isNotEmpty && readMarkerEventIndex == -1) {
         try {
           await timeline?.requestHistory(historyCount: _loadHistoryCount);
+          _prefetchTranslations(priorityEventId: readMarkerEventId);
         } catch (e, s) {
           // Best effort only. We show the scroll up banner instead.
           Logs().w('Unable to request history to find read marker', e, s);
@@ -622,6 +636,7 @@ class ChatController extends State<ChatPageWithRoom>
 
   void updateView() {
     if (!mounted) return;
+    _prefetchTranslations();
     setReadMarker();
     // Once the timeline is live again and the user is at the bottom, remove
     // the split so that new events show up at the bottom of the screen:
@@ -649,6 +664,7 @@ class ChatController extends State<ChatPageWithRoom>
     }
     try {
       timeline?.cancelSubscriptions();
+      unawaited(_translationPrefetch.update(null));
       timeline =
           widget.timeline ??
           await room.getTimeline(
@@ -665,6 +681,10 @@ class ChatController extends State<ChatPageWithRoom>
         _showScrollUpMaterialBanner(eventContextId!);
       }
     }
+    if (!mounted) return;
+    _prefetchTranslations(
+      priorityEventId: eventContextId ?? widget.eventId ?? readMarkerEventId,
+    );
     timeline!.requestKeys(onlineKeyBackupOnly: false);
     if (room.markedUnread) room.markUnread(false);
 
@@ -762,6 +782,7 @@ class ChatController extends State<ChatPageWithRoom>
 
   @override
   void dispose() {
+    _translationPrefetch.dispose();
     timeline?.cancelSubscriptions();
     timeline = null;
     _storeInputTimeoutTimer?.cancel();
@@ -1519,6 +1540,7 @@ class ChatController extends State<ChatPageWithRoom>
         scrollToEventIdMarker = eventId;
       });
     }
+    _prefetchTranslations(priorityEventId: eventId);
     await scrollController.scrollToIndex(
       eventIndex,
       duration: FluffyThemes.animationDuration,

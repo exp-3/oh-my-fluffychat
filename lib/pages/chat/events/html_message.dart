@@ -677,7 +677,6 @@ class _CollapsibleText extends StatefulWidget {
 class _CollapsibleTextState extends State<_CollapsibleText> {
   bool _expanded = false;
   int? _cutoff;
-  bool _measured = false;
   int? _foldedLineCount;
 
   @override
@@ -687,7 +686,6 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
         oldWidget.maxLines != widget.maxLines ||
         oldWidget.style != widget.style) {
       _cutoff = null;
-      _measured = false;
       _foldedLineCount = null;
     }
     final foldedLineCount = _foldedLineCount;
@@ -705,11 +703,8 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
   }
 
   void _updateCutoff(int? cutoff) {
-    if (!mounted || (_measured && _cutoff == cutoff)) return;
-    setState(() {
-      _measured = true;
-      _cutoff = cutoff;
-    });
+    if (!mounted || _cutoff == cutoff) return;
+    setState(() => _cutoff = cutoff);
   }
 
   void _updateFoldedLineCount(int count) {

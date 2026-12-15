@@ -12,6 +12,7 @@ import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../file_description.dart';
+import '../platform_infos.dart';
 import 'translation_api_client.dart';
 import 'translation_batcher.dart';
 import 'translation_cache.dart';
@@ -22,6 +23,8 @@ import 'translation_preferences.dart';
 import 'translation_roaming.dart';
 import 'translation_roaming_upload.dart';
 
+part 'translation_timeline_prefetch.dart';
+
 typedef TranslationRoamingServiceFactory =
     TranslationRoamingService Function(
       TranslationRoamingConfig config,
@@ -31,6 +34,7 @@ typedef TranslationRoamingServiceFactory =
 typedef _RoamingResult = ({
   int revision,
   int roamingRevision,
+  TranslationCacheKey owner,
   int order,
   TranslationResultState result,
 });
@@ -62,10 +66,13 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   static final TranslationRuntime instance = TranslationRuntime._();
   static const promptRevision = 2;
 
-  TranslationRuntime._();
+  final bool _mobile;
+
+  TranslationRuntime._() : _mobile = PlatformInfos.isMobile;
 
   @visibleForTesting
-  TranslationRuntime.forTesting();
+  TranslationRuntime.forTesting({bool? mobile})
+    : _mobile = mobile ?? PlatformInfos.isMobile;
 
   TranslationPreferences? _preferences;
   TranslationCache? _cache;
@@ -88,8 +95,23 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   final Map<String, ValueNotifier<TranslationResultState>> _states = {};
   final Map<String, _TranslationWaiting> _waiting = {};
   final Map<String, ({int revision, Object token})> _scheduledRestores = {};
-  final Map<String, ({int revision, bool forced, Future<String?> future})>
-  _inFlight = {};
+  final _inFlight =
+      <
+        String,
+        ({
+          int revision,
+          bool forced,
+          TranslationCacheKey owner,
+          Future<String?> future,
+        })
+      >{};
+  final _byContent = <String, Set<String>>{};
+  final _bySource = <(String, String), Set<String>>{};
+  final _byEvent = <(String, String), Set<String>>{};
+  final _blockedEvents = <(String, String), int>{};
+  final _prefetches = <TranslationTimelinePrefetch>{};
+  final _prefetchOwners = <String, Set<TranslationTimelinePrefetch>>{};
+  final _reading = <String, Future<TranslationCacheLookup>>{};
   final Map<String, TranslationCacheKey> _observed = {};
   final Map<String, Future<TranslationCacheLookup>> _cacheReads = {};
   final Map<String, int> _requestOrders = {};
@@ -227,13 +249,20 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     session = TranslationRoamingUploadSession(
       cache: cache,
       resolveSource: (userId, roomId, eventId) async {
-        if (!isCurrent() || roamingUploadRoom(userId, roomId) == null) {
+        if (!isCurrent() ||
+            _blockedEvents.containsKey((roomId, eventId)) ||
+            roamingUploadRoom(userId, roomId) == null) {
           return TranslationLocalSource.unavailable;
         }
         final source = await _localSource(userId, roomId, eventId);
-        return isCurrent() && roamingUploadRoom(userId, roomId) != null
-            ? source
-            : TranslationLocalSource.unavailable;
+        final root = source.originalEventId;
+        if (!isCurrent() ||
+            _blockedEvents.containsKey((roomId, eventId)) ||
+            (root != null && _blockedEvents.containsKey((roomId, root))) ||
+            roamingUploadRoom(userId, roomId) == null) {
+          return TranslationLocalSource.unavailable;
+        }
+        return source;
       },
       service: _roamingFactory(settings.config, settings.secrets),
       lifecycle: this,
@@ -578,6 +607,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     final decrypted = client.onDecryptedTimelineEvent.stream.listen((event) {
       if (client.getRoomById(event.room.id) == null) return;
       _trackSafetyFuture(_handleTimelineEvent(event));
+      for (final prefetch in _prefetches) {
+        prefetch._refresh(roomId: event.room.id);
+      }
     });
     // ignore: cancel_subscriptions
     final sync = client.onSync.stream.listen((update) {
@@ -615,6 +647,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> detachLoggedOutClient(Client client) async {
+    for (final prefetch in _prefetches) {
+      prefetch._detachClient(client);
+    }
     final userId = _clientUserIds.remove(client) ?? client.userID;
     final roomIds = {
       ...?_knownClientRoomIds.remove(client),
@@ -1086,6 +1121,14 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         event.room.client.userID == null) {
       return false;
     }
+    if (_blockedEvents.isNotEmpty) {
+      final roomId = event.room.id;
+      if (_blockedEvents.containsKey((roomId, event.eventId))) return false;
+      final root = _originalId(event);
+      if (root != null && _blockedEvents.containsKey((roomId, root))) {
+        return false;
+      }
+    }
     final replacement = _replacementEvent(event);
     if (_isMediaEvent(replacement)) {
       return replacement.fileDescription?.trim().isNotEmpty == true;
@@ -1154,8 +1197,29 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   ValueListenable<TranslationResultState> stateForEvent(Event event) {
     if (!canTranslateEvent(event)) return _disabledState;
     final key = _stateKey(event);
-    _observed[key] = _cacheKey(event, sourceForEvent(event));
-    final contentKey = _contentKey(_observed[key]!);
+    // A visible or explicitly requested message now owns its own state.
+    final owners = _prefetchOwners.remove(key);
+    if (owners != null) {
+      for (final owner in owners) {
+        owner._owned.remove(key);
+      }
+    }
+    return _observe(event, key);
+  }
+
+  ValueNotifier<TranslationResultState> _observe(Event event, String key) {
+    final existing = _states[key];
+    if (existing != null) return existing;
+    final observed = _cacheKey(event, sourceForEvent(event));
+    _observed[key] = observed;
+    final contentKey = _contentKey(observed);
+    _byContent.putIfAbsent(contentKey, () => {}).add(key);
+    _bySource
+        .putIfAbsent((observed.source, observed.targetLanguage), () => {})
+        .add(key);
+    for (final eventId in {observed.eventId, ?observed.originalEventId}) {
+      _byEvent.putIfAbsent((observed.roomId, eventId), () => {}).add(key);
+    }
     final restored = _roamingResults[contentKey];
     final current =
         restored != null &&
@@ -1164,7 +1228,20 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
             restored.order == _requestOrders[contentKey]
         ? restored.result
         : TranslationResultState.idle;
-    return _states.putIfAbsent(key, () => ValueNotifier(current));
+    return _states[key] = ValueNotifier(current);
+  }
+
+  Future<TranslationCacheLookup> _readLocal(
+    String id,
+    TranslationCacheKey key,
+  ) {
+    return _cacheReads.putIfAbsent(id, () {
+      final read = cache.lookup(key);
+      _reading[id] = read;
+      return read.whenComplete(() {
+        if (identical(_reading[id], read)) _reading.remove(id);
+      });
+    });
   }
 
   ValueListenable<bool> waitingForEvent(Event event) {
@@ -1178,10 +1255,15 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
 
   void scheduleRestoreEvent(Event event) {
     if (!canTranslateEvent(event)) return;
-    stateForEvent(event);
+    final state = stateForEvent(event);
     final key = _stateKey(event);
     final revision = _revision;
     if (_scheduledRestores[key]?.revision == revision) return;
+    if (state.value.status == TranslationStatus.translated &&
+        _cacheReads.containsKey(key) &&
+        !_roamingResults.containsKey(_contentKey(_observed[key]!))) {
+      return;
+    }
     final waiting = _waiting.putIfAbsent(
       _contentKey(_observed[key]!),
       _TranslationWaiting.new,
@@ -1213,12 +1295,20 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     key.messageType,
   ]);
 
+  bool _isObserved(TranslationCacheKey key) =>
+      _byEvent[(key.roomId, key.eventId)]?.any(
+        (id) => identical(_observed[id], key),
+      ) ==
+      true;
+
   bool _displayTaskValid(Event event, TranslationCacheKey key) =>
       canTranslateEvent(event) &&
       event.room.client.isLogged() &&
       event.room.membership == Membership.join &&
+      _isObserved(key) &&
       event.room.client.userID == key.userId &&
       event.eventId == key.eventId &&
+      _originalId(event) == key.originalEventId &&
       sourceForEvent(event) == key.source &&
       event.messageType == key.messageType &&
       _sourceLanguageForRoom(event.room) == key.sourceLanguage &&
@@ -1258,23 +1348,20 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   }) async {
     if (!canTranslateEvent(event)) return null;
     final state = stateForEvent(event) as ValueNotifier<TranslationResultState>;
-    final key = _observed[_stateKey(event)]!;
+    final id = _stateKey(event);
+    final key = _observed[id]!;
     final contentKey = _contentKey(key);
     final taskRevision = _revision;
     final previous = state.value.translation;
     final force = manual && (forceRefresh ?? previous != null);
     final joining = _inFlight[contentKey];
-    if (manual && joining == null) {
+    if (manual && joining == null && !_reading.containsKey(id)) {
       // Let a deliberate retry recover from temporarily unavailable storage.
-      _cacheReads.remove(_stateKey(event));
+      _cacheReads.remove(id);
     }
     // Read once per loaded message/revision. Every alias records a reference,
     // including misses that might be translated by an in-flight request.
-    final lookupFuture = _cacheReads.putIfAbsent(
-      _stateKey(event),
-      () => cache.lookup(key),
-    );
-    final cached = await lookupFuture;
+    final cached = await _readLocal(id, key);
     if (!_displayTaskValid(event, key) || taskRevision != _revision) {
       return null;
     }
@@ -1294,9 +1381,23 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       if (state.value.translation == null && cached.translation != null) {
         state.value = TranslationResultState.refreshing(cached.translation!);
       }
-      final result = await pending.future;
+      String? result;
+      try {
+        result = await pending.future;
+      } catch (_) {
+        // The source request can be revoked while this alias remains valid.
+        if (taskRevision != _revision ||
+            !_displayTaskValid(event, key) ||
+            _isObserved(pending.owner)) {
+          rethrow;
+        }
+        return translateEvent(event, manual: manual, forceRefresh: force);
+      }
       if (taskRevision != _revision || !_displayTaskValid(event, key)) {
         return null;
+      }
+      if (result == null && !_isObserved(pending.owner)) {
+        return translateEvent(event, manual: manual, forceRefresh: force);
       }
       if (result == null && manual) {
         // The automatic miss may have completed while this alias registered
@@ -1344,6 +1445,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     _inFlight[contentKey] = (
       revision: taskRevision,
       forced: force,
+      owner: key,
       future: operation,
     );
     try {
@@ -1356,10 +1458,8 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _publish(String contentKey, TranslationResultState result) {
-    for (final entry in _observed.entries) {
-      if (_contentKey(entry.value) == contentKey) {
-        _states[entry.key]?.value = result;
-      }
+    for (final id in _byContent[contentKey]?.toList() ?? const <String>[]) {
+      _states[id]?.value = result;
     }
   }
 
@@ -1396,6 +1496,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
           _roamingResults[contentKey] = (
             revision: taskRevision,
             roamingRevision: roamingRevision,
+            owner: key,
             order: order,
             result: result,
           );
@@ -1496,12 +1597,11 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         _roamingResults.remove(contentKey);
       }
       // Never let a late save erase a newer result from a deliberate refresh.
-      for (final entry in _observed.entries) {
-        if (_contentKey(entry.value) != contentKey) continue;
-        final state = _states[entry.key];
+      for (final id in _byContent[contentKey]?.toList() ?? const <String>[]) {
+        final state = _states[id];
         if (state != null && identical(state.value, result)) {
           state.value = TranslationResultState.idle;
-          _cacheReads.remove(entry.key);
+          _cacheReads.remove(id);
         }
       }
     } catch (_) {
@@ -1510,14 +1610,13 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _forgetCacheReads(TranslationCacheKey key) {
-    final identity = jsonEncode(key.identity(key.source));
-    for (final entry in _observed.entries) {
-      if (jsonEncode(entry.value.identity(entry.value.source)) != identity) {
-        continue;
-      }
-      _cacheReads.remove(entry.key);
-      final state = _states[entry.key];
-      if (_contentKey(entry.value) != _contentKey(key) &&
+    final ids = _bySource[(key.source, key.targetLanguage)];
+    if (ids == null) return;
+    final contentKey = _contentKey(key);
+    for (final id in ids.toList()) {
+      _cacheReads.remove(id);
+      final state = _states[id];
+      if (_byContent[contentKey]?.contains(id) != true &&
           state != null &&
           state.value.status != TranslationStatus.loading) {
         state.value = TranslationResultState.idle;
@@ -1650,11 +1749,11 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       provider.id,
       isStillValid: isStillValid,
     );
+    _ensureBatchValid(key, isStillValid);
     if (apiKey == null || apiKey.trim().isEmpty) {
       if (isStillValid()) Logs().w('[Translation] Provider API key missing');
       throw StateError('Translation provider has no API key');
     }
-    _ensureBatchValid(key, isStillValid);
     final currentProvider = _activeProvider;
     if (currentProvider == null ||
         !_sameProviderConfiguration(provider, currentProvider) ||
@@ -1670,22 +1769,146 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  Future<void> invalidateEventIfExists(String roomId, String eventId) async {
-    final affected = _observed.entries
-        .where(
-          (entry) =>
-              entry.value.roomId == roomId &&
-              (entry.value.eventId == eventId ||
-                  entry.value.originalEventId == eventId),
-        )
-        .toList();
-    for (final entry in affected) {
-      _observed.remove(entry.key);
+  void _removeState(String id) {
+    // Each observation is also a generation token. A replacement for the same
+    // event ID must never accept late work belonging to the old observation.
+    final key = _observed.remove(id);
+    if (key == null) return;
+    final state = _states.remove(id);
+    _cacheReads.remove(id);
+    _reading.remove(id);
+    _scheduledRestores.remove(id);
+    _roamingSaveRequests.remove(id);
+    final owners = _prefetchOwners.remove(id);
+    if (owners != null) {
+      for (final owner in owners) {
+        owner._owned.remove(id);
+      }
     }
-    // Discard obsolete snapshots, every displayed result and queued request
-    // before awaiting any database operation.
-    _bumpRevision(clearPending: true, clearStates: true);
-    await cache.invalidateEventIfExists(roomId, eventId);
+    for (final eventId in {key.eventId, ?key.originalEventId}) {
+      final event = (key.roomId, eventId);
+      final ids = _byEvent[event]!;
+      ids.remove(id);
+      if (ids.isEmpty) _byEvent.remove(event);
+    }
+    final source = (key.source, key.targetLanguage);
+    final sources = _bySource[source]!;
+    sources.remove(id);
+    if (sources.isEmpty) _bySource.remove(source);
+    final content = _contentKey(key);
+    final aliases = _byContent[content]!;
+    aliases.remove(id);
+    if (identical(_roamingResults[content]?.owner, key)) {
+      _roamingResults.remove(content);
+    }
+    if (aliases.isEmpty) _byContent.remove(content);
+    if (aliases.isEmpty || identical(_inFlight[content]?.owner, key)) {
+      _inFlight.remove(content);
+      _requestOrders.remove(content);
+      _manualRequests.remove(content);
+      _waiting.remove(content)?.clear();
+      for (final alias in aliases.toList()) {
+        final other = _states[alias];
+        if (other == null || other.value.status != TranslationStatus.loading) {
+          continue;
+        }
+        final previous = other.value.translation;
+        other.value = previous == null
+            ? TranslationResultState.idle
+            : TranslationResultState.translated(previous);
+        _scheduledRestores.remove(alias);
+      }
+    }
+    state?.value = TranslationResultState.idle;
+  }
+
+  Future<void> invalidateEventIfExists(String roomId, String eventId) =>
+      _invalidateChain(roomId, eventId);
+
+  Future<void> _invalidateChain(
+    String roomId,
+    String targetId, {
+    Room? room,
+    String? editId,
+  }) async {
+    final blocked = <String>{};
+    void block(Iterable<String> ids) {
+      final added = ids.where(blocked.add).toSet();
+      if (added.isEmpty) return;
+      for (final id in added) {
+        final key = (roomId, id);
+        _blockedEvents[key] = (_blockedEvents[key] ?? 0) + 1;
+      }
+      final affected = <String>{
+        for (final id in added) ...?_byEvent[(roomId, id)],
+      };
+      for (final id in affected) {
+        _removeState(id);
+      }
+    }
+
+    var root = targetId;
+    if (room != null && editId == null) {
+      final lookup = jsonEncode([room.client.userID, roomId, targetId]);
+      root = _originalEventIds[lookup] ?? targetId;
+    }
+    for (final id in _byEvent[(roomId, targetId)] ?? const <String>{}) {
+      final key = _observed[id]!;
+      if (key.eventId != targetId || key.originalEventId == null) continue;
+      root = key.originalEventId!;
+      break;
+    }
+    block({
+      targetId,
+      root,
+      ?editId,
+      ...?_knownEditChains['$roomId\u0000$root'],
+    });
+    try {
+      notifyListeners();
+      await cache.invalidateEventIfExists(roomId, targetId);
+      if (room != null && editId == null && root == targetId) {
+        try {
+          final target = await room.client.database.getEventById(
+            EventId(targetId),
+            room,
+          );
+          if (target?.relationshipType == RelationshipTypes.edit) {
+            root = target!.relationshipEventId ?? targetId;
+            block({root, ...?_knownEditChains['$roomId\u0000$root']});
+          }
+        } catch (_) {
+          // Persisted references still invalidate the direct target.
+        }
+      }
+      if (room != null) {
+        final chainKey = '$roomId\u0000$root';
+        final edits = _knownEditChains.putIfAbsent(chainKey, () => {});
+        edits.addAll(await _locallyKnownEditIds(room, root));
+        if (editId != null) edits.add(editId);
+        block(edits);
+        if (editId == null) edits.remove(targetId);
+      }
+      for (final id in blocked) {
+        if (id != targetId) await cache.invalidateEventIfExists(roomId, id);
+      }
+    } finally {
+      for (final id in blocked) {
+        final key = (roomId, id);
+        final count = _blockedEvents[key]! - 1;
+        if (count == 0) {
+          _blockedEvents.remove(key);
+          continue;
+        }
+        _blockedEvents[key] = count;
+      }
+      if (!_disposed) {
+        for (final prefetch in _prefetches) {
+          prefetch._refresh(roomId: roomId);
+        }
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> invalidateRoomUnlessLocallyReferenced(
@@ -1694,6 +1917,11 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     bool invalidateRuntime = true,
   }) async {
     if (invalidateRuntime) {
+      if (excludingClient != null) {
+        for (final prefetch in _prefetches) {
+          prefetch._detachClient(excludingClient, roomId: roomId);
+        }
+      }
       _clearRoomStates(roomId);
       _bumpRevision(clearPending: true, clearStates: false);
     }
@@ -1733,11 +1961,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         .map((entry) => entry.key)
         .toSet();
     for (final key in keys) {
-      _states.remove(key)?.value = TranslationResultState.idle;
-      _waiting[_contentKey(_observed[key]!)]?.clear();
-      _observed.remove(key);
-      _cacheReads.remove(key);
-      _scheduledRestores.remove(key);
+      _removeState(key);
     }
     _knownEditChains.removeWhere((key, _) => key.startsWith('$roomId\u0000'));
     _originalEventIds.removeWhere(
@@ -1844,7 +2068,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _recheckExternalCache();
+    if (!_mobile && state == AppLifecycleState.resumed) {
+      _recheckExternalCache();
+    }
   }
 
   Future<void> _handleTimelineEvent(Event event) async {
@@ -1858,9 +2084,15 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     // Another tab can have a request in flight before the first database is
     // created. Invalidate its runtime even when this context has no store.
     cache.backend.signalInvalidation();
-    final hasMemory = _observed.values.any(
-      (key) => key.roomId == event.room.id,
-    );
+    final target = event.type == EventTypes.Redaction
+        ? event.redacts
+        : event.relationshipEventId ?? event.eventId;
+    if (target == null) return;
+    final roomId = event.room.id;
+    final hasMemory =
+        _byEvent.containsKey((roomId, target)) ||
+        _byEvent.containsKey((roomId, event.eventId)) ||
+        (_enabled && _prefetches.any((item) => item._room?.id == roomId));
     if (!hasMemory) {
       try {
         if (!await cache.backend.exists()) return;
@@ -1868,65 +2100,13 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         /* Queue safety cleanup below. */
       }
     }
-    // Block translation while mappings for the edit chain are detached.
-    _safetyOperations++;
-    _bumpRevision(clearPending: true, clearStates: true);
-    try {
-      if (event.type == EventTypes.Redaction && event.redacts != null) {
-        final targetId = event.redacts!;
-        var originalId =
-            _originalEventIds[jsonEncode([
-              event.room.client.userID,
-              event.room.id,
-              targetId,
-            ])] ??
-            targetId;
-        await invalidateEventIfExists(event.room.id, targetId);
-        try {
-          final target = await event.room.client.database.getEventById(
-            targetId,
-            event.room,
-          );
-          if (target?.relationshipType == RelationshipTypes.edit) {
-            originalId = target!.relationshipEventId ?? targetId;
-            await invalidateEventIfExists(event.room.id, originalId);
-          }
-        } catch (_) {
-          /* Persisted references still invalidate the direct target. */
-        }
-        final chainKey = '${event.room.id}\u0000$originalId';
-        final relatedEditIds = {
-          ...?_knownEditChains.remove(chainKey),
-          ...await _locallyKnownEditIds(event.room, originalId),
-        };
-        for (final editId in relatedEditIds) {
-          await invalidateEventIfExists(event.room.id, editId);
-        }
-        for (final edits in _knownEditChains.values) {
-          edits.remove(targetId);
-        }
-      }
-      if (event.relationshipType == RelationshipTypes.edit) {
-        final originalId = event.relationshipEventId;
-        if (originalId != null) {
-          await invalidateEventIfExists(event.room.id, originalId);
-          final chainKey = '${event.room.id}\u0000$originalId';
-          final knownEdits = _knownEditChains.putIfAbsent(chainKey, () => {});
-          knownEdits.addAll(await _locallyKnownEditIds(event.room, originalId));
-          for (final editId in knownEdits) {
-            if (editId == event.eventId) continue;
-            await invalidateEventIfExists(event.room.id, editId);
-          }
-          knownEdits.add(event.eventId);
-        }
-        await invalidateEventIfExists(event.room.id, event.eventId);
-      }
-    } finally {
-      _safetyOperations--;
-      if (_safetyOperations == 0) {
-        _bumpRevision(clearPending: true, clearStates: true);
-      }
-    }
+    if (_disposed) return;
+    await _invalidateChain(
+      roomId,
+      target,
+      room: event.room,
+      editId: event.type == EventTypes.Redaction ? null : event.eventId,
+    );
   }
 
   TranslationLocalSource _localSourceForEvent(
@@ -1959,16 +2139,19 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       _sameProviderConfiguration(provider, _activeProvider!) &&
       canTranslateInput(room);
 
+  String? _originalId(Event event) =>
+      event.relationshipType == RelationshipTypes.edit
+      ? event.relationshipEventId
+      : _originalEventIds[jsonEncode([
+          event.room.client.userID,
+          event.room.id,
+          event.eventId,
+        ])];
+
   TranslationCacheKey _cacheKey(Event event, String source, {String? model}) =>
       TranslationCacheKey(
         userId: event.room.client.userID ?? '',
-        originalEventId: event.relationshipType == RelationshipTypes.edit
-            ? event.relationshipEventId
-            : _originalEventIds[jsonEncode([
-                event.room.client.userID,
-                event.room.id,
-                event.eventId,
-              ])],
+        originalEventId: _originalId(event),
         roomId: event.room.id,
         eventId: event.eventId,
         source: source,
@@ -1982,6 +2165,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     event.room.client.userID,
     event.room.id,
     event.eventId,
+    _originalId(event),
     sourceForEvent(event),
     event.messageType,
     _sourceLanguageForRoom(event.room),
@@ -2037,7 +2221,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         _providerMutationInProgress ||
         key.runtimeRevision != _revision ||
         !isStillValid()) {
-      throw StateError('Translation runtime changed');
+      throw TranslationBatchExpired();
     }
   }
 
@@ -2103,6 +2287,14 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       notifier.value = TranslationResultState.idle;
     }
     _states.clear();
+    _observed.clear();
+    _bySource.clear();
+    _byEvent.clear();
+    _byContent.clear();
+    _prefetchOwners.clear();
+    for (final prefetch in _prefetches) {
+      prefetch._owned.clear();
+    }
     _cacheReads.clear();
   }
 
@@ -2119,6 +2311,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     _clearWaiting();
     _roamingResults.clear();
     _roamingSaveRequests.clear();
+    _reading.clear();
     _cacheReads.clear();
     if (clearPending) {
       _batcher?.cancelPending();
@@ -2136,6 +2329,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     if (clearStates) _clearAllStates();
+    for (final prefetch in _prefetches) {
+      prefetch._refresh();
+    }
     notifyListeners();
   }
 
@@ -2143,6 +2339,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     _revision++;
+    for (final prefetch in _prefetches.toList()) {
+      prefetch.dispose();
+    }
     _scheduledRestores.clear();
     for (final waiting in _waiting.values) {
       waiting.dispose();
@@ -2165,7 +2364,14 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     for (final notifier in _states.values) {
       notifier.dispose();
     }
+    _states.clear();
     _observed.clear();
+    _prefetchOwners.clear();
+    _byContent.clear();
+    _bySource.clear();
+    _byEvent.clear();
+    _reading.clear();
+    _cacheReads.clear();
     _roamingResults.clear();
     _roamingSaveRequests.clear();
     _originalEventIds.clear();
