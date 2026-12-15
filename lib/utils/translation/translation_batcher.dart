@@ -81,6 +81,11 @@ typedef TranslationBatchSender =
       bool Function() isStillValid,
     );
 
+/// Raised before transport if a member expired while loading credentials.
+class TranslationBatchExpired extends StateError {
+  TranslationBatchExpired() : super('Translation runtime changed');
+}
+
 class TranslationBatcher {
   final TranslationBatchSender sender;
   final TranslationBatchSettings Function() settings;
@@ -188,7 +193,7 @@ class TranslationBatcher {
       for (var attempt = 0; attempt <= retries; attempt++) {
         try {
           if (!tasks.every((task) => task.isValid())) {
-            throw StateError('Translation task expired');
+            throw TranslationBatchExpired();
           }
           final taskIds = tasks.map((task) => task.requestId).toList();
           if (taskIds.toSet().length != taskIds.length) {
@@ -231,6 +236,16 @@ class TranslationBatcher {
           throw const TranslationProtocolException('Missing result ID');
         }
         task.completer.complete(value);
+      }
+    } on TranslationBatchExpired catch (error) {
+      final remaining = tasks.where((task) => task.isValid()).toList();
+      if (remaining.length == tasks.length) {
+        _completeError(tasks, error);
+        return;
+      }
+      _completeError(tasks.where((task) => !task.isValid()).toList(), error);
+      if (remaining.isNotEmpty) {
+        await _sendWithFallback(key, remaining, retries);
       }
     } on TranslationProtocolException catch (error) {
       if (tasks.length > 1) {

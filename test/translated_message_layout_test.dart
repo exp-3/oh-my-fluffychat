@@ -15,6 +15,7 @@ import 'package:fluffychat/utils/translation/translation_cache.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,10 +35,15 @@ void main() {
     (style) => style != TranslationBilingualStyle.flip,
   );
   late final _LayoutCache cache;
+  late final _LoadedL10nDelegate translations;
   final room = Room(id: RoomId('!layout:test'), client: _LayoutClient());
   var nextId = 0;
 
   setUpAll(() async {
+    // Load deferred resources before measuring the first frame of each bubble.
+    translations = _LoadedL10nDelegate(
+      await L10n.delegate.load(const Locale('en')),
+    );
     SharedPreferences.setMockInitialValues({
       'chat.fluffy.translation.enabled': true,
       'chat.fluffy.translation.privacy_accepted': true,
@@ -51,6 +57,14 @@ void main() {
 
   setUp(() async {
     await AppSettings.messagePreviewMaxLines.setItem(0);
+    await AppSettings.store.remove(AppSettings.translationPlaceholderScale.key);
+    await AppSettings.store.remove(
+      AppSettings.translationPlaceholderMaxLines.key,
+    );
+    await runtime.setScope(TranslationScope.allRooms);
+    if (runtime.roomControl(room).overrideValue != null) {
+      await runtime.setRoomTranslationOverride(room, null);
+    }
     await runtime.setBilingualColor(TranslationBilingualColor.tertiary);
   });
 
@@ -69,12 +83,14 @@ void main() {
     });
   }
 
-  _LayoutEvent event(String body, {bool own = false}) => _LayoutEvent(
-    room: room,
-    body: body,
-    eventId: EventId('layout-${nextId++}'),
-    senderId: UserId(own ? '@self:test' : '@sender:test'),
-  );
+  _LayoutEvent event(String body, {bool own = false, bool rich = false}) =>
+      _LayoutEvent(
+        room: room,
+        body: body,
+        eventId: EventId('layout-${nextId++}'),
+        senderId: UserId(own ? '@self:test' : '@sender:test'),
+        isRichMessage: rich,
+      );
 
   void setTranslation(Event event, String? translation) {
     final state =
@@ -103,24 +119,9 @@ void main() {
         .toList();
     return jsonEncode({
       'originalParagraphs': paragraphs(find.byType(HtmlMessage)),
-      'placeholderLines': tester
-          .widgetList<ValueListenableBuilder<int>>(
-            find.ancestor(
-              of: placeholder,
-              matching: find.byWidgetPredicate(
-                (widget) => widget is ValueListenableBuilder<int>,
-              ),
-            ),
-          )
-          .map((widget) => widget.valueListenable.value)
-          .toList(),
-      'placeholderText': tester
-          .widgetList<Text>(
-            find.descendant(of: placeholder, matching: find.byType(Text)),
-          )
-          .map((widget) => widget.data)
-          .toList(),
-      'placeholderParagraphs': paragraphs(placeholder),
+      'placeholderSize': tester.getSize(placeholder).toString(),
+      'scale': AppSettings.translationPlaceholderScale.value,
+      'maxLines': AppSettings.translationPlaceholderMaxLines.value,
     });
   }
 
@@ -131,6 +132,8 @@ void main() {
     TranslationBilingualStyle style = TranslationBilingualStyle.divider,
     TranslationDisplayMode mode = TranslationDisplayMode.bilingual,
     TranslationResultState? initialState,
+    bool firstFrameOnly = false,
+    bool useExistingState = false,
     double width = 480,
     double textScale = 1,
     Widget? originalChild,
@@ -142,13 +145,14 @@ void main() {
   }) async {
     await runtime.setDisplayMode(mode);
     await runtime.setBilingualStyle(style);
-    setTranslation(event, translation);
+    if (!useExistingState) setTranslation(event, translation);
     if (initialState != null) {
       (runtime.stateForEvent(event) as ValueNotifier<TranslationResultState>)
               .value =
           initialState;
     }
-    if (initialState?.status == TranslationStatus.loading) {
+    if (!useExistingState &&
+        (firstFrameOnly || initialState?.status == TranslationStatus.loading)) {
       cache.hold(event);
     }
     final ownMessage = event.senderId == '@self:test';
@@ -156,8 +160,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
+        localizationsDelegates: [translations],
         home: Scaffold(
           body: MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
@@ -214,10 +217,11 @@ void main() {
         ),
       ),
     );
+    if (firstFrameOnly) return;
     if (initialState?.status == TranslationStatus.loading) {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      // Layout probes report after the frame; render their updated line count.
+      // Rich text reports its folded line count after layout.
       await tester.pump();
       expect(runtime.waitingForEvent(event).value, isTrue);
       expect(tester.takeException(), isNull);
@@ -230,6 +234,51 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   }
+
+  testLayout('prefetched text is present on the first frame and on remount', (
+    tester,
+  ) async {
+    final message = _LayoutEvent(
+      room: Room(
+        id: RoomId('!prefetch:test'),
+        client: _LayoutClient(loggedIn: true),
+      ),
+      body: 'source',
+      eventId: EventId('prefetched'),
+      senderId: UserId('@sender:test'),
+    );
+    final prefetch = TranslationTimelinePrefetch(runtime);
+    addTearDown(prefetch.dispose);
+    cache.hold(message);
+    final pending = prefetch.updateEvents([message]);
+    await tester.pump();
+    cache.hit(message, 'local result');
+    await pending;
+    for (final style in [
+      TranslationBilingualStyle.divider,
+      TranslationBilingualStyle.outside,
+    ]) {
+      await showMessage(
+        tester,
+        message,
+        style: style,
+        useExistingState: true,
+        firstFrameOnly: true,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is HtmlMessage && widget.html == 'local result',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('translation-placeholder')),
+        findsNothing,
+      );
+      expect(runtime.waitingForEvent(message).value, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 
   for (final style in simultaneousStyles) {
     testLayout('${style.name} keeps original first with legacy swap enabled', (
@@ -322,6 +371,158 @@ void main() {
     });
   }
 
+  for (final style in [
+    TranslationBilingualStyle.divider,
+    TranslationBilingualStyle.outside,
+  ]) {
+    testLayout('${style.name} skips the slot with room auto off', (
+      tester,
+    ) async {
+      await runtime.setRoomTranslationOverride(room, false);
+      final message = event('original');
+      final slot = find.byKey(const ValueKey('translation-placeholder'));
+      await showMessage(tester, message, style: style, firstFrameOnly: true);
+      expect(runtime.waitingForEvent(message).value, isTrue);
+      expect(slot, findsNothing);
+
+      final manual = runtime.translateEvent(message, manual: true);
+      await tester.pump();
+      expect(runtime.waitingForEvent(message).value, isTrue);
+      expect(slot, findsNothing);
+      cache.release(message);
+      await manual;
+      setTranslation(message, 'translated');
+      await tester.pumpAndSettle();
+      expect(find.byType(HtmlMessage), findsNWidgets(2));
+    });
+
+    testLayout('${style.name} reserves scaled paragraphs on the first frame', (
+      tester,
+    ) async {
+      await AppSettings.translationPlaceholderScale.setItem(0.7);
+      final message = event('abcdefghijklm\n\nabcdef');
+      await showMessage(
+        tester,
+        message,
+        style: style,
+        width: 192,
+        firstFrameOnly: true,
+      );
+      final slot = find.byKey(const ValueKey('translation-placeholder'));
+      // 13 glyphs wrap at 10, but scaled to 70% they fit on one line.
+      expect(tester.getSize(slot).height, closeTo(48, 1));
+      final element = tester.element(slot);
+      final state =
+          runtime.stateForEvent(message)
+              as ValueNotifier<TranslationResultState>;
+      state.value = TranslationResultState.loading;
+      await tester.pump();
+      expect(tester.element(slot), same(element));
+      expect(tester.getSize(slot).height, closeTo(48, 1));
+    });
+  }
+
+  testLayout('a room override enables the slot even when scope is none', (
+    tester,
+  ) async {
+    await runtime.setScope(TranslationScope.none);
+    final message = event('first\nsecond');
+    await showMessage(tester, message, firstFrameOnly: true);
+    final slot = find.byKey(const ValueKey('translation-placeholder'));
+    expect(slot, findsNothing);
+    await runtime.setRoomTranslationOverride(room, true);
+    await tester.pump();
+    expect(tester.getSize(slot).height, closeTo(32, 1));
+    await runtime.setRoomTranslationOverride(room, null);
+    await tester.pump();
+    expect(slot, findsNothing);
+  });
+
+  testLayout('scaled length uses the available width before reply sizing', (
+    tester,
+  ) async {
+    await AppSettings.translationPlaceholderScale.setItem(1.5);
+    await showMessage(
+      tester,
+      event('abcdef'),
+      width: 192,
+      reply: const SizedBox(width: 80, height: 20),
+      firstFrameOnly: true,
+    );
+    final slot = find.byKey(const ValueKey('translation-placeholder'));
+    expect(tester.getSize(slot).height, closeTo(16, 1));
+    expect(tester.getSize(find.byKey(bubbleKey)).width, closeTo(128, 1));
+  });
+
+  testLayout('text scaling and the configured line cap affect the estimate', (
+    tester,
+  ) async {
+    await AppSettings.translationPlaceholderScale.setItem(2.0);
+    await AppSettings.translationPlaceholderMaxLines.setItem(3);
+    final message = event('abcdefghij');
+    final slot = find.byKey(const ValueKey('translation-placeholder'));
+    await showMessage(tester, message, width: 352, firstFrameOnly: true);
+    expect(
+      tester.getSize(slot).height,
+      closeTo(16, 1),
+      reason: placeholderLayoutDetails(tester),
+    );
+    await showMessage(tester, message, width: 351, firstFrameOnly: true);
+    expect(tester.getSize(slot).height, closeTo(32, 1));
+    await showMessage(tester, message, width: 192, firstFrameOnly: true);
+    expect(
+      tester.getSize(slot).height,
+      closeTo(32, 1),
+      reason: placeholderLayoutDetails(tester),
+    );
+    await showMessage(
+      tester,
+      message,
+      width: 192,
+      textScale: 2,
+      firstFrameOnly: true,
+    );
+    expect(tester.getSize(slot).height, closeTo(96, 1));
+  });
+
+  for (final (scale, limit) in [(0.0, 5), (1.0, 0)]) {
+    testLayout('zero disables the slot (scale $scale, limit $limit)', (
+      tester,
+    ) async {
+      await AppSettings.translationPlaceholderScale.setItem(scale);
+      await AppSettings.translationPlaceholderMaxLines.setItem(limit);
+      final message = event('original');
+      await showMessage(tester, message, firstFrameOnly: true);
+      expect(runtime.waitingForEvent(message).value, isTrue);
+      expect(
+        find.byKey(const ValueKey('translation-placeholder')),
+        findsNothing,
+      );
+      expect(find.byType(Divider), findsNothing);
+      setTranslation(message, 'translated');
+      cache.release(message);
+      await tester.pumpAndSettle();
+      expect(find.byType(HtmlMessage), findsNWidgets(2));
+    });
+  }
+
+  for (final scale in [-1.0, double.nan, double.infinity]) {
+    testLayout('invalid scale $scale and negative limit use defaults', (
+      tester,
+    ) async {
+      await AppSettings.translationPlaceholderScale.setItem(scale);
+      await AppSettings.translationPlaceholderMaxLines.setItem(-1);
+      await showMessage(
+        tester,
+        event('abcdefghijklm'),
+        width: 192,
+        firstFrameOnly: true,
+      );
+      final slot = find.byKey(const ValueKey('translation-placeholder'));
+      expect(tester.getSize(slot).height, closeTo(32, 1));
+    });
+  }
+
   testLayout('duotone fills the width of a wider reply', (tester) async {
     final message = event('short');
     const replyKey = ValueKey('wide-reply');
@@ -402,6 +603,19 @@ void main() {
       );
     });
   }
+
+  testLayout('rich tables scale the folded line count', (tester) async {
+    await AppSettings.translationPlaceholderScale.setItem(0.5);
+    final rows = List.filled(3, '<tr><td>row</td></tr>').join();
+    await showMessage(
+      tester,
+      event('<table>$rows</table>', rich: true),
+      initialState: TranslationResultState.loading,
+    );
+    final slot = find.byKey(const ValueKey('translation-placeholder'));
+    expect(find.byType(Table), findsOneWidget);
+    expect(tester.getSize(slot).height, closeTo(32, 1));
+  });
 
   testLayout('expanded original keeps the folded placeholder line count', (
     tester,
@@ -522,35 +736,44 @@ void main() {
     tester,
   ) async {
     const description = 'caption\nhttps://example.com\nlast line';
-    final message = event(description);
+    final message = _LayoutEvent(
+      room: room,
+      body: description,
+      eventId: EventId('layout-${nextId++}'),
+      senderId: UserId('@sender:test'),
+      messageType: MessageTypes.Image,
+      content: const {
+        'msgtype': MessageTypes.Image,
+        'body': description,
+        'filename': 'example.jpg',
+      },
+    );
+    await AppSettings.messagePreviewMaxLines.setItem(1);
     await runtime.setDisplayMode(TranslationDisplayMode.bilingual);
     await runtime.setBilingualStyle(TranslationBilingualStyle.glow);
     await runtime.setBilingualColor(TranslationBilingualColor.accent);
     cache.hold(message);
     await tester.pumpWidget(
       MaterialApp(
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
+        locale: const Locale('en'),
+        localizationsDelegates: [translations],
         home: Scaffold(
-          body: FileCaption(
-            event: message,
-            description: description,
-            textColor: Colors.black,
-            linkColor: Colors.blue,
-            fontSize: 16,
-            timeline: _LayoutTimeline(),
+          body: DefaultTextStyle(
+            style: const TextStyle(fontFamily: 'Ahem', height: 1),
+            child: FileCaption(
+              event: message,
+              description: description,
+              textColor: Colors.black,
+              linkColor: Colors.blue,
+              fontSize: 16,
+              timeline: _LayoutTimeline(),
+            ),
           ),
         ),
       ),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump();
     final placeholder = find.byKey(const ValueKey('translation-placeholder'));
-    expect(
-      find.descendant(of: placeholder, matching: find.text(' \n \n ')),
-      findsOneWidget,
-    );
+    expect(tester.getSize(placeholder).height, closeTo(48, 1));
 
     setTranslation(message, 'translated');
     cache.release(message);
@@ -1052,6 +1275,21 @@ void main() {
   });
 }
 
+class _LoadedL10nDelegate extends LocalizationsDelegate<L10n> {
+  final L10n translations;
+
+  const _LoadedL10nDelegate(this.translations);
+
+  @override
+  bool isSupported(Locale locale) => locale.languageCode == 'en';
+
+  @override
+  Future<L10n> load(Locale locale) => SynchronousFuture(translations);
+
+  @override
+  bool shouldReload(_LoadedL10nDelegate old) => false;
+}
+
 class _TrackedBubble extends StatefulWidget {
   final VoidCallback onMount;
   final VoidCallback onDispose;
@@ -1091,6 +1329,8 @@ class _LayoutEvent implements Event {
   @override
   final String messageType;
   @override
+  final bool isRichMessage;
+  @override
   final Map<String, Object?> content;
 
   _LayoutEvent({
@@ -1099,6 +1339,7 @@ class _LayoutEvent implements Event {
     required this.eventId,
     required this.senderId,
     this.messageType = MessageTypes.Text,
+    this.isRichMessage = false,
     this.content = const {},
   });
 
@@ -1106,8 +1347,6 @@ class _LayoutEvent implements Event {
   String get type => EventTypes.Message;
   @override
   bool get redacted => false;
-  @override
-  bool get isRichMessage => false;
   @override
   String? get relationshipType => null;
   @override
@@ -1121,6 +1360,7 @@ class _LayoutEvent implements Event {
       switch (invocation.memberName) {
         #aggregatedEvents => <Event>{},
         #calcUnlocalizedBody => body,
+        #formattedText => body,
         _ => throw StateError(
           'Unexpected event call: ${invocation.memberName}',
         ),
@@ -1128,11 +1368,14 @@ class _LayoutEvent implements Event {
 }
 
 class _LayoutClient implements Client {
+  final bool loggedIn;
+  _LayoutClient({this.loggedIn = false});
+
   @override
   UserId get userID => UserId('@self:test');
 
   @override
-  bool isLogged() => false;
+  bool isLogged() => loggedIn;
 
   @override
   Object? noSuchMethod(Invocation invocation) =>
@@ -1164,6 +1407,17 @@ class _LayoutCache extends TranslationCache {
 
   void hold(Event event) {
     _pending.putIfAbsent(event.eventId, Completer<TranslationCacheLookup>.new);
+  }
+
+  void hit(Event event, String translation) {
+    _pending
+        .remove(event.eventId)!
+        .complete(
+          TranslationCacheLookup(
+            TranslationCacheLookupStatus.hit,
+            translation: translation,
+          ),
+        );
   }
 
   void release(Event event) {
