@@ -81,6 +81,7 @@ void main(List<String> args) => runZonedGuarded(() async {
     defaultTargetLanguage: uiLocale.toLanguageTag(),
     apiClient: TranslationApiClient.withSystemPrompt(
       readSystemPrompt: () => AppSettings.translationSystemPrompt.value,
+      readLogOutputOnError: () => AppSettings.translationLogOutputOnError.value,
     ),
   );
   await ClientManager.initializeNotifications(

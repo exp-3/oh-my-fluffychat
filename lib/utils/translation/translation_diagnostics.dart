@@ -31,9 +31,42 @@ void logTranslationCacheFailure(String operation, Object error) {
 String sanitizeTranslationDiagnostic(
   String text, {
   Iterable<String> secrets = const [],
+}) => boundTranslationDiagnostic(
+  sanitizeTranslationOutput(text, secrets: secrets),
+);
+
+String sanitizeTranslationResponseJson(
+  Object? response, {
+  required Iterable<String> secrets,
 }) {
+  Object? redact(Object? value) => switch (value) {
+    Map<String, Object?>() => {
+      for (final entry in value.entries)
+        sanitizeTranslationOutput(
+          entry.key,
+          secrets: secrets,
+        ): _credentialKey.hasMatch(entry.key.trim())
+            ? '[redacted]'
+            : redact(entry.value),
+    },
+    List<Object?>() => value.map(redact).toList(growable: false),
+    String() => sanitizeTranslationOutput(value, secrets: secrets),
+    num() when secrets.contains(value.toString()) => '[redacted]',
+    _ => value,
+  };
+  return jsonEncode(redact(response));
+}
+
+String sanitizeTranslationOutput(
+  String text, {
+  required Iterable<String> secrets,
+}) {
+  final printable = text.replaceAll(
+    RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]'),
+    '',
+  );
   // Short messages can otherwise break header names before they are filtered.
-  var result = _maskCredentials(text);
+  var result = _maskCredentials(printable);
   final sensitive = <String>{};
   for (final value in secrets) {
     if (value.isEmpty) continue;
@@ -42,7 +75,8 @@ String sanitizeTranslationDiagnostic(
       final json = jsonEncode(secret);
       sensitive.addAll([
         secret,
-        if (result != text && text.contains(secret)) _maskCredentials(secret),
+        if (result != printable && printable.contains(secret))
+          _maskCredentials(secret),
         Uri.encodeComponent(secret),
         json.substring(1, json.length - 1),
       ]);
@@ -54,9 +88,43 @@ String sanitizeTranslationDiagnostic(
   for (final secret in ordered) {
     result = result.replaceAll(secret, '\x00');
   }
-  result = result.replaceAll('\x00', '[redacted]');
-  result = result.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]'), '');
-  return boundTranslationDiagnostic(result);
+  return result.replaceAll('\x00', '[redacted]');
+}
+
+const _credentialHeader = r'(?:proxy[-_ ]?)?authorization|(?:set[-_ ]?)?cookie';
+const _credentialField =
+    r'(?:x[-_ ]?)?api[-_ ]?key|password|passwd|'
+    r'(?:(?:access|refresh|id|auth|bearer|session)[-_ ]?)?token|'
+    r'(?:client[-_ ]?)?secret|'
+    r'pre[-_ ]?shared[-_ ]?key|private[-_ ]?key';
+const _quotedCredential =
+    r'''"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?''';
+final _credentialKey = RegExp(
+  '^(?:$_credentialHeader|$_credentialField)\$',
+  caseSensitive: false,
+);
+final _credentialHeaderAssignment = RegExp(
+  '(\\b(?:$_credentialHeader)'
+  r'''["']?\s*[:=]\s*)('''
+  '$_quotedCredential'
+  r'|[^\r\n]+)',
+  caseSensitive: false,
+);
+final _credentialAssignment = RegExp(
+  '(\\b(?:$_credentialField)'
+  r'''["']?\s*[:=]\s*)('''
+  '$_quotedCredential'
+  r'|(?:(?:bearer|basic)[ \t]+)?[^\s,;}\]]+)',
+  caseSensitive: false,
+);
+
+String _redactCredentialValue(Match match) {
+  final prefix = match[1]!;
+  final value = match[2]!;
+  final quote = value[0];
+  if (quote != '"' && quote != "'") return '$prefix[redacted]';
+  final closingQuote = value.length > 1 && value.endsWith(quote) ? quote : '';
+  return '$prefix$quote[redacted]$closingQuote';
 }
 
 String _maskCredentials(String text) {
@@ -65,26 +133,26 @@ String _maskCredentials(String text) {
     (match) {
       final uri = Uri.tryParse(match[0]!);
       if (uri == null || !uri.hasAuthority) return '[redacted URL]';
+      if (uri.userInfo.isEmpty && !uri.hasQuery && !uri.hasFragment) {
+        return match[0]!;
+      }
       return uri.replace(userInfo: '', query: '', fragment: '').toString();
     },
   );
-  result = result.replaceAll(
-    RegExp(r'\bBearer\s+[^\s,"\x27;]+', caseSensitive: false),
-    'Bearer [redacted]',
+  result = result.replaceAllMapped(
+    _credentialHeaderAssignment,
+    _redactCredentialValue,
   );
-  result = result.replaceAll(
-    RegExp(
-      r'''\b(?:authorization|proxy-authorization)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\r\n,;]+)''',
-      caseSensitive: false,
-    ),
-    'Authorization: [redacted]',
+  result = result.replaceAllMapped(
+    _credentialAssignment,
+    _redactCredentialValue,
   );
   return result.replaceAllMapped(
     RegExp(
-      r'''\b(authorization|proxy-authorization|x-api-key|api[_ -]?key|password|passwd|token|secret|pre[_ -]?shared[_ -]?key)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)''',
+      r'''(\bBearer\s+)(?!\[redacted\])[^\s,"';}\]]+''',
       caseSensitive: false,
     ),
-    (match) => '${match[1]}: [redacted]',
+    (match) => '${match[1]}[redacted]',
   );
 }
 
