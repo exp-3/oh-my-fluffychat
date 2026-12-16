@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Initialisation del local archive ne successat",
     "translation": "Traduction",
     "enableTranslation": "Activar traduction AI",
+    "skipUnnecessaryTranslation": "Omisser contenete que usualmen ne besona traduction",
+    "skipUnnecessaryTranslationDescription": "Por exemple, un simplic ligament o un missage composit solmen de númeres e emojis.",
     "translationPrivacyNotice": "Li traduction per AI invia li contenete del conversation quam textu ínciffrat al provisor de modelles quel vu selecte. Considera vor besones e evalua li riscos de securitá e privatitá ante li usation.",
     "translationProviderRequired": "Adjunte e selecte un provider con un clave API ante activar li traduction.",
     "translationProviders": "Providers de traduction",

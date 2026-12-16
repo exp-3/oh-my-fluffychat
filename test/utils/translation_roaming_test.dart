@@ -41,6 +41,53 @@ void main() {
     expect(config.copyWith(readOnly: false).readOnly, isFalse);
   });
 
+  test('roaming writes a single marker for unchanged text', () async {
+    final store = _MemoryStore();
+    final service = TranslationRoamingService(
+      config: _config,
+      secrets: _secrets,
+      store: store,
+    );
+    addTearDown(service.dispose);
+    const source = '１２３\n👍';
+
+    await service.upload(
+      source: source,
+      targetLanguage: 'en',
+      translation: source,
+      isValid: () => true,
+    );
+    final imported = await service.uploadIfAbsent(
+      source: source,
+      targetLanguage: 'fr',
+      translation: source,
+      ttlSeconds: () => 60,
+      isValid: () => true,
+    );
+    expect(imported.status, TranslationRoamingUploadStatus.uploaded);
+    expect(store.records.values, ['=', '=']);
+    expect(
+      (await service.lookup(source: source, targetLanguage: 'en')).translation,
+      source,
+    );
+    expect(
+      (await service.lookup(source: source, targetLanguage: 'fr')).translation,
+      source,
+    );
+
+    await service.upload(
+      source: source,
+      targetLanguage: 'en',
+      translation: '=',
+      isValid: () => true,
+    );
+    expect(store.records.values.where((value) => value == '='), hasLength(1));
+    expect(
+      (await service.lookup(source: source, targetLanguage: 'en')).translation,
+      '=',
+    );
+  });
+
   test('read-only roaming never uploads or writes test data', () async {
     final store = _MemoryStore();
     final writable = TranslationRoamingService(

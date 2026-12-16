@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "Nie udało się zainicjować lokalnego archiwum",
     "translation": "Tłumaczenie",
     "enableTranslation": "Włącz tłumaczenie AI",
+    "skipUnnecessaryTranslation": "Pomijaj treści, które zwykle nie wymagają tłumaczenia",
+    "skipUnnecessaryTranslationDescription": "Na przykład pojedynczy link lub wiadomość złożoną wyłącznie z cyfr i emoji.",
     "translationPrivacyNotice": "Tłumaczenie AI przesyła treść czatu jawnym tekstem do wybranego dostawcy modelu. Przed użyciem rozważ swoje potrzeby oraz oceń zagrożenia dla bezpieczeństwa i prywatności.",
     "translationProviderRequired": "Dodaj i wybierz dostawcę z kluczem API przed włączeniem tłumaczenia.",
     "translationProviders": "Dostawcy tłumaczeń",

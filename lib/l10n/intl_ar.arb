@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "فشل تهيئة الأرشيف المحلي",
     "translation": "الترجمة",
     "enableTranslation": "تمكين ترجمة AI",
+    "skipUnnecessaryTranslation": "تخطّي المحتوى الذي لا يحتاج عادةً إلى ترجمة",
+    "skipUnnecessaryTranslationDescription": "مثل رابط واحد أو رسالة تتألف من أرقام ورموز تعبيرية فقط.",
     "translationPrivacyNotice": "ترسل الترجمة بالذكاء الاصطناعي محتوى المحادثة كنص صريح إلى مزوّد النموذج الذي تختاره. راعِ احتياجاتك وقيّم مخاطر الأمان والخصوصية قبل الاستخدام.",
     "translationProviderRequired": "قم بإضافة واختيار موفر باستخدام مفتاح واجهة برمجة التطبيقات (API) قبل تمكين الترجمة.",
     "translationProviders": "مقدمو خدمات الترجمة",

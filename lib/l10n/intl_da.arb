@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Initialisering af lokalt arkiv mislykkedes",
     "translation": "Oversættelse",
     "enableTranslation": "Aktiver AI-oversættelse",
+    "skipUnnecessaryTranslation": "Spring indhold over, der normalt ikke behøver oversættelse",
+    "skipUnnecessaryTranslationDescription": "For eksempel et enkelt link eller en besked, der kun består af tal og emojis.",
     "translationPrivacyNotice": "AI-oversættelse sender chatindhold i klartekst til den modeludbyder, du vælger. Overvej dine behov, og vurder risikoen for sikkerhed og privatliv, før du bruger funktionen.",
     "translationProviderRequired": "Tilføj og vælg en udbyder med en API-nøgle, før du aktiverer oversættelse.",
     "translationProviders": "Oversættelsesudbydere",

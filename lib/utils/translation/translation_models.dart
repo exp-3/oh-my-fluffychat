@@ -4,6 +4,8 @@
 
 import 'dart:convert';
 
+const translationMatchesSourceMarker = '=';
+
 enum TranslationProtocol { chatCompletions, responses, anthropicMessages }
 
 enum TranslationReasoningEffort { unspecified, max, xhigh, high, medium, low }

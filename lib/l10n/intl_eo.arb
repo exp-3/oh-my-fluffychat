@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "Inicialigo de loka arkivo malsukcesis",
     "translation": "Traduko",
     "enableTranslation": "Ebligu AI-tradukadon",
+    "skipUnnecessaryTranslation": "Preterlasi enhavon, kiun kutime ne necesas traduki",
+    "skipUnnecessaryTranslationDescription": "Ekzemple, unuopan ligilon aŭ mesaĝon, kiu konsistas nur el ciferoj kaj emoĝioj.",
     "translationPrivacyNotice": "Tradukado per artefarita intelekto sendas la babilan enhavon kiel klartekston al via elektita provizanto de modelo. Antaŭ uzo, konsideru viajn bezonojn kaj taksu la riskojn por sekureco kaj privateco.",
     "translationProviderRequired": "Aldonu kaj elektu provizanton kun API-ŝlosilo antaŭ ebligi tradukadon.",
     "translationProviders": "Tradukaj provizantoj",

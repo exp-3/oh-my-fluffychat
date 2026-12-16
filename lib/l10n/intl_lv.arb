@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Neizdevās inicializēt vietējo arhīvu",
     "translation": "Tulkošana",
     "enableTranslation": "Iespējot AI tulkošanu",
+    "skipUnnecessaryTranslation": "Izlaist saturu, kas parasti nav jātulko",
+    "skipUnnecessaryTranslationDescription": "Piemēram, vienu saiti vai ziņu, kurā ir tikai skaitļi un emocijzīmes.",
     "translationPrivacyNotice": "MI tulkošana nosūta sarunas saturu atklātā tekstā jūsu izvēlētajam modeļa pakalpojumu sniedzējam. Pirms lietošanas apsveriet savas vajadzības un izvērtējiet drošības un privātuma riskus.",
     "translationProviderRequired": "Pirms tulkošanas iespējošanas pievienojiet un atlasiet pakalpojumu sniedzēju ar API atslēgu.",
     "translationProviders": "Tulkošanas nodrošinātāji",

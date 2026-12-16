@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Theip ar thúsú na cartlainne logánta",
     "translation": "Aistriúchán",
     "enableTranslation": "Cumasaigh aistriúchán AI",
+    "skipUnnecessaryTranslation": "Scipeáil ábhar nach mbíonn gá lena aistriú de ghnáth",
+    "skipUnnecessaryTranslationDescription": "Mar shampla, nasc amháin nó teachtaireacht nach bhfuil inti ach uimhreacha agus emojianna.",
     "translationPrivacyNotice": "Seolann aistriúchán AI ábhar comhrá mar ghnáth-théacs chuig an soláthraí samhla a roghnaíonn tú. Smaoinigh ar do riachtanais agus meas na rioscaí slándála agus príobháideachais sula n-úsáideann tú é.",
     "translationProviderRequired": "Cuir leis agus roghnaigh soláthraí a bhfuil eochair API aige roimh an aistriúchán a chumasú.",
     "translationProviders": "Soláthraithe aistriúcháin",

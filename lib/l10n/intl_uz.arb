@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Mahalliy arxivni ishga tushirib bo‘lmadi",
     "translation": "Tarjima",
     "enableTranslation": "AI tarjimasini yoqing",
+    "skipUnnecessaryTranslation": "Odatda tarjima talab qilmaydigan kontentni o‘tkazib yuborish",
+    "skipUnnecessaryTranslationDescription": "Masalan, bitta havola yoki faqat raqamlar va emojilardan iborat xabar.",
     "translationPrivacyNotice": "AI tarjimasi chat mazmunini siz tanlagan model provayderiga ochiq matn ko‘rinishida yuboradi. Ishlatishdan oldin ehtiyojlaringizni hisobga oling va xavfsizlik hamda maxfiylik xavflarini baholang.",
     "translationProviderRequired": "Tarjimani yoqishdan oldin API kaliti boʻlgan provayderni qoʻshing va tanlang.",
     "translationProviders": "Tarjima provayderlari",

@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Le initialisation del archivo local ha fallite",
     "translation": "Traduction",
     "enableTranslation": "Activar le traduction AI",
+    "skipUnnecessaryTranslation": "Saltar contento que normalmente non require traduction",
+    "skipUnnecessaryTranslationDescription": "Per exemplo, un sol ligamine o un message que consiste solmente de numeros e emojis.",
     "translationPrivacyNotice": "Le traduction per IA invia le contento del conversation in texto non cryptate al fornitor de modellos que tu selige. Considera tu necessitates e evalua le riscos de securitate e confidentialitate ante usar lo.",
     "translationProviderRequired": "Adde e selige un fornitor con un clave API ante de activar le traduction.",
     "translationProviders": "Fornitores de traduction",

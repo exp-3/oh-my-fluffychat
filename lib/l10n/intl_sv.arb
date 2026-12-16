@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "Det lokala arkivet kunde inte initieras",
     "translation": "Översättning",
     "enableTranslation": "Aktivera AI-översättning",
+    "skipUnnecessaryTranslation": "Hoppa över innehåll som vanligtvis inte behöver översättas",
+    "skipUnnecessaryTranslationDescription": "Till exempel en enda länk eller ett meddelande som bara innehåller siffror och emojier.",
     "translationPrivacyNotice": "AI-översättning skickar chattinnehåll i klartext till den modellleverantör du väljer. Fundera över dina behov och bedöm säkerhets- och integritetsriskerna före användning.",
     "translationProviderRequired": "Lägg till och välj en leverantör med en API-nyckel innan du aktiverar översättning.",
     "translationProviders": "Översättningsleverantörer",

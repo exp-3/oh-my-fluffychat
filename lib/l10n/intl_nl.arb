@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "Initialisatie van lokaal archief mislukt",
     "translation": "Vertaling",
     "enableTranslation": "Schakel AI-vertaling in",
+    "skipUnnecessaryTranslation": "Inhoud overslaan die meestal geen vertaling nodig heeft",
+    "skipUnnecessaryTranslationDescription": "Bijvoorbeeld één link of een bericht dat alleen uit cijfers en emoji bestaat.",
     "translationPrivacyNotice": "AI-vertaling stuurt chatinhoud als leesbare tekst naar de door jou gekozen modelaanbieder. Bedenk voor gebruik wat je nodig hebt en beoordeel de veiligheids- en privacyrisico’s.",
     "translationProviderRequired": "Voeg een provider met een API-sleutel toe en selecteer deze voordat u vertaling inschakelt.",
     "translationProviders": "Vertaalaanbieders",

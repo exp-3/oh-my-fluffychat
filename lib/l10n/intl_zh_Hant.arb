@@ -53,6 +53,8 @@
     "databaseInitializationFailed": "本機封存初始化失敗",
     "translation": "翻譯",
     "enableTranslation": "啟用 AI 翻譯",
+    "skipUnnecessaryTranslation": "略過通常無須翻譯的內容",
+    "skipUnnecessaryTranslationDescription": "例如，只有一條連結，或僅由數字和表情符號組成的訊息。",
     "translationPrivacyNotice": "AI 翻譯會將聊天內容以明文傳送給您選擇的模型供應商。請依自身需求，評估安全與隱私風險後再使用。",
     "translationProviderRequired": "請先新增並選擇已設定 API 金鑰的供應商，再啟用翻譯。",
     "translationProviders": "翻譯供應商",

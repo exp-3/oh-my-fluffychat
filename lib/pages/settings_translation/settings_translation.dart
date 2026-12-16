@@ -32,6 +32,7 @@ class SettingsTranslationController extends State<SettingsTranslation> {
   late String targetLanguage;
   Future<void> _languageSave = Future.value();
   bool _cacheBusy = false;
+  bool _filterSaveBusy = false;
 
   @override
   void initState() {
@@ -45,7 +46,7 @@ class SettingsTranslationController extends State<SettingsTranslation> {
     final target = targetLanguage;
     _languageSave = _languageSave
         .then((_) => runtime.setLanguages(source: source, target: target))
-        .onError(_handleLanguageSaveError);
+        .onError(_showSaveError);
   }
 
   String languageLabel(String code, L10n l10n) {
@@ -56,10 +57,7 @@ class SettingsTranslationController extends State<SettingsTranslation> {
     return code;
   }
 
-  Future<void> _handleLanguageSaveError(
-    Object error,
-    StackTrace stackTrace,
-  ) async {
+  void _showSaveError(Object error, StackTrace stackTrace) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(L10n.of(context).oopsSomethingWentWrong)),
@@ -142,6 +140,19 @@ class SettingsTranslationController extends State<SettingsTranslation> {
   }
 
   bool get cacheBusy => _cacheBusy;
+  bool get filterSaveBusy => _filterSaveBusy;
+
+  Future<void> changeSkipUnnecessaryTranslation(bool value) async {
+    if (_filterSaveBusy) return;
+    setState(() => _filterSaveBusy = true);
+    try {
+      await runtime.setSkipUnnecessaryTranslation(value);
+    } catch (error, stackTrace) {
+      _showSaveError(error, stackTrace);
+    } finally {
+      if (mounted) setState(() => _filterSaveBusy = false);
+    }
+  }
 
   void changeSourceLanguage(String? value) {
     if (value == null) return;

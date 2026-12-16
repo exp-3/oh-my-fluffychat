@@ -10,6 +10,7 @@ import 'package:archive/archive.dart' show Deflate, ZLibDecoder;
 import 'package:crypto/crypto.dart';
 import 'package:pointycastle/export.dart';
 
+import 'translation_models.dart';
 import 'translation_roaming_models.dart';
 
 class TranslationRoamingCrypto {
@@ -47,6 +48,9 @@ class TranslationRoamingCrypto {
     required String key,
     required String translation,
   }) {
+    if (translation == source && source.trim().isNotEmpty) {
+      return translationMatchesSourceMarker;
+    }
     var plaintext = Uint8List.fromList(utf8.encode(translation));
     if (plaintext.length > maxTranslationBytes) {
       throw const TranslationRoamingException(TranslationRoamingError.protocol);
@@ -100,6 +104,10 @@ class TranslationRoamingCrypto {
     required String key,
     required String envelope,
   }) {
+    if (envelope == translationMatchesSourceMarker &&
+        source.trim().isNotEmpty) {
+      return source;
+    }
     try {
       const maxPayloadBytes =
           maxCompressedTranslationBytes - 1 + _nonceLength + _tagLength;
