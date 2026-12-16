@@ -56,6 +56,16 @@ class SettingsTranslationView extends StatelessWidget {
                   value: enabled,
                   onChanged: controller.toggleEnabled,
                 ),
+                if (enabled)
+                  SwitchListTile.adaptive(
+                    secondary: const Icon(Icons.filter_alt_outlined),
+                    title: Text(l10n.skipUnnecessaryTranslation),
+                    subtitle: Text(l10n.skipUnnecessaryTranslationDescription),
+                    value: runtime.skipUnnecessaryTranslation,
+                    onChanged: controller.filterSaveBusy
+                        ? null
+                        : controller.changeSkipUnnecessaryTranslation,
+                  ),
                 const SizedBox(height: SettingsSpacing.section),
                 _SectionTitle(l10n.translationProviders),
                 for (final provider in runtime.providers)

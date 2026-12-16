@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "Error al inicializar el archivo local",
     "translation": "Traducción",
     "enableTranslation": "Habilitar traducción AI",
+    "skipUnnecessaryTranslation": "Omitir el contenido que normalmente no necesita traducción",
+    "skipUnnecessaryTranslationDescription": "Por ejemplo, un solo enlace o un mensaje compuesto únicamente por números y emojis.",
     "translationPrivacyNotice": "La traducción con IA envía el contenido del chat en texto sin cifrar al proveedor del modelo que elijas. Antes de usarla, considera tus necesidades y evalúa los riesgos para la seguridad y la privacidad.",
     "translationProviderRequired": "Agregue y seleccione un proveedor con una clave API antes de habilitar la traducción.",
     "translationProviders": "Proveedores de traducción",

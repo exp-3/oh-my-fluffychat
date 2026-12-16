@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "Initialisierung des lokalen Archivs fehlgeschlagen",
     "translation": "Übersetzung",
     "enableTranslation": "Aktivieren Sie die AI-Übersetzung",
+    "skipUnnecessaryTranslation": "Inhalte überspringen, die meist keine Übersetzung brauchen",
+    "skipUnnecessaryTranslationDescription": "Zum Beispiel einen einzelnen Link oder eine Nachricht, die nur aus Zahlen und Emojis besteht.",
     "translationPrivacyNotice": "Die KI-Übersetzung sendet Chatinhalte im Klartext an den von Ihnen gewählten Modellanbieter. Berücksichtigen Sie vor der Nutzung Ihren Bedarf und bewerten Sie die Risiken für Sicherheit und Datenschutz.",
     "translationProviderRequired": "Fügen Sie einen Anbieter mit einem API-Schlüssel hinzu und wählen Sie ihn aus, bevor Sie die Übersetzung aktivieren.",
     "translationProviders": "Übersetzungsanbieter",

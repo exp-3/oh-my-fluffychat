@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Nabigo ang pagsisimula ng lokal na archive",
     "translation": "Pagsasalin",
     "enableTranslation": "Paganahin ang pagsasalin ng AI",
+    "skipUnnecessaryTranslation": "Laktawan ang nilalamang karaniwang hindi kailangang isalin",
+    "skipUnnecessaryTranslationDescription": "Halimbawa, isang link lang o mensaheng puro numero at emoji.",
     "translationPrivacyNotice": "Ipinapadala ng pagsasalin gamit ang AI ang nilalaman ng chat bilang tekstong hindi naka-encrypt sa napili mong tagapagbigay ng modelo. Isaalang-alang ang iyong mga pangangailangan at suriin ang mga panganib sa seguridad at privacy bago gamitin.",
     "translationProviderRequired": "Magdagdag at pumili ng provider na may API key bago i-enable ang pagsasalin.",
     "translationProviders": "Mga tagapagbigay ng pagsasalin",

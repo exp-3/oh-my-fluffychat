@@ -64,6 +64,8 @@
     "databaseInitializationFailed": "Yerli arxivin başladılması uğursuz oldu",
     "translation": "Tərcümə",
     "enableTranslation": "AI tərcüməsini aktivləşdirin",
+    "skipUnnecessaryTranslation": "Adətən tərcüməyə ehtiyac olmayan məzmunu ötür",
+    "skipUnnecessaryTranslationDescription": "Məsələn, tək bir keçid və ya yalnız rəqəmlərdən və emojilərdən ibarət mesaj.",
     "translationPrivacyNotice": "Süni intellektlə tərcümə söhbətin məzmununu seçdiyiniz model təminatçısına açıq mətn şəklində göndərir. İstifadədən əvvəl ehtiyaclarınızı nəzərə alın, təhlükəsizlik və məxfilik risklərini qiymətləndirin.",
     "translationProviderRequired": "Tərcüməni aktiv etməzdən əvvəl API açarı olan provayder əlavə edin və seçin.",
     "translationProviders": "Tərcümə təminatçıları",

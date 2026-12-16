@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "Kohaliku arhiivi käivitamine nurjus",
     "translation": "Tõlge",
     "enableTranslation": "Luba AI-i tõlge",
+    "skipUnnecessaryTranslation": "Jäta vahele sisu, mida tavaliselt pole vaja tõlkida",
+    "skipUnnecessaryTranslationDescription": "Näiteks üksik link või sõnum, mis koosneb ainult numbritest ja emojidest.",
     "translationPrivacyNotice": "Tehisintellekti abil tõlkimisel saadetakse vestluse sisu lihttekstina sinu valitud mudelipakkujale. Enne kasutamist kaalu oma vajadusi ning hinda turvalisuse ja privaatsusega seotud riske.",
     "translationProviderRequired": "Enne tõlkimise lubamist lisage ja valige API-võtmega pakkuja.",
     "translationProviders": "Tõlketeenuse pakkujad",

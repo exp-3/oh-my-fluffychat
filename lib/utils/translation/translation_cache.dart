@@ -12,6 +12,7 @@ import 'package:pointycastle/export.dart';
 import 'translation_cache_backend.dart';
 import 'translation_cache_backend_interface.dart';
 import 'translation_diagnostics.dart';
+import 'translation_models.dart';
 import 'translation_preferences.dart';
 
 class TranslationCacheKey {
@@ -351,7 +352,9 @@ class TranslationCache {
   ) async {
     final storeId = await _storeId(tx);
     final ids = items.map(_translationId).toList(growable: false);
-    final scopes = items.map(_scopes).toList(growable: false);
+    final scopes = [
+      for (var i = 0; i < items.length; i++) _revisionScopes(items[i], ids[i]),
+    ];
     final rows = await Future.wait([
       tx.getMany(CacheStore.sharedContents, ids.toSet()),
       tx.getMany(CacheStore.revisions, {for (final group in scopes) ...group}),
@@ -407,6 +410,51 @@ class TranslationCache {
       );
     }
     return results;
+  }
+
+  Future<TranslationCacheTicket> clearForRefresh(
+    TranslationCacheKey key,
+    TranslationCacheTicket ticket, {
+    required bool Function() isValid,
+  }) {
+    final safetyEpoch = _safetyEpoch;
+    bool current() =>
+        !_disposed &&
+        isValid() &&
+        safetyEpoch == _safetyEpoch &&
+        ticket.referenceKey == key.referenceKey &&
+        ticket.epoch == _epoch(key);
+
+    return _serialized(() async {
+      if (!current()) throw TranslationCacheWriteInvalidated();
+      if (!await _openExisting()) {
+        if (!current() || ticket.storeId.isNotEmpty) {
+          throw TranslationCacheWriteInvalidated();
+        }
+        return ticket;
+      }
+      await _replayPending();
+      final id = _translationId(key);
+      final contentScope = _scope('content', [id]);
+      final updatedTicket = await backend.transaction((tx) async {
+        final storeId = await _storeId(tx);
+        if (!current() || !await _ticketMatches(tx, key, id, storeId, ticket)) {
+          throw TranslationCacheWriteInvalidated();
+        }
+        await tx.delete(CacheStore.sharedContents, id);
+        await _revise(tx, contentScope);
+        final generation = await _generation(tx, key, id);
+        if (!current()) throw TranslationCacheWriteInvalidated();
+        return TranslationCacheTicket(
+          ticket.referenceKey,
+          ticket.epoch,
+          generation,
+          storeId,
+        );
+      }, write: true);
+      _bumpEpoch(contentScope);
+      return updatedTicket;
+    });
   }
 
   Future<void> write(
@@ -523,13 +571,14 @@ class TranslationCache {
         if (key.userId.isEmpty || key.roomId.isEmpty || key.eventId.isEmpty) {
           continue;
         }
+        final contentKey = cacheString(row, 'content_key');
         references.add(
           TranslationCacheExportReference._(
             key,
-            contentKey: cacheString(row, 'content_key'),
-            generation: await _generation(tx, key),
+            contentKey: contentKey,
+            generation: await _generation(tx, key, contentKey),
             storeId: storeId,
-            epoch: _epoch(key),
+            epoch: _exportEpoch(key, contentKey),
             safetyEpoch: _safetyEpoch,
           ),
         );
@@ -565,7 +614,7 @@ class TranslationCache {
   /// Persisted changes from other contexts require [refreshExportEntry].
   bool isExportReferenceCurrent(TranslationCacheExportReference reference) =>
       reference._safetyEpoch == _safetyEpoch &&
-      reference._epoch == _epoch(reference._key);
+      reference._epoch == _exportEpoch(reference._key, reference._contentKey);
 
   Future<TranslationCacheExportEntry?> _readExportEntry(
     TranslationCacheExportReference reference,
@@ -603,7 +652,8 @@ class TranslationCache {
                 'value',
               ) !=
               reference._storeId ||
-          await _generation(tx, reference._key) != reference._generation) {
+          await _generation(tx, reference._key, reference._contentKey) !=
+              reference._generation) {
         return null;
       }
       final originalId = source.originalEventId;
@@ -678,7 +728,7 @@ class TranslationCache {
       final prepared = {
         for (final item in batch)
           if (!rejected.contains(item) && _writeCurrent(item))
-            item: _encrypt(master, item.key, item.text),
+            item: _encodeContent(master, item.key, item.text),
       };
       if (prepared.isEmpty) throw TranslationCacheWriteInvalidated();
       await backend.transaction(
@@ -688,19 +738,23 @@ class TranslationCache {
           for (final item in batch) {
             final key = item.key;
             final ticket = item.ticket;
-            if (!prepared.containsKey(item) ||
+            final row = prepared[item];
+            if (row == null ||
                 !_writeCurrent(item) ||
                 (ticket != null &&
-                    (ticket.generation != await _generation(tx, key) ||
-                        (ticket.storeId.isNotEmpty &&
-                            ticket.storeId != storeId)))) {
+                    !await _ticketMatches(
+                      tx,
+                      key,
+                      cacheString(row, 'cache_key'),
+                      storeId,
+                      ticket,
+                    ))) {
               rejected.add(item);
               continue;
             }
             if (key.userId.isEmpty) {
               throw StateError('Translation cache reference owner missing');
             }
-            final row = prepared[item]!;
             await tx.put(CacheStore.sharedContents, row);
             await _attachReference(tx, key, cacheString(row, 'cache_key'));
             if (_legacyBackend != null &&
@@ -1149,25 +1203,25 @@ class TranslationCache {
             }
             final key = converted.key;
             final id = _translationId(key);
-            final encrypted = _encrypt(
+            final encoded = _encodeContent(
               master,
               key,
               converted.text,
               writtenAt: converted.writtenAt ?? '',
             );
-            if (_readContent(master, key, encrypted) != converted.text) {
+            if (_readContent(master, key, encoded) != converted.text) {
               throw StateError('Translation migration verification failed');
             }
             await _replayPending();
             await backend.transaction((tx) async {
-              if (await _generation(tx, key) != '') return;
+              if (await _generation(tx, key, id) != '') return;
               final rankKey = jsonEncode(['upgrade_rank', id]);
               final previous = cacheString(
                 await tx.get(CacheStore.metadata, rankKey) ?? {},
                 'value',
               );
               if (previous.isEmpty || converted.rank.compareTo(previous) > 0) {
-                await tx.put(CacheStore.sharedContents, encrypted);
+                await tx.put(CacheStore.sharedContents, encoded);
                 await tx.put(CacheStore.metadata, {
                   'cache_key': rankKey,
                   'value': converted.rank,
@@ -1430,8 +1484,16 @@ class TranslationCache {
       _scope('event', [key.roomId, key.originalEventId!]),
   ];
 
+  static List<String> _revisionScopes(TranslationCacheKey key, String id) => [
+    ..._scopes(key),
+    _scope('content', [id]),
+  ];
+
   int _epoch(TranslationCacheKey key) =>
       _scopes(key).fold(0, (value, scope) => value + (_epochs[scope] ?? 0));
+
+  int _exportEpoch(TranslationCacheKey key, String id) =>
+      _epoch(key) + (_epochs[_scope('content', [id])] ?? 0);
 
   void _bumpEpoch(String scope) {
     _epochs[scope] = (_epochs[scope] ?? 0) + 1;
@@ -1441,9 +1503,10 @@ class TranslationCache {
   static Future<String> _generation(
     TranslationCacheTransaction tx,
     TranslationCacheKey key,
+    String id,
   ) async {
     final revisions = <String>[];
-    for (final scope in _scopes(key)) {
+    for (final scope in _revisionScopes(key, id)) {
       revisions.add(
         cacheString(await tx.get(CacheStore.revisions, scope) ?? {}, 'value'),
       );
@@ -1453,6 +1516,16 @@ class TranslationCache {
 
   static String _encodeGeneration(List<String> revisions) =>
       revisions.every((value) => value.isEmpty) ? '' : jsonEncode(revisions);
+
+  static Future<bool> _ticketMatches(
+    TranslationCacheTransaction tx,
+    TranslationCacheKey key,
+    String id,
+    String storeId,
+    TranslationCacheTicket ticket,
+  ) async =>
+      (ticket.storeId.isEmpty || ticket.storeId == storeId) &&
+      ticket.generation == await _generation(tx, key, id);
 
   static Future<String> _storeId(TranslationCacheTransaction tx) async {
     var id = cacheString(
@@ -1496,6 +1569,10 @@ class TranslationCache {
         row['cache_key'] != id) {
       throw const FormatException('Translation identity mismatch');
     }
+    if (row['ciphertext'] == translationMatchesSourceMarker &&
+        row['nonce'] == '') {
+      return (text: key.source, writtenAt: null);
+    }
     final payload =
         jsonDecode(_decrypt(master, key, row)) as Map<String, Object?>;
     if (payload['v'] != 5 || payload['text'] is! String) {
@@ -1507,13 +1584,21 @@ class TranslationCache {
     );
   }
 
-  CacheRow _encrypt(
+  CacheRow _encodeContent(
     Uint8List master,
     TranslationCacheKey key,
     String text, {
     String? writtenAt,
   }) {
     final id = _translationId(key);
+    if (text == key.source) {
+      return {
+        'cache_key': id,
+        'target_language': key.targetLanguage,
+        'nonce': '',
+        'ciphertext': translationMatchesSourceMarker,
+      };
+    }
     final aad = key.aad(id);
     final nonce = _randomBytes(12);
     final cipher = GCMBlockCipher(AESEngine())

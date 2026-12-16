@@ -45,6 +45,28 @@ void main() {
 
   tearDownAll(runtime.dispose);
 
+  testWidgets('translation settings save the exclusion switch', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _showSettings(tester, textScale: 1.5);
+    final l10n = L10n.of(tester.element(find.byType(SettingsTranslation)));
+    final toggle = find.text(l10n.skipUnnecessaryTranslation);
+    expect(toggle, findsOneWidget);
+    expect(runtime.skipUnnecessaryTranslation, isTrue);
+
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(runtime.skipUnnecessaryTranslation, isFalse);
+    expect(runtime.preferences.skipUnnecessaryTranslation, isFalse);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(runtime.skipUnnecessaryTranslation, isTrue);
+    expect(runtime.preferences.skipUnnecessaryTranslation, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('input preview follows both input translation switches', (
     tester,
   ) async {

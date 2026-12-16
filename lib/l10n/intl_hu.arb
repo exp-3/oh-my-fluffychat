@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "A helyi archívum inicializálása sikertelen",
     "translation": "Fordítás",
     "enableTranslation": "AI fordítás engedélyezése",
+    "skipUnnecessaryTranslation": "Az általában fordítást nem igénylő tartalom kihagyása",
+    "skipUnnecessaryTranslationDescription": "Például egyetlen hivatkozás vagy egy csak számokból és emodzsikból álló üzenet.",
     "translationPrivacyNotice": "Az MI-alapú fordítás titkosítatlan szövegként küldi el a csevegés tartalmát az Ön által kiválasztott modellszolgáltatónak. Használat előtt mérlegelje az igényeit, valamint a biztonsági és adatvédelmi kockázatokat.",
     "translationProviderRequired": "A fordítás engedélyezése előtt adjon hozzá és válasszon egy API-kulccsal rendelkező szolgáltatót.",
     "translationProviders": "Fordításszolgáltatók",

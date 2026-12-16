@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "راه‌اندازی بایگانی محلی ناموفق بود",
     "translation": "ترجمه",
     "enableTranslation": "ترجمه AI را فعال کنید",
+    "skipUnnecessaryTranslation": "رد کردن محتوایی که معمولاً به ترجمه نیاز ندارد",
+    "skipUnnecessaryTranslationDescription": "برای مثال، یک پیوند تنها یا پیامی که فقط از عدد و ایموجی تشکیل شده است.",
     "translationPrivacyNotice": "ترجمه با هوش مصنوعی، محتوای گفتگو را به‌صورت متن آشکار به ارائه‌دهندهٔ مدل انتخابی شما می‌فرستد. پیش از استفاده، نیازهای خود و خطرهای امنیتی و حریم خصوصی را ارزیابی کنید.",
     "translationProviderRequired": "قبل از فعال کردن ترجمه، ارائه دهنده ای با یک کلید API اضافه و انتخاب کنید.",
     "translationProviders": "ارائه دهندگان ترجمه",

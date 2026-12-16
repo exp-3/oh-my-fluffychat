@@ -112,6 +112,8 @@
     "databaseInitializationFailed": "Local archive initialization failed",
     "translation": "Translation",
     "enableTranslation": "Enable AI translation",
+    "skipUnnecessaryTranslation": "Skip content that usually needs no translation",
+    "skipUnnecessaryTranslationDescription": "For example, a single link or a message made up of numbers and emoji.",
     "translationPrivacyNotice": "AI translation sends chat content in plaintext to your chosen model provider. Consider your needs and assess the security and privacy risks before use.",
     "translationProviderRequired": "Add and select a provider with an API key before enabling translation.",
     "translationProviders": "Translation providers",

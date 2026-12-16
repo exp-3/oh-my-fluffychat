@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Nepavyko inicijuoti vietinio archyvo",
     "translation": "Vertimas",
     "enableTranslation": "Įgalinti AI vertimą",
+    "skipUnnecessaryTranslation": "Praleisti turinį, kurio paprastai nereikia versti",
+    "skipUnnecessaryTranslationDescription": "Pavyzdžiui, vieną nuorodą arba žinutę, kurią sudaro tik skaičiai ir jaustukai.",
     "translationPrivacyNotice": "DI vertimas siunčia pokalbio turinį nešifruotu tekstu jūsų pasirinktam modelio tiekėjui. Prieš naudodami įvertinkite savo poreikius ir saugumo bei privatumo riziką.",
     "translationProviderRequired": "Prieš įjungdami vertimą pridėkite ir pasirinkite teikėją su API raktu.",
     "translationProviders": "Vertimų tiekėjai",

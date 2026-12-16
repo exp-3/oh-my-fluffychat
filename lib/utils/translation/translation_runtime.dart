@@ -17,6 +17,7 @@ import 'translation_api_client.dart';
 import 'translation_batcher.dart';
 import 'translation_cache.dart';
 import 'translation_diagnostics.dart';
+import 'translation_filter.dart';
 import 'translation_languages.dart';
 import 'translation_models.dart';
 import 'translation_preferences.dart';
@@ -86,6 +87,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   late TranslationRoamingServiceFactory _roamingFactory;
   void Function(VoidCallback)? _afterRoamingFrame;
   Future<void> _roamingSaveTail = Future.value();
+  late Future<void> _skipUnnecessaryTranslationSaveTail = Future.value();
   Future<void> _inputLanguageSaveTail = Future.value();
   Future<void> _batchSettingsSaveTail = Future.value();
   int _roamingRevision = 0;
@@ -134,6 +136,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   bool _initialized = false;
   bool _enabled = false;
   bool _privacyAccepted = false;
+  bool _skipUnnecessaryTranslation = true;
   TranslationScope _scope = TranslationScope.none;
   TranslationDisplayMode _displayMode = TranslationDisplayMode.bilingual;
   TranslationBilingualColor _bilingualColor =
@@ -160,6 +163,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   bool get initialized => _initialized;
   bool get enabled => _enabled;
   bool get privacyAccepted => _privacyAccepted;
+  bool get skipUnnecessaryTranslation => _skipUnnecessaryTranslation;
   TranslationScope get scope => _scope;
   TranslationDisplayMode get displayMode => _displayMode;
   TranslationBilingualColor get bilingualColor => _bilingualColor;
@@ -434,6 +438,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     _providers = preferences.providers;
     _activeProvider = _findProvider(preferences.selectedProviderId);
     _scope = preferences.scope;
+    _skipUnnecessaryTranslation = preferences.skipUnnecessaryTranslation;
     _preferRoomLanguageForSource = preferences.preferRoomLanguageForSource;
     _preferRoomLanguageForInputTarget =
         preferences.preferRoomLanguageForInputTarget;
@@ -715,6 +720,21 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     _scope = value;
     _bumpRevision(clearPending: true, clearStates: false);
     await preferences.setScope(value);
+  }
+
+  Future<void> setSkipUnnecessaryTranslation(bool value) {
+    final operation = _skipUnnecessaryTranslationSaveTail.then((_) async {
+      if (_disposed || value == _skipUnnecessaryTranslation) return;
+      await preferences.setSkipUnnecessaryTranslation(value);
+      if (_disposed) return;
+      _skipUnnecessaryTranslation = value;
+      _bumpRevision(clearPending: true, clearStates: false);
+    });
+    _skipUnnecessaryTranslationSaveTail = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return operation;
   }
 
   Future<void> setDisplayMode(TranslationDisplayMode value) async {
@@ -1076,6 +1096,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       }
       throw StateError('Input translation is not available in this room');
     }
+    if (_skipUnnecessaryTranslation && shouldSkipTranslation(text)) {
+      return text;
+    }
     final taskRevision = _revision;
     final provider = _activeProvider!;
     final sourceLanguage = _inputSourceLanguage;
@@ -1150,6 +1173,15 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     return replacement.isRichMessage
         ? replacement.formattedText
         : replacement.calcUnlocalizedBody(hideReply: true);
+  }
+
+  bool _shouldSkipEventTranslation(Event event, String source) {
+    if (!_skipUnnecessaryTranslation) return false;
+    final replacement = _replacementEvent(event);
+    final text = !_isMediaEvent(replacement) && replacement.isRichMessage
+        ? replacement.calcUnlocalizedBody(hideReply: true)
+        : source;
+    return shouldSkipTranslation(text);
   }
 
   bool _isMediaEvent(Event event) =>
@@ -1517,7 +1549,15 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     if (!valid() || (!requestedManually && !shouldAutoTranslate(event))) {
       return null;
     }
-    return _translate(event, key, ticket, contentKey, order, requestedManually);
+    return _translate(
+      event,
+      key,
+      ticket,
+      contentKey,
+      order,
+      manual: requestedManually,
+      force: force,
+    );
   }
 
   void _saveRoamingAfterFrame(
@@ -1658,21 +1698,18 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     TranslationCacheKey key,
     TranslationCacheTicket ticket,
     String contentKey,
-    int order,
-    bool manual,
-  ) async {
+    int order, {
+    required bool manual,
+    required bool force,
+  }) async {
     final taskRevision = _revision;
     final roamingRevision = _roamingRevision;
     final provider = _activeProvider;
     final previous = _states[_stateKey(event)]?.value.translation;
-    bool valid() =>
+    bool current() =>
         taskRevision == _revision &&
         _requestOrders[contentKey] == order &&
         _displayTaskValid(event, key) &&
-        !_providerMutationInProgress &&
-        provider != null &&
-        _activeProvider != null &&
-        _sameProviderConfiguration(provider, _activeProvider!) &&
         (manual || shouldAutoTranslate(event));
     _publish(
       contentKey,
@@ -1681,36 +1718,38 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
           : TranslationResultState.refreshing(previous),
     );
     try {
-      if (provider == null || !provider.isValid || !valid()) {
-        if (!_providerMutationInProgress && provider?.isValid != true) {
-          Logs().w('[Translation] No valid provider configured');
-        }
-        throw StateError('Translation provider unavailable');
+      var writeTicket = ticket;
+      if (force) {
+        writeTicket = await cache.clearForRefresh(
+          key,
+          ticket,
+          isValid: current,
+        );
+        if (!current()) throw StateError('Translation task expired');
+        _forgetCacheReads(key);
       }
-      final result = await _batcher!.add(
-        TranslationBatchKey(
-          roomId: event.room.id,
-          providerId: provider.id,
-          protocol: provider.protocol,
-          model: provider.model,
-          reasoningEffort: provider.reasoningEffort,
-          sourceLanguage: key.sourceLanguage,
-          targetLanguage: key.targetLanguage,
-          promptRevision: promptRevision,
-          runtimeRevision: taskRevision,
-        ),
-        TranslationBatchTask(
-          source: key.source,
-          isValid: valid,
-          translationNote: key.messageType == MessageTypes.Emote
-              ? 'Preserve the action semantics.'
-              : null,
-        ),
-      );
+      final skip = _shouldSkipEventTranslation(event, key.source);
+      bool valid() =>
+          current() &&
+          (skip ||
+              (!_providerMutationInProgress &&
+                  provider != null &&
+                  _activeProvider != null &&
+                  _sameProviderConfiguration(provider, _activeProvider!)));
+      final result = skip
+          ? key.source
+          : await _requestEventTranslation(key, provider, taskRevision, valid);
       if (!valid()) throw StateError('Translation task expired');
-      final writeKey = _cacheKey(event, key.source, model: provider.model);
+      final writeKey = skip
+          ? key
+          : _cacheKey(event, key.source, model: provider!.model);
       try {
-        await cache.write(writeKey, result, ticket: ticket, isValid: valid);
+        await cache.write(
+          writeKey,
+          result,
+          ticket: writeTicket,
+          isValid: valid,
+        );
       } catch (error) {
         if (valid() && error is! TranslationCacheWriteInvalidated) {
           logTranslationCacheFailure('write', error);
@@ -1733,6 +1772,40 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       }
       rethrow;
     }
+  }
+
+  Future<String> _requestEventTranslation(
+    TranslationCacheKey key,
+    TranslationProviderConfig? provider,
+    int taskRevision,
+    bool Function() isValid,
+  ) {
+    if (provider == null || !provider.isValid || !isValid()) {
+      if (!_providerMutationInProgress && provider?.isValid != true) {
+        Logs().w('[Translation] No valid provider configured');
+      }
+      throw StateError('Translation provider unavailable');
+    }
+    return _batcher!.add(
+      TranslationBatchKey(
+        roomId: key.roomId,
+        providerId: provider.id,
+        protocol: provider.protocol,
+        model: provider.model,
+        reasoningEffort: provider.reasoningEffort,
+        sourceLanguage: key.sourceLanguage,
+        targetLanguage: key.targetLanguage,
+        promptRevision: promptRevision,
+        runtimeRevision: taskRevision,
+      ),
+      TranslationBatchTask(
+        source: key.source,
+        isValid: isValid,
+        translationNote: key.messageType == MessageTypes.Emote
+            ? 'Preserve the action semantics.'
+            : null,
+      ),
+    );
   }
 
   Future<Map<String, String>> _sendBatch(

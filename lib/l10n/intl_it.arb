@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "Inizializzazione dell’archivio locale non riuscita",
     "translation": "Traduzione",
     "enableTranslation": "Abilita la traduzione AI",
+    "skipUnnecessaryTranslation": "Ignora i contenuti che di solito non richiedono una traduzione",
+    "skipUnnecessaryTranslationDescription": "Ad esempio, un singolo link o un messaggio composto solo da numeri ed emoji.",
     "translationPrivacyNotice": "La traduzione con IA invia il contenuto delle chat in chiaro al fornitore del modello che hai scelto. Prima dell’uso, considera le tue esigenze e valuta i rischi per la sicurezza e la privacy.",
     "translationProviderRequired": "Aggiungi e seleziona un provider con una chiave API prima di abilitare la traduzione.",
     "translationProviders": "Fornitori di traduzioni",

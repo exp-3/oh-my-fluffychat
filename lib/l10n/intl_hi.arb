@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "स्थानीय संग्रह को शुरू नहीं किया जा सका",
     "translation": "अनुवाद",
     "enableTranslation": "एआई अनुवाद सक्षम करें",
+    "skipUnnecessaryTranslation": "ऐसी सामग्री छोड़ें जिसे आम तौर पर अनुवाद की ज़रूरत नहीं होती",
+    "skipUnnecessaryTranslationDescription": "उदाहरण के लिए, सिर्फ़ एक लिंक या केवल अंकों और इमोजी वाला संदेश।",
     "translationPrivacyNotice": "AI अनुवाद चैट की सामग्री को सादे पाठ के रूप में आपके चुने हुए मॉडल प्रदाता को भेजता है। उपयोग करने से पहले अपनी ज़रूरतों पर विचार करें और सुरक्षा व गोपनीयता के जोखिमों का आकलन करें।",
     "translationProviderRequired": "अनुवाद सक्षम करने से पहले एपीआई कुंजी के साथ एक प्रदाता जोड़ें और चुनें।",
     "translationProviders": "अनुवाद प्रदाता",

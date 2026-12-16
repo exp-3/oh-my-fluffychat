@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "Inicializace místního archivu se nezdařila",
     "translation": "Překlad",
     "enableTranslation": "Povolit překlad AI",
+    "skipUnnecessaryTranslation": "Přeskakovat obsah, který obvykle není třeba překládat",
+    "skipUnnecessaryTranslationDescription": "Například jediný odkaz nebo zprávu složenou pouze z číslic a emoji.",
     "translationPrivacyNotice": "Překlad pomocí umělé inteligence odesílá obsah chatu jako prostý text vámi vybranému poskytovateli modelu. Před použitím zvažte své potřeby a posuďte rizika pro bezpečnost a soukromí.",
     "translationProviderRequired": "Před povolením překladu přidejte a vyberte poskytovatele s klíčem API.",
     "translationProviders": "Poskytovatelé překladů",

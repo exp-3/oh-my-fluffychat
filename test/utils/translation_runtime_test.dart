@@ -1001,6 +1001,115 @@ void main() {
     );
   });
 
+  test('input filtering follows the switch without creating a cache', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final room = _event(fixture).room;
+    const source = 'https://example.com';
+    await runtime.setInputMode(InputTranslationMode.manualAndAutomatic);
+    await runtime.setInputScope(InputTranslationScope.allRooms);
+
+    expect(runtime.skipUnnecessaryTranslation, isTrue);
+    expect(await runtime.translateInputText(room, source), source);
+    expect(api.calls, 0);
+    await runtime.setSkipUnnecessaryTranslation(false);
+    expect(await runtime.translateInputText(room, source), 'translated');
+    expect(api.calls, 1);
+    expect(fixture.backend.present, isFalse);
+
+    final store = await SharedPreferences.getInstance();
+    await store.reload();
+    final reopened = TranslationRuntime.forTesting();
+    addTearDown(reopened.dispose);
+    await reopened.initialize(
+      store,
+      secrets: fixture.secrets,
+      cache: TranslationCache(fixture.secrets, _MemoryBackend()),
+    );
+    expect(reopened.skipUnnecessaryTranslation, isFalse);
+  });
+
+  test('cache hits precede filtering and refresh uses the switch', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final event = _event(fixture, source: '１２３、👍');
+    final key = _eventCacheKey(event);
+    await runtime.cache.write(key, 'previous translation');
+
+    expect(
+      await runtime.translateEvent(event, manual: true),
+      'previous translation',
+    );
+    expect(await runtime.translateEvent(event, manual: true), key.source);
+    expect(fixture.backend.records.single['ciphertext'], '=');
+    expect(api.calls, 0);
+
+    await runtime.setSkipUnnecessaryTranslation(false);
+    expect(await runtime.restoreEvent(event), key.source);
+    expect(api.calls, 0);
+    expect(await runtime.translateEvent(event, manual: true), 'translated');
+    expect(api.calls, 1);
+    expect(fixture.backend.records.single['ciphertext'], isNot('='));
+  });
+
+  test('automatic filtering handles rich text and captions', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    await runtime.setScope(TranslationScope.allRooms);
+    final richText = _event(fixture, source: '１２３');
+    richText.content.addAll({
+      'format': 'org.matrix.custom.html',
+      'formatted_body': '<strong>１２３</strong>',
+    });
+    final caption = _mediaEvent(fixture, source: '👍');
+
+    expect(await runtime.restoreEvent(richText), '<strong>１２３</strong>');
+    expect(await runtime.restoreEvent(caption), '👍');
+    expect(api.calls, 0);
+    expect(fixture.backend.records.map((row) => row['ciphertext']), ['=', '=']);
+  });
+
+  test('model output must exactly match to use the marker', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
+    );
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    await runtime.setSkipUnnecessaryTranslation(false);
+    final event = _event(fixture);
+
+    final first = runtime.translateEvent(event, manual: true);
+    (await api.waitForCall(0)).complete(event.body);
+    expect(await first, event.body);
+    expect(fixture.backend.records.single['ciphertext'], '=');
+
+    final second = runtime.translateEvent(event, manual: true);
+    final modelCall = await api.waitForCall(1);
+    expect(fixture.backend.records, isEmpty);
+    final spaced = '${event.body} ';
+    modelCall.complete(spaced);
+    expect(await second, spaced);
+    expect(fixture.backend.records.single['ciphertext'], isNot('='));
+    expect(await runtime.cache.read(_eventCacheKey(event)), spaced);
+  });
+
   test('missing credentials are logged before calling the provider', () async {
     final api = _RecordingApiClient();
     final fixture = await _RuntimeFixture.create(
@@ -2536,6 +2645,21 @@ void main() {
     expect(services.single.reads, 0);
     expect(services.single.uploads, ['translated']);
     expect(api.calls, 1);
+  });
+
+  test('a roaming hit wins over the exclusion filter', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      roamingFactory: _ImmediateRoaming.new,
+      mergeWindowMs: 0,
+    );
+    addTearDown(fixture.runtime.dispose);
+    await _enableRoaming(fixture.runtime);
+    final event = _event(fixture, source: '👍');
+
+    expect(await fixture.runtime.restoreEvent(event), 'cloud translation');
+    expect(api.calls, 0);
   });
 
   test(

@@ -55,6 +55,8 @@
     "databaseInitializationFailed": "本地存档初始化失败",
     "translation": "翻译",
     "enableTranslation": "启用 AI 翻译",
+    "skipUnnecessaryTranslation": "跳过通常无需翻译的内容",
+    "skipUnnecessaryTranslationDescription": "例如，只有一条链接，或只由数字和表情组成的消息。",
     "translationPrivacyNotice": "AI 翻译会将聊天内容以明文发送给您选择的模型供应商。请根据自身需求，评估安全和隐私风险后再使用。",
     "translationProviderRequired": "请先添加并选择已配置 API 密钥的供应商，然后再启用翻译。",
     "translationProviders": "翻译供应商",
