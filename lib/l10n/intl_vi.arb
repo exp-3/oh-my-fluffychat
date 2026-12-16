@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "Không thể khởi tạo kho lưu trữ cục bộ",
     "translation": "Dịch thuật",
     "enableTranslation": "Bật dịch AI",
+    "skipUnnecessaryTranslation": "Bỏ qua nội dung thường không cần dịch",
+    "skipUnnecessaryTranslationDescription": "Ví dụ, một liên kết duy nhất hoặc tin nhắn chỉ có số và biểu tượng cảm xúc.",
     "translationPrivacyNotice": "Dịch bằng AI gửi nội dung trò chuyện dưới dạng văn bản thuần đến nhà cung cấp mô hình bạn chọn. Hãy cân nhắc nhu cầu và đánh giá các rủi ro về bảo mật và quyền riêng tư trước khi sử dụng.",
     "translationProviderRequired": "Thêm và chọn nhà cung cấp có khóa API trước khi bật dịch.",
     "translationProviders": "Nhà cung cấp dịch thuật",

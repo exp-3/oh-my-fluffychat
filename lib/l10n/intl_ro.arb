@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "Inițializarea arhivei locale a eșuat",
     "translation": "Traducere",
     "enableTranslation": "Activați traducerea AI",
+    "skipUnnecessaryTranslation": "Omite conținutul care de obicei nu trebuie tradus",
+    "skipUnnecessaryTranslationDescription": "De exemplu, un singur link sau un mesaj alcătuit doar din cifre și emoji.",
     "translationPrivacyNotice": "Traducerea AI trimite conținutul conversațiilor în text clar către furnizorul de modele ales de tine. Înainte de utilizare, ia în considerare nevoile tale și evaluează riscurile de securitate și confidențialitate.",
     "translationProviderRequired": "Adăugați și selectați un furnizor cu o cheie API înainte de a activa traducerea.",
     "translationProviders": "Furnizori de traduceri",

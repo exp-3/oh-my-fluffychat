@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Nisja e arkivit vendor dështoi",
     "translation": "Përkthimi",
     "enableTranslation": "Aktivizo përkthimin AI",
+    "skipUnnecessaryTranslation": "Anashkalo përmbajtjen që zakonisht nuk ka nevojë për përkthim",
+    "skipUnnecessaryTranslationDescription": "Për shembull, një lidhje të vetme ose një mesazh të përbërë vetëm nga numra dhe emoji.",
     "translationPrivacyNotice": "Përkthimi me inteligjencë artificiale e dërgon përmbajtjen e bisedave në tekst të paenkriptuar te ofruesi i modelit që zgjidhni. Para përdorimit, merrni parasysh nevojat tuaja dhe vlerësoni rreziqet për sigurinë dhe privatësinë.",
     "translationProviderRequired": "Shtoni dhe zgjidhni një ofrues me një çelës API përpara se të aktivizoni përkthimin.",
     "translationProviders": "Ofruesit e përkthimit",

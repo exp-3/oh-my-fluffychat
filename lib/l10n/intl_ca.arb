@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "Ha fallat la inicialització de l’arxiu local",
     "translation": "Traducció",
     "enableTranslation": "Activa la traducció AI",
+    "skipUnnecessaryTranslation": "Omet el contingut que normalment no cal traduir",
+    "skipUnnecessaryTranslationDescription": "Per exemple, un sol enllaç o un missatge format només per números i emojis.",
     "translationPrivacyNotice": "La traducció amb IA envia el contingut dels xats en text pla al proveïdor del model que trieu. Abans d'utilitzar-la, valoreu les vostres necessitats i els riscos per a la seguretat i la privadesa.",
     "translationProviderRequired": "Afegiu i seleccioneu un proveïdor amb una clau d'API abans d'habilitar la traducció.",
     "translationProviders": "Proveïdors de traducció",

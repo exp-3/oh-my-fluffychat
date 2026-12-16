@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "Asekker n uɣbar adigan ur yeddi ara",
     "translation": "Tasuqilt",
     "enableTranslation": "Snulfu tasuqilt AI",
+    "skipUnnecessaryTranslation": "Zgel agbur ur nesɛi ara s umata aḥwaǧ n tsuqilt",
+    "skipUnnecessaryTranslationDescription": "Amedya, aseɣwen kan neɣ izen ideg llan kan imḍanen d imujiten.",
     "translationPrivacyNotice": "Tasuqilt s AI tettazen agbur n udiwenni d aḍris ur nettwawgelhen ara ɣer uqeddac n tmudemt i tferneḍ. Uqbel aseqdec, xemmim ɣef wayen i teḥwaǧeḍ u senqed imihiyen n tɣellist d tbaḍnit.",
     "translationProviderRequired": "Rnu aseqdac s tsarut API uqbel ad tesnulfuḍ tasarut.",
     "translationProviders": "Iɣewwaṛen n tsuqilt",

@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Falha ao inicializar o arquivo local",
     "translation": "Tradução",
     "enableTranslation": "Ativar tradução AI",
+    "skipUnnecessaryTranslation": "Ignorar conteúdo que normalmente não precisa de tradução",
+    "skipUnnecessaryTranslationDescription": "Por exemplo, uma única ligação ou uma mensagem composta apenas por números e emojis.",
     "translationPrivacyNotice": "A tradução por IA envia o conteúdo das conversas em texto simples para o fornecedor do modelo que escolher. Antes de utilizar, pondere as suas necessidades e avalie os riscos de segurança e privacidade.",
     "translationProviderRequired": "Adicione e selecione um fornecedor com uma chave API antes de ativar a tradução.",
     "translationProviders": "Fornecedores de tradução",

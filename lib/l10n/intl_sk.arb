@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "Inicializácia miestneho archívu zlyhala",
     "translation": "Preklad",
     "enableTranslation": "Povoliť preklad AI",
+    "skipUnnecessaryTranslation": "Preskakovať obsah, ktorý zvyčajne netreba prekladať",
+    "skipUnnecessaryTranslationDescription": "Napríklad jediný odkaz alebo správu zloženú iba z číslic a emoji.",
     "translationPrivacyNotice": "Preklad pomocou AI odosiela obsah četov v nezašifrovanej podobe vybranému poskytovateľovi modelu. Pred použitím zvážte svoje potreby a posúďte riziká pre bezpečnosť a súkromie.",
     "translationProviderRequired": "Pred povolením prekladu pridajte a vyberte poskytovateľa s kľúčom API.",
     "translationProviders": "Poskytovatelia prekladov",

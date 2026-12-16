@@ -125,6 +125,65 @@ void main() {
     );
   });
 
+  test('matching source round-trips through cache and export', () async {
+    final item = key(source: '１２３\n👍');
+    await cache.write(item, item.source);
+    expect(backend.records.single['ciphertext'], '=');
+    expect(backend.records.single['nonce'], isEmpty);
+    expect(await cache.read(item), item.source);
+
+    Future<TranslationLocalSource> resolve(
+      String user,
+      String room,
+      String event,
+    ) async => TranslationLocalSource.valid(
+      item.source,
+      messageTimestamp: DateTime.utc(2026),
+    );
+
+    expect(
+      (await cache.exportPage(resolve)).entries.single.translation,
+      item.source,
+    );
+    expect((await cache.cleanInvalid(resolve)).retained, 1);
+
+    await cache.write(item, '=');
+    expect(backend.records.single['ciphertext'], isNot('='));
+    expect(await cache.read(item), '=');
+  });
+
+  test('refresh clears shared content and rejects stale writes', () async {
+    final item = key();
+    final alias = key(user: '@bob:test', event: r'$alias');
+    final unrelated = key(event: r'$other', source: 'unrelated');
+    await cache.writeAll({item: 'old', unrelated: 'keep'});
+    final export = await cache.exportPage(
+      (_, _, event) async => TranslationLocalSource.valid(
+        event == item.eventId ? item.source : unrelated.source,
+        messageTimestamp: DateTime.utc(2026),
+      ),
+    );
+    final oldReference = export.entries
+        .singleWhere((entry) => entry.reference.eventId == item.eventId)
+        .reference;
+    final hits = await cache.lookupAll([item, alias]);
+    final refresh = await cache.clearForRefresh(
+      item,
+      hits.first.ticket!,
+      isValid: () => true,
+    );
+    expect(backend.rows[CacheStore.messageRefs], hasLength(3));
+    expect(cache.isExportReferenceCurrent(oldReference), isFalse);
+    expect(await cache.read(item), isNull);
+    expect(await cache.read(unrelated), 'keep');
+    await expectLater(
+      cache.write(alias, 'stale', ticket: hits.last.ticket),
+      throwsA(isA<TranslationCacheWriteInvalidated>()),
+    );
+    await cache.write(item, 'fresh', ticket: refresh);
+    expect(await cache.read(alias), 'fresh');
+  });
+
   test('export refresh reads the latest translation', () async {
     final sentAt = DateTime.utc(2026, 1, 1);
     Future<TranslationLocalSource> resolve(
@@ -354,7 +413,7 @@ void main() {
     ]);
     expect(backend.bulkReads, [
       (CacheStore.sharedContents, 3),
-      (CacheStore.revisions, 8),
+      (CacheStore.revisions, 11),
       (CacheStore.messageRefs, 4),
     ]);
     expect(backend.rows[CacheStore.messageRefs], hasLength(4));

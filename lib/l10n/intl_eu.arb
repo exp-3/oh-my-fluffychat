@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "Ezin izan da artxibo lokala hasieratu",
     "translation": "Itzulpena",
     "enableTranslation": "Gaitu AI itzulpena",
+    "skipUnnecessaryTranslation": "Saltatu normalean itzuli beharrik ez duen edukia",
+    "skipUnnecessaryTranslationDescription": "Adibidez, esteka bakarra edo zenbakiz eta emojiz soilik osatutako mezua.",
     "translationPrivacyNotice": "Adimen artifizialeko itzulpenak txataren edukia testu arrunt gisa bidaltzen dio aukeratutako modelo-hornitzaileari. Erabili aurretik, kontuan hartu zure beharrak eta ebaluatu segurtasun- eta pribatutasun-arriskuak.",
     "translationProviderRequired": "Gehitu eta hautatu hornitzaile bat API gakoa duen itzulpena gaitu aurretik.",
     "translationProviders": "Itzulpen-hornitzaileak",

@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "ローカルアーカイブの初期化に失敗しました",
     "translation": "翻訳",
     "enableTranslation": "AI 翻訳を有効にする",
+    "skipUnnecessaryTranslation": "通常は翻訳が不要な内容をスキップする",
+    "skipUnnecessaryTranslationDescription": "たとえば、リンクが1つだけのメッセージや、数字と絵文字だけのメッセージです。",
     "translationPrivacyNotice": "AI 翻訳では、チャットの内容が選択したモデル提供元に平文で送信されます。利用前に、ご自身のニーズを踏まえて、セキュリティとプライバシーのリスクを評価してください。",
     "translationProviderRequired": "翻訳を有効にする前に、API キーを持つプロバイダーを追加して選択します。",
     "translationProviders": "翻訳プロバイダー",

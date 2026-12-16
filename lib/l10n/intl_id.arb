@@ -38,6 +38,8 @@
     "databaseInitializationFailed": "Inisialisasi arsip lokal gagal",
     "translation": "Terjemahan",
     "enableTranslation": "Aktifkan terjemahan AI",
+    "skipUnnecessaryTranslation": "Lewati konten yang biasanya tidak perlu diterjemahkan",
+    "skipUnnecessaryTranslationDescription": "Misalnya, satu tautan saja atau pesan yang hanya berisi angka dan emoji.",
     "translationPrivacyNotice": "Penerjemahan AI mengirimkan konten percakapan sebagai teks tanpa enkripsi ke penyedia model pilihan Anda. Pertimbangkan kebutuhan Anda dan nilai risiko keamanan serta privasi sebelum menggunakannya.",
     "translationProviderRequired": "Tambahkan dan pilih penyedia dengan kunci API sebelum mengaktifkan terjemahan.",
     "translationProviders": "Penyedia terjemahan",

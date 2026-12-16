@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "Pokretanje lokalne arhive nije uspjelo",
     "translation": "Prijevod",
     "enableTranslation": "Omogući AI prijevod",
+    "skipUnnecessaryTranslation": "Preskoči sadržaj koji obično ne treba prevoditi",
+    "skipUnnecessaryTranslationDescription": "Na primjer, jednu poveznicu ili poruku koja sadrži samo brojeve i emojije.",
     "translationPrivacyNotice": "AI prijevod šalje sadržaj razgovora u obliku nešifriranog teksta odabranom pružatelju modela. Prije uporabe razmotrite svoje potrebe i procijenite rizike za sigurnost i privatnost.",
     "translationProviderRequired": "Dodajte i odaberite pružatelja s API ključem prije omogućavanja prijevoda.",
     "translationProviders": "Pružatelji usluga prijevoda",

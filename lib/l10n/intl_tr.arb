@@ -39,6 +39,8 @@
     "databaseInitializationFailed": "Yerel arşiv başlatılamadı",
     "translation": "Çeviri",
     "enableTranslation": "AI çevirisini etkinleştir",
+    "skipUnnecessaryTranslation": "Genellikle çeviri gerektirmeyen içeriği atla",
+    "skipUnnecessaryTranslationDescription": "Örneğin tek bir bağlantı veya yalnızca rakam ve emojilerden oluşan bir mesaj.",
     "translationPrivacyNotice": "Yapay zekâ çevirisi, sohbet içeriğini seçtiğiniz model sağlayıcısına düz metin olarak gönderir. Kullanmadan önce gereksinimlerinizi göz önünde bulundurun ve güvenlik ile gizlilik risklerini değerlendirin.",
     "translationProviderRequired": "Çeviriyi etkinleştirmeden önce API anahtarına sahip bir sağlayıcı ekleyin ve seçin.",
     "translationProviders": "Çeviri sağlayıcıları",

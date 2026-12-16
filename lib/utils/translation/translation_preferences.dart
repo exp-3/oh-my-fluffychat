@@ -43,6 +43,8 @@ class SecureTranslationSecretStore implements TranslationSecretStore {
 
 class TranslationPreferences {
   static const _enabledKey = 'chat.fluffy.translation.enabled';
+  static const _skipUnnecessaryTranslationKey =
+      'chat.fluffy.translation.skip_unnecessary';
   static const _scopeKey = 'chat.fluffy.translation.scope';
   static const _displayModeKey = 'chat.fluffy.translation.display_mode';
   static const _bilingualColorKey = 'chat.fluffy.translation.bilingual_color';
@@ -138,6 +140,14 @@ class TranslationPreferences {
   }
 
   bool get enabled => store.getBool(_enabledKey) ?? false;
+  bool get skipUnnecessaryTranslation {
+    try {
+      return store.getBool(_skipUnnecessaryTranslationKey) ?? true;
+    } on TypeError {
+      return true;
+    }
+  }
+
   TranslationScope get scope {
     final saved = _enumValue(
       TranslationScope.values,
@@ -236,6 +246,12 @@ class TranslationPreferences {
       store.getString(_roomLanguageKey(userId, roomId));
 
   Future<void> setEnabled(bool value) => store.setBool(_enabledKey, value);
+  Future<void> setSkipUnnecessaryTranslation(bool value) async {
+    if (!await store.setBool(_skipUnnecessaryTranslationKey, value)) {
+      throw StateError('Could not save translation filter preference');
+    }
+  }
+
   Future<void> setScope(TranslationScope value) =>
       store.setString(_scopeKey, value.name);
   Future<void> setDisplayMode(TranslationDisplayMode value) =>

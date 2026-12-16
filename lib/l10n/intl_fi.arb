@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Paikallisen arkiston alustaminen epäonnistui",
     "translation": "Käännös",
     "enableTranslation": "Ota AI-käännös käyttöön",
+    "skipUnnecessaryTranslation": "Ohita sisältö, jota ei yleensä tarvitse kääntää",
+    "skipUnnecessaryTranslationDescription": "Esimerkiksi yksittäinen linkki tai viesti, jossa on vain numeroita ja emojeita.",
     "translationPrivacyNotice": "Tekoälykäännös lähettää keskustelun sisällön selväkielisenä valitsemallesi mallin tarjoajalle. Harkitse tarpeitasi ja arvioi turvallisuuteen ja yksityisyyteen liittyvät riskit ennen käyttöä.",
     "translationProviderRequired": "Lisää ja valitse palveluntarjoaja, jolla on API-avain, ennen kuin otat kääntämisen käyttöön.",
     "translationProviders": "Käännöspalveluntarjoajat",

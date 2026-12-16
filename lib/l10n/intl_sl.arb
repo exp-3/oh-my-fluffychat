@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "Inicializacija lokalnega arhiva ni uspela",
     "translation": "Prevajanje",
     "enableTranslation": "Omogoči AI prevod",
+    "skipUnnecessaryTranslation": "Preskoči vsebino, ki je običajno ni treba prevesti",
+    "skipUnnecessaryTranslationDescription": "Na primer eno samo povezavo ali sporočilo, sestavljeno le iz številk in emodžijev.",
     "translationPrivacyNotice": "Prevajanje z umetno inteligenco pošilja vsebino klepetov v nešifrirani obliki izbranemu ponudniku modela. Pred uporabo razmislite o svojih potrebah ter ocenite tveganja za varnost in zasebnost.",
     "translationProviderRequired": "Dodajte in izberite ponudnika s ključem API, preden omogočite prevod.",
     "translationProviders": "Ponudniki prevodov",

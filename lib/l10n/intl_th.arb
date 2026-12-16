@@ -37,6 +37,8 @@
     "databaseInitializationFailed": "เริ่มต้นคลังข้อมูลในเครื่องไม่สำเร็จ",
     "translation": "การแปล",
     "enableTranslation": "เปิดใช้งานการแปล AI",
+    "skipUnnecessaryTranslation": "ข้ามเนื้อหาที่ปกติไม่จำเป็นต้องแปล",
+    "skipUnnecessaryTranslationDescription": "เช่น ลิงก์เพียงลิงก์เดียว หรือข้อความที่มีแค่ตัวเลขกับอีโมจิ",
     "translationPrivacyNotice": "การแปลด้วย AI จะส่งเนื้อหาแชทเป็นข้อความที่ไม่ได้เข้ารหัสไปยังผู้ให้บริการโมเดลที่คุณเลือก โปรดพิจารณาความจำเป็นของคุณและประเมินความเสี่ยงด้านความปลอดภัยและความเป็นส่วนตัวก่อนใช้งาน",
     "translationProviderRequired": "เพิ่มและเลือกผู้ให้บริการด้วยคีย์ API ก่อนเปิดใช้งานการแปล",
     "translationProviders": "ผู้ให้บริการแปล",
