@@ -2177,5 +2177,30 @@
         }
     },
     "formattedMessages": "Monstrar messages formatate",
-    "changeTheme": "Apparentia"
+    "changeTheme": "Apparentia",
+    "fontFamily": "Typo de littera",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Predefinition del systema",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Insere le nomine del typo de littera",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Per exemplo: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Insere un nomine de typo de littera",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

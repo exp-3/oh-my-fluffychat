@@ -578,6 +578,31 @@
             }
         }
     },
+    "fontFamily": "الخط",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "الإعداد الافتراضي للنظام",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "أدخل اسم الخط",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "مثال: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "يرجى إدخال اسم الخط",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "أعد التوجيه",
     "@forward": {
         "type": "String",

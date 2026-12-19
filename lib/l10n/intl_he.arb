@@ -709,6 +709,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "גופן",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "ברירת המחדל של המערכת",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "הזנת שם גופן",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "לדוגמה: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "יש להזין שם גופן",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "העבר",
     "@forward": {
         "type": "String",

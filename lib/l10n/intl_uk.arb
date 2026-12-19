@@ -577,6 +577,31 @@
             }
         }
     },
+    "fontFamily": "Шрифт",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Типовий системний шрифт",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Введіть назву шрифту",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Наприклад: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Введіть назву шрифту",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Переслати",
     "@forward": {
         "type": "String",

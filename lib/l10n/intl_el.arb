@@ -2063,5 +2063,30 @@
             }
         }
     },
-    "formattedMessages": "Εμφάνιση μορφοποιημένων μηνυμάτων"
+    "formattedMessages": "Εμφάνιση μορφοποιημένων μηνυμάτων",
+    "fontFamily": "Γραμματοσειρά",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Προεπιλογή συστήματος",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Εισαγωγή ονόματος γραμματοσειράς",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Για παράδειγμα: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Εισαγάγετε όνομα γραμματοσειράς",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

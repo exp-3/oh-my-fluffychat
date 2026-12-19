@@ -1036,6 +1036,31 @@
         "placeholders": {}
     },
     "clearArchive": "Tyhjennä arkisto",
+    "fontFamily": "Fontti",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Järjestelmän oletus",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Anna fontin nimi",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Esimerkiksi: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Anna fontin nimi",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Edelleenlähetä",
     "@forward": {
         "type": "String",

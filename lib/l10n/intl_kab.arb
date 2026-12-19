@@ -606,6 +606,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Tasefsit",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Tasefsit tamezwert n unagraw",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Sekcem isem n tsefsit",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Amedya: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Sekcem isem n tsefsit",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Ɣer zdat",
     "@forward": {
         "type": "String",

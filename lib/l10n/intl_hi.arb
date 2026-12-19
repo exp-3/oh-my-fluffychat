@@ -2034,5 +2034,30 @@
         }
     },
     "formattedMessages": "फ़ॉर्मेट किए गए संदेश दिखाएँ",
-    "changeTheme": "दिखावट"
+    "changeTheme": "दिखावट",
+    "fontFamily": "फ़ॉन्ट",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "सिस्टम डिफ़ॉल्ट",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "फ़ॉन्ट का नाम दर्ज करें",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "उदाहरण: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "फ़ॉन्ट का नाम दर्ज करें",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

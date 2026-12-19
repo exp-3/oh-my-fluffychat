@@ -207,5 +207,30 @@
                 "type": "int"
             }
         }
+    },
+    "fontFamily": "Şrift",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Sistem standartı",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Şrift adını daxil edin",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Məsələn: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Şrift adını daxil edin",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
     }
 }

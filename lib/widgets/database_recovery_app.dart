@@ -36,14 +36,20 @@ class DatabaseRecoveryApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ThemeBuilder(
-      builder: (context, themeMode, primaryColor) => MaterialApp(
+      builder: (context, themeMode, primaryColor, fontFamily) => MaterialApp(
         title: AppSettings.applicationName.value,
         themeMode: themeMode,
-        theme: FluffyThemes.buildTheme(context, Brightness.light, primaryColor),
+        theme: FluffyThemes.buildTheme(
+          context,
+          Brightness.light,
+          primaryColor,
+          fontFamily,
+        ),
         darkTheme: FluffyThemes.buildTheme(
           context,
           Brightness.dark,
           primaryColor,
+          fontFamily,
         ),
         scrollBehavior: CustomScrollBehavior(),
         localizationsDelegates: [

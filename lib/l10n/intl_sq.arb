@@ -2159,5 +2159,30 @@
         }
     },
     "formattedMessages": "Shfaq mesazhet e formatuara",
-    "changeTheme": "Pamja"
+    "changeTheme": "Pamja",
+    "fontFamily": "Fonti",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Fonti i parazgjedhur i sistemit",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Shkruani emrin e fontit",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Për shembull: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Shkruani një emër fonti",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

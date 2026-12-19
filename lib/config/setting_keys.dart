@@ -45,6 +45,7 @@ enum AppSettings<T> {
   renderHtml<bool>('chat.fluffy.renderHtml', true),
   messageBubbleGradient<bool>('chat.fluffy.message_bubble_gradient', true),
   fontSizeFactor<double>('chat.fluffy.font_size_factor', 1.0),
+  fontFamily<String>('chat.fluffy.font_family', 'system'),
   hideRedactedEvents<bool>('chat.fluffy.hideRedactedEvents', false),
   hideUnknownEvents<bool>('chat.fluffy.hideUnknownEvents', true),
   autoplayImages<bool>('chat.fluffy.autoplay_images', true),
