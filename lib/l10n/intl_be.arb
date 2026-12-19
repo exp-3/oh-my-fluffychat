@@ -955,6 +955,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Шрыфт",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Сістэмны шрыфт",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Увядзіце назву шрыфту",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Напрыклад: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Увядзіце назву шрыфту",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Пераслаць",
     "@forward": {
         "type": "String",

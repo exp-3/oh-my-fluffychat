@@ -842,6 +842,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Tiparo",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Sistema defaŭlto",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Enigu la nomon de la tiparo",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Ekzemple: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Enigu nomon de tiparo",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Plusendi",
     "@forward": {
         "type": "String",

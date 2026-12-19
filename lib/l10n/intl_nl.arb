@@ -845,6 +845,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Lettertype",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Systeemstandaard",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Voer de naam van het lettertype in",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Bijvoorbeeld: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Voer een lettertypenaam in",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Stuur door",
     "@forward": {
         "type": "String",

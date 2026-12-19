@@ -1091,6 +1091,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "قلم",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "پیش‌فرض سیستم",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "نام قلم را وارد کنید",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "برای مثال: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "لطفاً نام قلم را وارد کنید",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "هدایت",
     "@forward": {
         "type": "String",

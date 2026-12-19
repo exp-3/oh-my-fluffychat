@@ -2060,5 +2060,30 @@
         }
     },
     "formattedMessages": "แสดงข้อความที่จัดรูปแบบ",
-    "changeTheme": "รูปลักษณ์"
+    "changeTheme": "รูปลักษณ์",
+    "fontFamily": "แบบอักษร",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "ค่าเริ่มต้นของระบบ",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "ป้อนชื่อแบบอักษร",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "ตัวอย่าง: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "โปรดป้อนชื่อแบบอักษร",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

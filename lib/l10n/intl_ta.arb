@@ -1054,6 +1054,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "எழுத்துரு",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "அமைப்பின் இயல்புநிலை",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "எழுத்துருவின் பெயரை உள்ளிடவும்",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "எடுத்துக்காட்டு: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "எழுத்துருவின் பெயரை உள்ளிடவும்",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "முன்னோக்கி",
     "@forward": {
         "type": "String",

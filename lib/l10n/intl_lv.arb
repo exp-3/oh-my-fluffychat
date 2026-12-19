@@ -1369,6 +1369,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Fonts",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Sistēmas noklusējuma fonts",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Ievadiet fonta nosaukumu",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Piemēram: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Ievadiet fonta nosaukumu",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Pārsūtīt",
     "@forward": {
         "type": "String",

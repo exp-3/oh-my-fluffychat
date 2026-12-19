@@ -358,6 +358,66 @@ class SettingsStyleView extends StatelessWidget {
                         semanticFormatterCallback: (d) => d.toString(),
                         onChanged: controller.changeFontSizeFactor,
                       ),
+                      ListTile(
+                        title: Text(L10n.of(context).fontFamily),
+                        subtitle: Text(
+                          controller.currentFontFamily ??
+                              L10n.of(context).systemDefault,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: SettingsSpacing.inset,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: FutureBuilder<List<String>>(
+                                future: controller.fontFamilies,
+                                builder: (context, snapshot) {
+                                  final current = controller.currentFontFamily;
+                                  final entries = [
+                                    DropdownMenuEntry<String>(
+                                      value: 'system',
+                                      label: L10n.of(context).systemDefault,
+                                    ),
+                                    ...?snapshot.data?.map(
+                                      (family) => DropdownMenuEntry<String>(
+                                        value: family,
+                                        label: family,
+                                      ),
+                                    ),
+                                  ];
+                                  if (current != null &&
+                                      !entries.any(
+                                        (entry) => entry.value == current,
+                                      )) {
+                                    entries.add(
+                                      DropdownMenuEntry<String>(
+                                        value: current,
+                                        label: current,
+                                      ),
+                                    );
+                                  }
+                                  return DropdownMenu<String>(
+                                    expandedInsets: EdgeInsets.zero,
+                                    initialSelection: current ?? 'system',
+                                    dropdownMenuEntries: entries,
+                                    onSelected: controller.changeFontFamily,
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: SettingsSpacing.actions),
+                            IconButton(
+                              tooltip: L10n.of(context).enterFontFamily,
+                              onPressed: controller.enterFontFamily,
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
+                          ],
+                        ),
+                      ),
                       Divider(
                         height: SettingsSpacing.section,
                         color: theme.dividerColor,

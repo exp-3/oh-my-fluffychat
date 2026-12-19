@@ -845,6 +845,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Kirjatüüp",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Süsteemi vaikekirjatüüp",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Sisesta kirjatüübi nimi",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Näiteks: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Sisesta kirjatüübi nimi",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Edasta",
     "@forward": {
         "type": "String",

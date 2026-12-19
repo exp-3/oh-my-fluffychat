@@ -2046,5 +2046,30 @@
         }
     },
     "formattedMessages": "Vis formaterede beskeder",
-    "changeTheme": "Udseende"
+    "changeTheme": "Udseende",
+    "fontFamily": "Skrifttype",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Systemstandard",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Indtast skrifttypens navn",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "For eksempel: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Indtast et skrifttypenavn",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }
