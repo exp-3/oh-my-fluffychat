@@ -44,6 +44,7 @@ abstract class FluffyThemes {
     BuildContext context,
     Brightness brightness, [
     Color? seed,
+    String? fontFamily,
   ]) {
     final colorScheme = ColorScheme.fromSeed(
       brightness: brightness,
@@ -60,6 +61,7 @@ abstract class FluffyThemes {
       brightness: brightness,
       colorScheme: colorScheme,
       dividerColor: dividerColor,
+      fontFamily: fontFamily,
 
       popupMenuTheme: PopupMenuThemeData(
         shape: RoundedRectangleBorder(

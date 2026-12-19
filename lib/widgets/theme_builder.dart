@@ -5,8 +5,10 @@
 
 import 'package:collection/collection.dart';
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/utils/color_value.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/system_font_families.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +19,7 @@ class ThemeBuilder extends StatefulWidget {
     BuildContext context,
     ThemeMode themeMode,
     Color? primaryColor,
+    String? fontFamily,
   )
   builder;
 
@@ -40,10 +43,13 @@ class ThemeController extends State<ThemeBuilder> with WidgetsBindingObserver {
   SharedPreferences? _sharedPreferences;
   ThemeMode? _themeMode;
   Color? _primaryColor;
+  String? _fontFamily;
 
   ThemeMode get themeMode => _themeMode ?? ThemeMode.system;
 
   Color? get primaryColor => _primaryColor;
+
+  String? get fontFamily => _fontFamily;
 
   Brightness get _effectiveBrightness {
     if (themeMode == ThemeMode.dark) return Brightness.dark;
@@ -73,13 +79,23 @@ class ThemeController extends State<ThemeBuilder> with WidgetsBindingObserver {
     final rawThemeMode = preferences.getString(widget.themeModeSettingsKey);
     final rawColor = preferences.getInt(widget.primaryColorSettingsKey);
 
+    final fontFamily = _readFontFamily(AppSettings.fontFamily.value);
+    if (fontFamily != null) await loadSystemFontFamily(fontFamily);
+    if (!mounted) return;
+
     setState(() {
       _themeMode = ThemeMode.values.singleWhereOrNull(
         (value) => value.name == rawThemeMode,
       );
       _primaryColor = rawColor == null ? null : Color(rawColor);
+      _fontFamily = fontFamily;
     });
     _updateWindowTheme();
+  }
+
+  String? _readFontFamily(String value) {
+    final family = value.trim();
+    return family.isEmpty || family == 'system' ? null : family;
   }
 
   Future<void> setThemeMode(ThemeMode newThemeMode) async {
@@ -108,6 +124,16 @@ class ThemeController extends State<ThemeBuilder> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> setFontFamily(String? newFontFamily) async {
+    final family = _readFontFamily(newFontFamily ?? 'system');
+    if (family != null) await loadSystemFontFamily(family);
+    await AppSettings.fontFamily.setItem(family ?? 'system');
+    if (!mounted) return;
+    setState(() {
+      _fontFamily = _readFontFamily(AppSettings.fontFamily.value);
+    });
+  }
+
   @override
   void initState() {
     WidgetsBinding.instance.addObserver(this);
@@ -131,8 +157,12 @@ class ThemeController extends State<ThemeBuilder> with WidgetsBindingObserver {
     return Provider(
       create: (_) => this,
       child: DynamicColorBuilder(
-        builder: (light, _) =>
-            widget.builder(context, themeMode, primaryColor ?? light?.primary),
+        builder: (light, _) => widget.builder(
+          context,
+          themeMode,
+          primaryColor ?? light?.primary,
+          fontFamily,
+        ),
       ),
     );
   }

@@ -2159,5 +2159,30 @@
         }
     },
     "formattedMessages": "རྣམ་གཞག་བྱས་པའི་འཕྲིན་ཡིག་སྟོན།",
-    "changeTheme": "ཕྱི་རྣམ།"
+    "changeTheme": "ཕྱི་རྣམ།",
+    "fontFamily": "ཡིག་གཟུགས།",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "མ་ལག་གི་སྔོན་སྒྲིག",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "ཡིག་གཟུགས་ཀྱི་མིང་འཇུག་རོགས།",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "དཔེར་ན། Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "ཡིག་གཟུགས་ཀྱི་མིང་འཇུག་རོགས།",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

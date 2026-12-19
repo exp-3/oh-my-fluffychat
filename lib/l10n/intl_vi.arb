@@ -2141,5 +2141,30 @@
         }
     },
     "formattedMessages": "Hiển thị tin nhắn có định dạng",
-    "changeTheme": "Giao diện"
+    "changeTheme": "Giao diện",
+    "fontFamily": "Phông chữ",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Mặc định của hệ thống",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Nhập tên phông chữ",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Ví dụ: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Vui lòng nhập tên phông chữ",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

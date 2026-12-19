@@ -5,8 +5,11 @@
 
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/file_selector.dart';
+import 'package:fluffychat/utils/system_font_families.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/theme_builder.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +25,13 @@ class SettingsStyle extends StatefulWidget {
 }
 
 class SettingsStyleController extends State<SettingsStyle> {
+  Future<List<String>>? _fontFamilies;
+
+  Future<List<String>> get fontFamilies =>
+      _fontFamilies ??= loadSystemFontFamilies();
+
+  String? get currentFontFamily => ThemeController.of(context).fontFamily;
+
   void setChatColor(Color? color) {
     AppSettings.colorSchemeSeedInt.setItem(
       color?.toARGB32() ?? AppSettings.colorSchemeSeedInt.defaultValue,
@@ -138,6 +148,26 @@ class SettingsStyleController extends State<SettingsStyle> {
   Future<void> changeFontSizeFactor(double d) async {
     await AppSettings.fontSizeFactor.setItem(d);
     setState(() {});
+  }
+
+  Future<void> changeFontFamily(String? family) async {
+    await ThemeController.of(context).setFontFamily(family);
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Future<void> enterFontFamily() async {
+    final family = await showTextInputDialog(
+      context: context,
+      title: L10n.of(context).enterFontFamily,
+      hintText: L10n.of(context).fontFamilyHint,
+      labelText: L10n.of(context).fontFamily,
+      initialText: currentFontFamily,
+      validator: (value) =>
+          value.trim().isEmpty ? L10n.of(context).fontFamilyRequired : null,
+    );
+    if (!mounted || family == null) return;
+    await changeFontFamily(family);
   }
 
   @override

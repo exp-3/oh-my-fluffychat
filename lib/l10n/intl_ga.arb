@@ -368,6 +368,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Cló",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Réamhshocrú an chórais",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Cuir isteach ainm an chló",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Mar shampla: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Cuir isteach ainm cló",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Seol ar aghaidh",
     "@forward": {
         "type": "String",

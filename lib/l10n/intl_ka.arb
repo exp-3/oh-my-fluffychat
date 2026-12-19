@@ -2140,5 +2140,30 @@
             }
         }
     },
-    "formattedMessages": "ფორმატირებული შეტყობინებების ჩვენება"
+    "formattedMessages": "ფორმატირებული შეტყობინებების ჩვენება",
+    "fontFamily": "შრიფტი",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "სისტემის ნაგულისხმევი შრიფტი",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "შეიყვანეთ შრიფტის სახელი",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "მაგალითად: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "შეიყვანეთ შრიფტის სახელი",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

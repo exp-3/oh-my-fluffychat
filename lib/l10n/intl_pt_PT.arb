@@ -810,6 +810,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Tipo de letra",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Predefinição do sistema",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Introduza o nome do tipo de letra",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Por exemplo: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Introduza um nome de tipo de letra",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Reencaminhar",
     "@forward": {
         "type": "String",

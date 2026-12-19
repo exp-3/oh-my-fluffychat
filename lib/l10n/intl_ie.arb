@@ -522,6 +522,31 @@
     "emojis": "Emoji",
     "users": "Usatores",
     "user": "Usator",
+    "fontFamily": "Fonde",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Predefinition del sistema",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Intra li nómine del fonde",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Por exemple: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Intra un nómine de fonde",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Avan",
     "@forward": {
         "type": "String",

@@ -246,6 +246,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "ফন্ট",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "সিস্টেমের ডিফল্ট",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "ফন্টের নাম লিখুন",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "উদাহরণ: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "ফন্টের নাম লিখুন",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "ফরওয়ার্ড",
     "@forward": {
         "type": "String",

@@ -2109,5 +2109,30 @@
             }
         }
     },
-    "formattedMessages": "Prikaži oblikovana sporočila"
+    "formattedMessages": "Prikaži oblikovana sporočila",
+    "fontFamily": "Pisava",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Privzeta sistemska pisava",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Vnesite ime pisave",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Na primer: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Vnesite ime pisave",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

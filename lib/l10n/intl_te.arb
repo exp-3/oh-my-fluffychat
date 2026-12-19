@@ -2162,5 +2162,30 @@
         }
     },
     "formattedMessages": "ఆకృతీకరించిన సందేశాలను చూపించు",
-    "changeTheme": "రూపురేఖలు"
+    "changeTheme": "రూపురేఖలు",
+    "fontFamily": "ఫాంట్",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "సిస్టమ్ డిఫాల్ట్",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "ఫాంట్ పేరును నమోదు చేయండి",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "ఉదాహరణకు: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "ఫాంట్ పేరును నమోదు చేయండి",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

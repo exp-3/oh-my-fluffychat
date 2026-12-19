@@ -649,6 +649,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Šriftas",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Numatytasis sistemos šriftas",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Įveskite šrifto pavadinimą",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Pavyzdžiui: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Įveskite šrifto pavadinimą",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Toliau",
     "@forward": {
         "type": "String",

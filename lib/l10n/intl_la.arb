@@ -259,5 +259,30 @@
                 "type": "int"
             }
         }
+    },
+    "fontFamily": "Genus litterarum",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Genus a systemate praefinitum",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Nomen generis litterarum insere",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Exempli gratia: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Nomen generis litterarum insere",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
     }
 }

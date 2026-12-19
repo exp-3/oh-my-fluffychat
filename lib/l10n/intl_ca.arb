@@ -648,6 +648,31 @@
         "type": "String",
         "placeholders": {}
     },
+    "fontFamily": "Tipus de lletra",
+    "@fontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "systemDefault": "Predeterminat del sistema",
+    "@systemDefault": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "enterFontFamily": "Introduïu el nom del tipus de lletra",
+    "@enterFontFamily": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyHint": "Per exemple: Microsoft YaHei",
+    "@fontFamilyHint": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "fontFamilyRequired": "Introduïu un nom de tipus de lletra",
+    "@fontFamilyRequired": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "Reenvia",
     "@forward": {
         "type": "String",
