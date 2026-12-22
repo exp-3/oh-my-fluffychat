@@ -1019,11 +1019,6 @@
     "swipeRightToLeftToReply": "Mag-swipe pakaliwa o kanan para tumugon",
     "noMoreChatsFound": "Wala nang mga chat na nahanap…",
     "unread": "Hindi nabasa",
-    "groupIsPublic": "Pampubliko ang grupo",
-    "@groupIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "groups": "Mga grupo",
     "@groups": {
         "type": "String",
@@ -1315,10 +1310,6 @@
         "placeholders": {}
     },
     "@reportMessage": {
-        "type": "String",
-        "placeholders": {}
-    },
-    "@spaceIsPublic": {
         "type": "String",
         "placeholders": {}
     },

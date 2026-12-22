@@ -890,11 +890,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "groupIsPublic": "O grupo é público",
-    "@groupIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "groups": "Grupos",
     "@groups": {
         "type": "String",
@@ -1589,11 +1584,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "spaceIsPublic": "O Espazo é público",
-    "@spaceIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "spaceName": "Nome do Espazo",
     "@spaceName": {
         "type": "String",
@@ -1694,7 +1684,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "unpin": "Desafixar",
+    "unpin": "Desprender",
     "@unpin": {
         "type": "String",
         "placeholders": {}
@@ -1914,7 +1904,7 @@
         }
     },
     "pinMessage": "Fixar na sala",
-    "confirmEventUnpin": "Tes a certeza de querer desafixar o evento?",
+    "confirmEventUnpin": "Tes a certeza de querer desprender definitivamente o evento?",
     "bundleName": "Nome do feixe",
     "editBundlesForAccount": "Editar os feixes desta conta",
     "addToBundle": "Engadir ao feixe",
@@ -2149,7 +2139,6 @@
     "roomUpgradeDescription": "Vaise recrear a charla coa nova versión da sala. Todas as participantes recibirán unha notificación para que cambien á nova charla. Podes ler máis información acerca das versións das salas en https://spec.matrix.org/latest/rooms/",
     "pleaseEnterANumber": "Escribe un número maior de cero",
     "kickUserDescription": "A usuaria foi expulsada pero non vetada. En conversas públicas a usuaria pode volver cando queira.",
-    "groupCanBeFoundViaSearch": "O grupo pódese atopar ao buscar",
     "noUsersFoundWithQuery": "Lamentamos non atopar ningunha usuaria con \"{query}\". Comproba se está ben escrito.",
     "@noUsersFoundWithQuery": {
         "type": "String",
@@ -3069,5 +3058,42 @@
                 "type": "String"
             }
         }
-    }
+    },
+    "startedAPoll": "{username} creou unha enquisa",
+    "@startedAPoll": {
+        "type": "String",
+        "placeholders": {
+            "username": {
+                "type": "String"
+            }
+        }
+    },
+    "votedInAPoll": "{username} votou nunha enquisa",
+    "@votedInAPoll": {
+        "type": "String",
+        "placeholders": {
+            "username": {
+                "type": "String"
+            }
+        }
+    },
+    "add": "Engadir",
+    "willBeCreatedInSpace": "Vaise crear no espazo {space}.",
+    "@willBeCreatedInSpace": {
+        "placeholders": {
+            "space": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroup": "Novo grupo",
+    "countUsersSelected": "{count} contas seleccionadas.",
+    "@countUsersSelected": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "spoiler": "Espóiler"
 }

@@ -10,8 +10,10 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/spoiler_extension.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:fluffychat/widgets/spoiler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -43,6 +45,7 @@ class EventVideoPlayer extends StatelessWidget {
           'xyz.amorgan.blurhash',
         ) ??
         fallbackBlurHash;
+    final isSpoiler = event.isMsc4193Spoiler;
     final fileDescription = event.fileDescription;
     final textColor = this.textColor;
     const maxDimension = 300.0;
@@ -89,6 +92,7 @@ class EventVideoPlayer extends StatelessWidget {
                 child: Stack(
                   children: [
                     if (event.hasThumbnail &&
+                        !isSpoiler &&
                         AppSettings.showThumbnailsInTimeline.value)
                       MxcImage(
                         event: event,
@@ -113,10 +117,17 @@ class EventVideoPlayer extends StatelessWidget {
                         fit: BoxFit.cover,
                       ),
                     Center(
-                      child: CircleAvatar(
-                        child: supportsVideoPlayer
-                            ? const Icon(Icons.play_arrow_outlined)
-                            : const Icon(Icons.file_download_outlined),
+                      child: Column(
+                        spacing: 8,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (isSpoiler) const SpoilerWidget(),
+                          CircleAvatar(
+                            child: supportsVideoPlayer
+                                ? const Icon(Icons.play_arrow_outlined)
+                                : const Icon(Icons.file_download_outlined),
+                          ),
+                        ],
                       ),
                     ),
                     if (duration != null)

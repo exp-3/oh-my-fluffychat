@@ -653,11 +653,6 @@
     },
     "chatDescription": "Aglam n udiwenni",
     "chatDescriptionHasBeenChanged": "Aglam n udiwenni yettwabeddel",
-    "groupIsPublic": "Agraw d azayez",
-    "@groupIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "groups": "Igrawen",
     "@groups": {
         "type": "String",
@@ -1832,11 +1827,6 @@
     },
     "sourceCode": "Tangalt taɣbalutt",
     "@sourceCode": {
-        "type": "String",
-        "placeholders": {}
-    },
-    "spaceIsPublic": "Tallunt d tazayezt",
-    "@spaceIsPublic": {
         "type": "String",
         "placeholders": {}
     },
