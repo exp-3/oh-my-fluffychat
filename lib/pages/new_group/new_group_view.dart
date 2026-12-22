@@ -11,8 +11,10 @@ import 'package:fluffychat/utils/compatible_memory_image.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
+import 'package:fluffychat/widgets/layouts/settings_spacing.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart' show CreateRoomPreset;
 
 class NewGroupView extends StatelessWidget {
   final NewGroupController controller;
@@ -26,6 +28,21 @@ class NewGroupView extends StatelessWidget {
     final avatar = controller.avatar;
     final space = controller.space;
     final filter = controller.searchController.text.trim().toLowerCase();
+    final foundUsers = controller.foundUsers
+        .where(
+          (profile) => '${profile.displayName ?? ''}${profile.userId}'
+              .trim()
+              .toLowerCase()
+              .contains(filter),
+        )
+        .toList();
+    final radioScaleFactor =
+        {
+          TargetPlatform.iOS,
+          TargetPlatform.macOS,
+        }.contains(defaultTargetPlatform)
+        ? 1.5
+        : 1.0;
     return Scaffold(
       appBar: AppBar(
         leading: Center(
@@ -33,80 +50,77 @@ class NewGroupView extends StatelessWidget {
             onPressed: controller.loading ? null : Navigator.of(context).pop,
           ),
         ),
-        centerTitle: true,
-        title: SegmentedButton<CreateGroupType>(
-          selected: {controller.createGroupType},
-          onSelectionChanged: controller.loading
-              ? null
-              : controller.setCreateGroupType,
-          segments: [
-            ButtonSegment(
-              value: CreateGroupType.group,
-              label: Text(L10n.of(context).group),
-            ),
-            ButtonSegment(
-              value: CreateGroupType.space,
-              label: Text(L10n.of(context).space),
-            ),
-          ],
+        title: Text(
+          controller.createGroupType == CreateGroupType.space
+              ? L10n.of(context).newSpace
+              : L10n.of(context).newGroup,
         ),
-
-        actionsPadding: EdgeInsets.symmetric(horizontal: 12),
+        actionsPadding: const EdgeInsets.symmetric(
+          horizontal: SettingsSpacing.field,
+        ),
+        actions: [
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              backgroundColor: controller.loading
+                  ? theme.colorScheme.primary.withAlpha(128)
+                  : theme.colorScheme.primary,
+              foregroundColor: theme.colorScheme.onPrimary,
+              disabledBackgroundColor: theme.colorScheme.primaryContainer,
+            ),
+            onPressed: controller.loading ? null : controller.submitAction,
+            label: Text(L10n.of(context).create),
+            icon: controller.loading
+                ? SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                  )
+                : null,
+          ),
+        ],
       ),
       body: MaxWidthBody(
+        contentPadding: EdgeInsets.zero,
         child: Column(
           children: <Widget>[
             if (space != null)
-              Material(
-                color: theme.colorScheme.tertiaryContainer,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Text(
-                      L10n.of(context).willBeCreatedInSpace(
-                        space.getLocalizedDisplayname(
-                          MatrixLocals(L10n.of(context)),
+              Padding(
+                padding: const EdgeInsets.only(bottom: SettingsSpacing.inset),
+                child: Material(
+                  color: theme.colorScheme.tertiaryContainer,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(SettingsSpacing.actions),
+                      child: Text(
+                        L10n.of(context).willBeCreatedInSpace(
+                          space.getLocalizedDisplayname(
+                            MatrixLocals(L10n.of(context)),
+                          ),
                         ),
-                      ),
-                      style: TextStyle(
-                        color: theme.colorScheme.onTertiaryContainer,
+                        style: TextStyle(
+                          color: theme.colorScheme.onTertiaryContainer,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
+            if (space == null) const SizedBox(height: SettingsSpacing.inset),
             Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                controller.createGroupType == CreateGroupType.space
-                    ? L10n.of(context).newSpace
-                    : L10n.of(context).newGroup,
-                style: theme.textTheme.titleLarge,
+              padding: const EdgeInsets.symmetric(
+                horizontal: SettingsSpacing.inset,
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: controller.nameController,
-                      autocorrect: false,
-                      readOnly: controller.loading,
-                      decoration: InputDecoration(
-                        hintText:
-                            controller.createGroupType == CreateGroupType.space
-                            ? L10n.of(context).spaceName
-                            : L10n.of(context).groupName,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(Avatar.defaultSize / 2),
-                    onTap: controller.loading ? null : controller.selectPhoto,
-                    child: CircleAvatar(
-                      radius: Avatar.defaultSize / 2,
+              child: TextField(
+                controller: controller.nameController,
+                autocorrect: false,
+                autofocus: true,
+                readOnly: controller.loading,
+                decoration: InputDecoration(
+                  suffixIcon: IconButton(
+                    onPressed: controller.loading
+                        ? null
+                        : controller.selectPhoto,
+                    icon: CircleAvatar(
                       child: avatar == null
                           ? const Icon(Icons.add_a_photo_outlined)
                           : ClipRRect(
@@ -120,94 +134,43 @@ class NewGroupView extends StatelessWidget {
                             ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            SwitchListTile.adaptive(
-              title: Text(
-                controller.createGroupType == CreateGroupType.space
-                    ? L10n.of(context).spaceIsPublic
-                    : L10n.of(context).groupIsPublic,
-              ),
-              value: controller.publicGroup,
-              onChanged: controller.loading ? null : controller.setPublicGroup,
-            ),
-            AnimatedSize(
-              duration: FluffyThemes.animationDuration,
-              curve: FluffyThemes.animationCurve,
-              child: controller.publicGroup
-                  ? SwitchListTile.adaptive(
-                      title: Text(L10n.of(context).groupCanBeFoundViaSearch),
-                      value: controller.groupCanBeFound,
-                      onChanged: controller.loading
-                          ? null
-                          : controller.setGroupCanBeFound,
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            AnimatedSize(
-              duration: FluffyThemes.animationDuration,
-              curve: FluffyThemes.animationCurve,
-              child: controller.createGroupType == CreateGroupType.space
-                  ? const SizedBox.shrink()
-                  : SwitchListTile.adaptive(
-                      title: Text(
-                        L10n.of(context).enableEncryption,
-                        style: TextStyle(color: theme.colorScheme.onSurface),
-                      ),
-                      value: !controller.publicGroup,
-                      onChanged: null,
-                    ),
-            ),
-            AnimatedSize(
-              duration: FluffyThemes.animationDuration,
-              curve: FluffyThemes.animationCurve,
-              child: controller.createGroupType == CreateGroupType.space
-                  ? ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 32,
-                      ),
-                      trailing: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16.0),
-                        child: Icon(Icons.info_outlined),
-                      ),
-                      subtitle: Text(L10n.of(context).newSpaceDescription),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    backgroundColor: controller.loading
-                        ? theme.colorScheme.primary.withAlpha(128)
-                        : theme.colorScheme.primary,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                    disabledBackgroundColor: theme.colorScheme.primaryContainer,
-                  ),
-                  onPressed: controller.loading
-                      ? null
-                      : controller.submitAction,
-                  label: Text(L10n.of(context).create),
-                  icon: controller.loading
-                      ? SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator.adaptive(
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : null,
+                  hintText: L10n.of(context).groupNameHint,
+                  labelText: controller.createGroupType == CreateGroupType.space
+                      ? L10n.of(context).spaceName
+                      : L10n.of(context).groupName,
                 ),
               ),
             ),
-            Divider(height: 32),
+            if (controller.createGroupType == .space)
+              ListTile(subtitle: Text(L10n.of(context).newSpaceDescription)),
+            if (controller.createGroupType != .space)
+              const SizedBox(height: SettingsSpacing.field),
+            RadioGroup<CreateRoomPreset>(
+              groupValue: controller.createRoomPreset,
+              onChanged: controller.setCreateRoomPreset,
+              child: Column(
+                mainAxisSize: .min,
+                children: [
+                  RadioListTile.adaptive(
+                    enabled: !controller.loading,
+                    radioScaleFactor: radioScaleFactor,
+                    value: CreateRoomPreset.privateChat,
+                    title: Text(L10n.of(context).invitedUsersOnly),
+                  ),
+                  RadioListTile.adaptive(
+                    enabled: !controller.loading,
+                    radioScaleFactor: radioScaleFactor,
+                    value: CreateRoomPreset.publicChat,
+                    title: Text(L10n.of(context).anyoneCanJoin),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: SettingsSpacing.section),
             Padding(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(
+                horizontal: SettingsSpacing.inset,
+              ),
               child: TextField(
                 controller: controller.searchController,
                 readOnly: controller.loading,
@@ -236,12 +199,19 @@ class NewGroupView extends StatelessWidget {
             AnimatedContainer(
               duration: FluffyThemes.animationDuration,
               curve: FluffyThemes.animationCurve,
-              height: controller.selectedUsers.isEmpty ? 0 : 52,
+              height: controller.selectedUsers.isEmpty
+                  ? 0
+                  : 52 + SettingsSpacing.field,
               child: ListView.separated(
-                padding: EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.only(
+                  left: SettingsSpacing.inset,
+                  top: SettingsSpacing.field,
+                  right: SettingsSpacing.inset,
+                ),
                 scrollDirection: .horizontal,
                 itemCount: controller.selectedUsers.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: SettingsSpacing.actions),
                 itemBuilder: (context, i) {
                   final profile = controller.selectedUsers[i];
                   final name = profile.displayName ?? profile.userId.localpart;
@@ -260,59 +230,55 @@ class NewGroupView extends StatelessWidget {
                 },
               ),
             ),
-            ListView.builder(
-              shrinkWrap: true,
-              physics: NeverScrollableScrollPhysics(),
-              itemCount: controller.foundUsers.length,
-              itemBuilder: (context, i) {
-                final profile = controller.foundUsers[i];
-                final isSelected = controller.selectedUsers.any(
-                  (selected) => selected.userId == profile.userId,
-                );
-                if (!'${profile.displayName ?? ''}${profile.userId}'
-                    .trim()
-                    .toLowerCase()
-                    .contains(filter)) {
-                  return const SizedBox.shrink();
-                }
-
-                return CheckboxListTile.adaptive(
-                  checkboxShape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(90),
-                  ),
-                  checkboxScaleFactor:
-                      {
-                        TargetPlatform.iOS,
-                        TargetPlatform.macOS,
-                      }.contains(defaultTargetPlatform)
-                      ? 1.5
-                      : 1.0,
-                  controlAffinity: ListTileControlAffinity.trailing,
-                  secondary: Avatar(
-                    name: profile.displayName ?? profile.userId.localpart,
-                    mxContent: profile.avatarUrl,
-                  ),
-                  title: Text(
-                    profile.displayName ?? profile.userId.localpart,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
-                  subtitle: Text(
-                    profile.userId,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
-                  value: isSelected,
-                  onChanged:
-                      controller.loading ||
-                          (!isSelected &&
-                              controller.selectedUsers.length >=
-                                  AppSettings.roomCreationMaxInvite.value)
-                      ? null
-                      : (_) => controller.toggleUser(profile),
-                );
-              },
-            ),
+            if (foundUsers.isNotEmpty)
+              ListView.builder(
+                shrinkWrap: true,
+                physics: NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(top: SettingsSpacing.field),
+                itemCount: foundUsers.length,
+                itemBuilder: (context, i) {
+                  final profile = foundUsers[i];
+                  final isSelected = controller.selectedUsers.any(
+                    (selected) => selected.userId == profile.userId,
+                  );
+                  return CheckboxListTile.adaptive(
+                    checkboxShape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(90),
+                    ),
+                    checkboxScaleFactor:
+                        {
+                          TargetPlatform.iOS,
+                          TargetPlatform.macOS,
+                        }.contains(defaultTargetPlatform)
+                        ? 1.5
+                        : 1.0,
+                    controlAffinity: ListTileControlAffinity.trailing,
+                    secondary: Avatar(
+                      name: profile.displayName ?? profile.userId.localpart,
+                      mxContent: profile.avatarUrl,
+                    ),
+                    title: Text(
+                      profile.displayName ?? profile.userId.localpart,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                    ),
+                    subtitle: Text(
+                      profile.userId,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                    ),
+                    value: isSelected,
+                    onChanged:
+                        controller.loading ||
+                            (!isSelected &&
+                                controller.selectedUsers.length >=
+                                    AppSettings.roomCreationMaxInvite.value)
+                        ? null
+                        : (_) => controller.toggleUser(profile),
+                  );
+                },
+              ),
+            const SizedBox(height: SettingsSpacing.inset),
           ],
         ),
       ),

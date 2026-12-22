@@ -1162,11 +1162,6 @@
     },
     "chatDescription": "Chat description",
     "chatDescriptionHasBeenChanged": "Chat description changed",
-    "groupIsPublic": "Group is public",
-    "@groupIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "groups": "Groups",
     "@groups": {
         "type": "String",
@@ -1908,11 +1903,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "spaceIsPublic": "Space is public",
-    "@spaceIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "spaceName": "Space name",
     "@spaceName": {
         "type": "String",
@@ -2390,7 +2380,6 @@
     "searchChatsRooms": "Search for #chats, @users...",
     "nothingFound": "Nothing found...",
     "groupName": "Group name",
-    "groupCanBeFoundViaSearch": "Group can be found via search",
     "wrongRecoveryKey": "Sorry... this does not seem to be the correct recovery key.",
     "commandHint_sendraw": "Send raw json",
     "databaseMigrationTitle": "Database is optimized",
@@ -3184,5 +3173,7 @@
             }
         }
     },
-    "newGroup": "New group"
+    "newGroup": "New group",
+    "spoiler": "Spoiler",
+    "groupNameHint": "Cupcake fan club"
 }

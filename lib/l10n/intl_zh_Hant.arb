@@ -776,11 +776,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "groupIsPublic": "群組是公開的",
-    "@groupIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "groups": "群組",
     "@groups": {
         "type": "String",
@@ -1964,7 +1959,6 @@
     "custom": "自訂",
     "setColorTheme": "設定主題顏色",
     "makeAdminDescription": "一旦您讓這個使用者成為管理員，您可能無法撤銷此操作，因為他們將擁有與您相同的權限。",
-    "groupCanBeFoundViaSearch": "可以透過搜尋找到群組",
     "pleaseEnterYourCurrentPassword": "請輸入您當前的密碼",
     "createGroup": "建立群組",
     "shareLocation": "分享位置",
@@ -2179,11 +2173,6 @@
     },
     "removeYourAvatar": "移除您的頭像",
     "@removeYourAvatar": {
-        "type": "String",
-        "placeholders": {}
-    },
-    "spaceIsPublic": "空間是公開的",
-    "@spaceIsPublic": {
         "type": "String",
         "placeholders": {}
     },

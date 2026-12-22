@@ -23,6 +23,7 @@ class ChatListView extends StatelessWidget {
     final oneColumnSpacesMode =
         !FluffyThemes.isColumnMode(context) &&
         AppSettings.displayNavigationRail.value;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return PopScope(
       canPop: !controller.isSearchMode && controller.activeSpaceId == null,
       onPopInvokedWithResult: (pop, _) {
@@ -88,7 +89,12 @@ class ChatListView extends StatelessWidget {
                     color: oneColumnSpacesMode
                         ? Theme.of(context).colorScheme.surface
                         : null,
-                    child: ChatListViewBody(controller),
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeLeft: oneColumnSpacesMode && !isRtl,
+                      removeRight: oneColumnSpacesMode && isRtl,
+                      child: ChatListViewBody(controller),
+                    ),
                   ),
                 ),
                 floatingActionButton:

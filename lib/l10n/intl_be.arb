@@ -1002,11 +1002,6 @@
     },
     "chatDescription": "Апісанне чату",
     "chatDescriptionHasBeenChanged": "Апісанне чату зменена",
-    "groupIsPublic": "Група публічная",
-    "@groupIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "groups": "Групы",
     "@groups": {
         "type": "String",
@@ -1382,11 +1377,6 @@
     },
     "sourceCode": "Зыходны код",
     "@sourceCode": {
-        "type": "String",
-        "placeholders": {}
-    },
-    "spaceIsPublic": "Прастора публічна",
-    "@spaceIsPublic": {
         "type": "String",
         "placeholders": {}
     },
@@ -2314,7 +2304,6 @@
     "searchChatsRooms": "Пошук #чатаў, @карыстальнікаў...",
     "nothingFound": "Нічога не знойдзена...",
     "groupName": "Назва групы",
-    "groupCanBeFoundViaSearch": "Група можа быць знойдзена праз пошук",
     "commandHint_sendraw": "Даслаць толькі json",
     "databaseMigrationTitle": "База даных аптымізавана",
     "databaseMigrationBody": "Калі ласка, пачакайце. Гэта можа заняць некаторы час.",

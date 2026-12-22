@@ -885,11 +885,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "groupIsPublic": "Öffentliche Gruppe",
-    "@groupIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "groups": "Gruppen",
     "@groups": {
         "type": "String",
@@ -1572,11 +1567,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "spaceIsPublic": "Space ist öffentlich",
-    "@spaceIsPublic": {
-        "type": "String",
-        "placeholders": {}
-    },
     "spaceName": "Space-Name",
     "@spaceName": {
         "type": "String",
@@ -2150,7 +2140,6 @@
     "kickUserDescription": "Der Benutzer wird aus dem Chat geworfen, aber nicht gebannt. In öffentlichen Chats kann der Benutzer jederzeit wieder beitreten.",
     "blockListDescription": "Du kannst Benutzer blockieren, die dich stören. Von Benutzern auf deiner persönlichen Blocklierliste kannst du keine Nachrichten oder Raumeinladungen mehr erhalten.",
     "blockedUsers": "Blockierte Benutzer",
-    "groupCanBeFoundViaSearch": "Gruppe kann über die Suche gefunden werden",
     "noUsersFoundWithQuery": "Leider konnte mit \"{query}\" kein Benutzer gefunden werden. Bitte schau nach, ob dir ein Tippfehler unterlaufen ist.",
     "@noUsersFoundWithQuery": {
         "type": "String",
@@ -3066,5 +3055,6 @@
                 "type": "int"
             }
         }
-    }
+    },
+    "groupNameHint": "Cupcake-Fanclub"
 }

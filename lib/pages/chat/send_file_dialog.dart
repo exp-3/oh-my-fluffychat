@@ -23,6 +23,7 @@ import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/utils/size_string.dart';
+import 'package:fluffychat/utils/spoiler_extension.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
@@ -55,6 +56,7 @@ class SendFileDialog extends StatefulWidget {
 class SendFileDialogState extends State<SendFileDialog> {
   late bool compressImages = AppSettings.compressImagesByDefault.value;
   bool compressVideos = true;
+  bool spoiler = false;
 
   static const int minSizeToCompress = 20 * 1000;
 
@@ -251,11 +253,17 @@ class SendFileDialogState extends State<SendFileDialog> {
           throw FileTooBigMatrixException(file.bytes.length, maxUploadSize);
         }
 
+        final extraContent = <String, Object?>{
+          if (labelToSend.isNotEmpty) 'body': labelToSend,
+          if (spoiler && (file is MatrixImageFile || file is MatrixVideoFile))
+            msc4193SpoilerKey: <String, Object?>{},
+        };
+
         try {
           await widget.room.sendFileEvent(
             file,
             thumbnail: thumbnail,
-            extraContent: labelToSend.isEmpty ? null : {'body': labelToSend},
+            extraContent: extraContent.isEmpty ? null : extraContent,
             threadRootEventId: widget.threadRootEventId,
             threadLastEventId: widget.threadLastEventId,
           );
@@ -273,7 +281,7 @@ class SendFileDialogState extends State<SendFileDialog> {
           await widget.room.sendFileEvent(
             file,
             thumbnail: thumbnail,
-            extraContent: labelToSend.isEmpty ? null : {'body': labelToSend},
+            extraContent: extraContent.isEmpty ? null : extraContent,
             threadRootEventId: widget.threadRootEventId,
             threadLastEventId: widget.threadLastEventId,
           );
@@ -506,28 +514,35 @@ class SendFileDialogState extends State<SendFileDialog> {
                       ),
                     ),
                   if (mediaTypes.contains('image'))
-                    _CompressionSwitch(
+                    _MediaOptionSwitch(
                       title: uniqueFileType == 'image'
                           ? L10n.of(context).compress
                           : L10n.of(context).compressImagesWhenSending,
                       value: compressImages,
-                      enabled: true,
                       sizeString: sizeString,
                       onChanged: _sending
                           ? null
                           : (value) => setState(() => compressImages = value),
                     ),
                   if (mediaTypes.contains('video') && PlatformInfos.isMobile)
-                    _CompressionSwitch(
+                    _MediaOptionSwitch(
                       title: uniqueFileType == 'video'
                           ? L10n.of(context).compress
                           : L10n.of(context).compressVideosWhenSending,
                       value: compressVideos,
-                      enabled: true,
                       sizeString: sizeString,
                       onChanged: _sending
                           ? null
                           : (value) => setState(() => compressVideos = value),
+                    ),
+                  if (mediaTypes.contains('image') ||
+                      mediaTypes.contains('video'))
+                    _MediaOptionSwitch(
+                      title: L10n.of(context).spoiler,
+                      value: spoiler,
+                      onChanged: _sending
+                          ? null
+                          : (value) => setState(() => spoiler = value),
                     ),
                 ],
               ),
@@ -564,18 +579,17 @@ class SendFileDialogState extends State<SendFileDialog> {
 enum _EditMode { crop, draw }
 
 // Cupertino dialogs cannot contain SwitchListTile.adaptive.
-class _CompressionSwitch extends StatelessWidget {
+class _MediaOptionSwitch extends StatelessWidget {
   final String title;
-  final bool value, enabled;
-  final String sizeString;
+  final bool value;
+  final String? sizeString;
   final ValueChanged<bool>? onChanged;
 
-  const _CompressionSwitch({
+  const _MediaOptionSwitch({
     required this.title,
     required this.value,
-    required this.enabled,
-    required this.sizeString,
     required this.onChanged,
+    this.sizeString,
   });
 
   @override
@@ -585,13 +599,10 @@ class _CompressionSwitch extends StatelessWidget {
       children: [
         switch (theme.platform) {
           TargetPlatform.iOS || TargetPlatform.macOS => CupertinoSwitch(
-            value: enabled && value,
-            onChanged: enabled ? onChanged : null,
+            value: value,
+            onChanged: onChanged,
           ),
-          _ => Switch.adaptive(
-            value: enabled && value,
-            onChanged: enabled ? onChanged : null,
-          ),
+          _ => Switch.adaptive(value: value, onChanged: onChanged),
         },
         const SizedBox(width: 16),
         Expanded(
@@ -600,13 +611,8 @@ class _CompressionSwitch extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: theme.textTheme.titleMedium),
-              if (!value)
+              if (!value && sizeString != null)
                 Text(' ($sizeString)', style: theme.textTheme.labelSmall),
-              if (!enabled)
-                Text(
-                  L10n.of(context).notSupportedOnThisDevice,
-                  style: theme.textTheme.labelSmall,
-                ),
             ],
           ),
         ),
