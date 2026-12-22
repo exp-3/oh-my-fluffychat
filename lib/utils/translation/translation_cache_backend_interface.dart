@@ -13,19 +13,21 @@ enum CacheStore {
   metadata,
   sharedContents,
   messageRefs,
+  messageMetadata,
   revisions;
 
   String get tableName => switch (this) {
     CacheStore.sharedContents => 'shared_contents',
     CacheStore.messageRefs => 'message_refs',
+    CacheStore.messageMetadata => 'message_metadata',
     _ => name,
   };
 }
 
-const cacheFormatVersion = 5;
+const cacheFormatVersion = 6;
 const activeCacheStores = {
   CacheStore.sharedContents,
-  CacheStore.messageRefs,
+  CacheStore.messageMetadata,
   CacheStore.revisions,
   CacheStore.metadata,
 };
@@ -34,6 +36,7 @@ const legacyCacheStores = {
   CacheStore.contents,
   CacheStore.refs,
   CacheStore.generations,
+  CacheStore.messageRefs,
 };
 
 const cacheColumns = <CacheStore, List<String>>{
@@ -43,9 +46,9 @@ const cacheColumns = <CacheStore, List<String>>{
     'nonce',
     'ciphertext',
   ],
-  CacheStore.messageRefs: [
+  CacheStore.messageMetadata: [
     'cache_key',
-    'user_id',
+    'kind',
     'room_id',
     'event_id',
     'source_language',
@@ -53,6 +56,9 @@ const cacheColumns = <CacheStore, List<String>>{
     'message_type',
     'content_key',
     'original_event_id',
+    'layout_signature',
+    'cutoff',
+    'folded_lines',
   ],
   CacheStore.revisions: ['cache_key', 'value'],
   CacheStore.metadata: ['cache_key', 'value'],
@@ -81,6 +87,13 @@ const cacheIndexes = <CacheStore, Map<String, List<String>>>{
     'room': ['room_id'],
     'user': ['user_id'],
     'user_room': ['user_id', 'room_id'],
+    'content': ['content_key'],
+  },
+  CacheStore.messageMetadata: {
+    'kind': ['kind'],
+    'event': ['room_id', 'event_id'],
+    'root': ['room_id', 'original_event_id'],
+    'room': ['room_id'],
     'content': ['content_key'],
   },
 };

@@ -3,15 +3,19 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
+import 'package:crypto/crypto.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/code_highlight_theme.dart';
 import 'package:fluffychat/utils/event_checkbox_extension.dart';
+import 'package:fluffychat/utils/translation/translation_cache.dart';
+import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
@@ -35,6 +39,8 @@ class HtmlMessage extends StatelessWidget {
   final TextStyle linkStyle;
   final void Function(LinkableElement) onOpen;
   final String? eventId;
+  final String previewVariant;
+  final bool persistPreview;
   final Set<Event>? checkboxCheckedEvents;
   final ValueChanged<int>? onFoldedLineCountChanged;
 
@@ -49,6 +55,8 @@ class HtmlMessage extends StatelessWidget {
     this.textShadows,
     required this.onOpen,
     this.eventId,
+    this.previewVariant = 'original',
+    this.persistPreview = true,
     this.checkboxCheckedEvents,
     this.onFoldedLineCountChanged,
   });
@@ -141,7 +149,7 @@ class HtmlMessage extends StatelessWidget {
     BuildContext context, {
     int depth = 1,
   }) {
-    final onlyElements = nodes.whereType<dom.Element>().toList();
+    final lastElement = nodes.lastIndexWhere((node) => node is dom.Element);
     return [
       for (var i = 0; i < nodes.length; i++) ...[
         // Ignore indentation at block boundaries and keep spaces between
@@ -156,9 +164,7 @@ class HtmlMessage extends StatelessWidget {
                 !_breaksLine(nodes[i + 1])))
           _renderHtml(nodes[i], context, depth: depth + 1),
         // Add linebreaks between blocks:
-        if (nodes[i] is dom.Element &&
-            onlyElements.indexOf(nodes[i] as dom.Element) <
-                onlyElements.length - 1) ...[
+        if (i < lastElement && nodes[i] is dom.Element) ...[
           if (blockHtmlTags.contains((nodes[i] as dom.Element).localName))
             const TextSpan(text: '\n\n'),
           if (fullLineHtmlTag.contains((nodes[i] as dom.Element).localName))
@@ -640,8 +646,13 @@ class HtmlMessage extends StatelessWidget {
     }
 
     return _CollapsibleText(
-      html: html,
       span: span,
+      html: html,
+      preserveWhitespace: preserveWhitespace,
+      linkStyle: linkStyle,
+      previewKey: eventId == null || !persistPreview
+          ? null
+          : (roomId: room.id, eventId: eventId!, variant: previewVariant),
       style: style,
       maxLines: maxLines,
       textColor: textColor,
@@ -651,22 +662,30 @@ class HtmlMessage extends StatelessWidget {
   }
 }
 
+typedef _PreviewLayoutResult = ({int? cutoff, int foldedLineCount});
+
 class _CollapsibleText extends StatefulWidget {
-  final String html;
   final InlineSpan span;
+  final String html;
+  final bool preserveWhitespace;
   final TextStyle style;
+  final TextStyle linkStyle;
   final int maxLines;
   final Color textColor;
   final Color linkColor;
+  final MessagePreviewKey? previewKey;
   final ValueChanged<int>? onFoldedLineCountChanged;
 
   const _CollapsibleText({
-    required this.html,
     required this.span,
+    required this.html,
+    required this.preserveWhitespace,
     required this.style,
+    required this.linkStyle,
     required this.maxLines,
     required this.textColor,
     required this.linkColor,
+    this.previewKey,
     this.onFoldedLineCountChanged,
   });
 
@@ -676,200 +695,504 @@ class _CollapsibleText extends StatefulWidget {
 
 class _CollapsibleTextState extends State<_CollapsibleText> {
   bool _expanded = false;
-  int? _cutoff;
   int? _foldedLineCount;
+  int? _reportedLineCount;
+  bool _reportScheduled = false;
 
   @override
   void didUpdateWidget(_CollapsibleText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.html != widget.html ||
-        oldWidget.maxLines != widget.maxLines ||
-        oldWidget.style != widget.style) {
-      _cutoff = null;
-      _foldedLineCount = null;
-    }
-    final foldedLineCount = _foldedLineCount;
-    final onLineCountChanged = widget.onFoldedLineCountChanged;
-    if (oldWidget.onFoldedLineCountChanged != onLineCountChanged &&
-        onLineCountChanged != null &&
-        foldedLineCount != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || widget.onFoldedLineCountChanged != onLineCountChanged) {
-          return;
-        }
-        onLineCountChanged(foldedLineCount);
-      });
+    if (oldWidget.previewKey != widget.previewKey) _expanded = false;
+    if (oldWidget.onFoldedLineCountChanged != widget.onFoldedLineCountChanged) {
+      _reportedLineCount = null;
     }
   }
 
-  void _updateCutoff(int? cutoff) {
-    if (!mounted || _cutoff == cutoff) return;
-    setState(() => _cutoff = cutoff);
-  }
-
-  void _updateFoldedLineCount(int count) {
-    if (!mounted || count == _foldedLineCount) return;
-    _foldedLineCount = count;
-    widget.onFoldedLineCountChanged?.call(count);
+  void _report(int lines) {
+    _foldedLineCount = lines;
+    if (widget.onFoldedLineCountChanged == null ||
+        _reportedLineCount == lines ||
+        _reportScheduled) {
+      return;
+    }
+    _reportScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _reportScheduled = false;
+      if (!mounted) return;
+      final lines = _foldedLineCount;
+      final callback = widget.onFoldedLineCountChanged;
+      if (callback == null || lines == null || lines == _reportedLineCount) {
+        return;
+      }
+      _reportedLineCount = lines;
+      callback(lines);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final span = widget.span;
+    var needsRenderedMeasurement =
+        MediaQuery.maybeLineHeightScaleFactorOverrideOf(context) != null ||
+        MediaQuery.maybeLetterSpacingOverrideOf(context) != null ||
+        MediaQuery.maybeWordSpacingOverrideOf(context) != null;
+    span.visitChildren((child) {
+      needsRenderedMeasurement |= child is PlaceholderSpan;
+      return !needsRenderedMeasurement;
+    });
+    final text = _PreviewText(context, widget.style, span);
+    final plainText = span.toPlainText(includeSemanticsLabels: false);
+    final key = widget.previewKey;
+    final cache =
+        key == null ||
+            needsRenderedMeasurement ||
+            plainText.length <= widget.maxLines
+        ? null
+        : TranslationRuntime.instance.messageMetadataCache;
+    final persistence = key != null && cache != null
+        ? (
+            key: key,
+            cache: cache,
+            signature: text.signature(
+              widget.html,
+              widget.preserveWhitespace,
+              widget.linkStyle,
+              widget.maxLines,
+            ),
+          )
+        : null;
     final l10n = L10n.of(context);
-    final cutoff = _cutoff;
-    final collapsed = !_expanded && cutoff != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AnimatedSize(
-          duration: FluffyThemes.animationDuration,
-          curve: FluffyThemes.animationCurve,
-          alignment: AlignmentDirectional.topStart,
-          child: Stack(
+    return _MessagePreviewLayout(
+      measurement: needsRenderedMeasurement
+          ? _PreviewMeasurement(
+              child: TickerMode(
+                enabled: false,
+                child: ExcludeFocus(
+                  child: SelectionContainer.disabled(
+                    child: Text.rich(span, style: widget.style),
+                  ),
+                ),
+              ),
+            )
+          : null,
+      text: text,
+      measure: (constraints, paragraph) {
+        if (paragraph != null) {
+          final result = _PreviewLineMeasurement.fromParagraph(
+            paragraph,
+            widget.maxLines,
+          );
+          _report(result.foldedLineCount);
+          return result;
+        }
+        final width = constraints.maxWidth;
+        final signature = persistence == null
+            ? null
+            : '${persistence.signature}/$width';
+        final saved = persistence?.cache.messagePreview(persistence.key);
+        final cutoff = saved?.cutoff;
+        final _PreviewLayoutResult result;
+        if (saved != null &&
+            saved.signature == signature &&
+            cutoff != null &&
+            cutoff > 0 &&
+            cutoff < plainText.length &&
+            saved.foldedLines > 0 &&
+            saved.foldedLines <= widget.maxLines) {
+          result = (cutoff: cutoff, foldedLineCount: saved.foldedLines);
+        } else {
+          final painter = text.painter()..layout(maxWidth: width);
+          try {
+            result = _PreviewLineMeasurement.measure(
+              _ParagraphLayout(painter, const []),
+              text.span,
+              widget.maxLines,
+            );
+          } finally {
+            painter.dispose();
+          }
+          final cutoff = result.cutoff;
+          if (persistence != null && signature != null && cutoff != null) {
+            persistence.cache.rememberMessagePreview(persistence.key, (
+              signature: signature,
+              cutoff: cutoff,
+              foldedLines: result.foldedLineCount,
+            ));
+          }
+        }
+        _report(result.foldedLineCount);
+        return result;
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cutoff = (constraints as _PreviewConstraints).cutoff;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              MessageTextLayoutProbe(
-                maxLines: widget.maxLines,
-                onCutoffChanged: _updateCutoff,
-                onFoldedLineCountChanged:
-                    widget.onFoldedLineCountChanged == null
-                    ? null
-                    : _updateFoldedLineCount,
-                measure: !collapsed,
+              AnimatedSize(
+                duration: FluffyThemes.animationDuration,
+                curve: FluffyThemes.animationCurve,
+                alignment: AlignmentDirectional.topStart,
                 child: Text.rich(
-                  !_expanded && cutoff != null
-                      ? _takeSpan(widget.span, cutoff)
-                      : widget.span,
+                  !_expanded && cutoff != null ? _takeSpan(span, cutoff) : span,
                   style: widget.style,
                   selectionColor: widget.textColor.withAlpha(128),
                 ),
               ),
-              if (collapsed)
-                // Measure the complete body without exposing hidden text to
-                // selection, focus, or accessibility in the visible subtree.
-                Offstage(
-                  child: TickerMode(
-                    enabled: false,
-                    child: ExcludeSemantics(
-                      child: ExcludeFocus(
-                        child: IgnorePointer(
-                          child: SelectionContainer.disabled(
-                            child: MessageTextLayoutProbe(
-                              maxLines: widget.maxLines,
-                              onCutoffChanged: _updateCutoff,
-                              onFoldedLineCountChanged:
-                                  widget.onFoldedLineCountChanged == null
-                                  ? null
-                                  : _updateFoldedLineCount,
-                              child: Text.rich(
-                                widget.span,
-                                style: widget.style,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+              if (cutoff != null)
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                    style: TextButton.styleFrom(
+                      foregroundColor: widget.linkColor,
                     ),
+                    icon: Icon(
+                      _expanded ? Icons.arrow_drop_up : Icons.arrow_drop_down,
+                    ),
+                    label: Text(_expanded ? l10n.showLess : l10n.showMore),
                   ),
                 ),
             ],
-          ),
-        ),
-        if (cutoff != null)
-          Center(
-            child: TextButton.icon(
-              onPressed: () => setState(() {
-                _expanded = !_expanded;
-              }),
-              style: TextButton.styleFrom(foregroundColor: widget.linkColor),
-              icon: Icon(
-                _expanded ? Icons.arrow_drop_up : Icons.arrow_drop_down,
-              ),
-              label: Text(_expanded ? l10n.showLess : l10n.showMore),
-            ),
-          ),
-      ],
+          );
+        },
+      ),
     );
   }
 }
 
-InlineSpan _takeSpan(InlineSpan span, int length) {
-  if (length >= span.toPlainText(includeSemanticsLabels: false).length) {
-    return span;
+class _PreviewText {
+  final InlineSpan span;
+  final TextStyle style;
+  final TextDirection direction;
+  final TextAlign align;
+  final TextScaler scaler;
+  final Locale? locale;
+  final TextWidthBasis widthBasis;
+  final TextHeightBehavior? heightBehavior;
+
+  factory _PreviewText(BuildContext context, TextStyle style, InlineSpan span) {
+    final defaults = DefaultTextStyle.of(context);
+    var effectiveStyle = defaults.style.merge(style);
+    if (MediaQuery.boldTextOf(context)) {
+      effectiveStyle = effectiveStyle.merge(
+        const TextStyle(fontWeight: FontWeight.bold),
+      );
+    }
+    return _PreviewText._(
+      span: TextSpan(style: effectiveStyle, children: [span]),
+      style: effectiveStyle,
+      direction: Directionality.of(context),
+      align: defaults.textAlign ?? TextAlign.start,
+      scaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      widthBasis: defaults.textWidthBasis,
+      heightBehavior:
+          defaults.textHeightBehavior ??
+          DefaultTextHeightBehavior.maybeOf(context),
+    );
   }
-  if (span is! TextSpan) return length > 0 ? span : const TextSpan();
-  final text = span.text;
-  final textLength = text?.length ?? 0;
-  final visibleText = text?.substring(0, math.min(length, textLength));
-  var remaining = math.max(0, length - textLength);
-  final children = <InlineSpan>[];
-  for (final child in span.children ?? const <InlineSpan>[]) {
-    if (remaining == 0) break;
-    final childLength = child.toPlainText(includeSemanticsLabels: false).length;
-    children.add(_takeSpan(child, remaining));
-    remaining = math.max(0, remaining - childLength);
-  }
-  return TextSpan(
-    text: visibleText,
-    children: children,
-    style: span.style,
-    recognizer: span.recognizer,
-    mouseCursor: span.mouseCursor,
-    onEnter: span.onEnter,
-    onExit: span.onExit,
-    locale: span.locale,
-    spellOut: span.spellOut,
+
+  const _PreviewText._({
+    required this.span,
+    required this.style,
+    required this.direction,
+    required this.align,
+    required this.scaler,
+    required this.locale,
+    required this.widthBasis,
+    required this.heightBehavior,
+  });
+
+  TextPainter painter() => TextPainter(
+    text: span,
+    textDirection: direction,
+    textAlign: align,
+    textScaler: scaler,
+    locale: locale,
+    textWidthBasis: widthBasis,
+    textHeightBehavior: heightBehavior,
   );
+
+  String signature(
+    String html,
+    bool preserveWhitespace,
+    TextStyle linkStyle,
+    int maxLines,
+  ) {
+    List<Object?> font(TextStyle style) => [
+      style.fontFamily,
+      style.fontFamilyFallback,
+      style.fontSize,
+      scaler.scale(style.fontSize ?? 14),
+      style.fontWeight?.value,
+      style.fontStyle?.index,
+      style.letterSpacing,
+      style.wordSpacing,
+      style.height,
+      style.textBaseline?.index,
+      style.leadingDistribution?.index,
+      style.locale?.toLanguageTag(),
+      style.fontFeatures?.map((item) => [item.feature, item.value]).toList(),
+      style.fontVariations?.map((item) => [item.axis, item.value]).toList(),
+    ];
+    final input = jsonEncode([
+      1,
+      html,
+      preserveWhitespace,
+      maxLines,
+      direction.index,
+      align.index,
+      locale?.toLanguageTag(),
+      widthBasis.index,
+      heightBehavior?.applyHeightToFirstAscent,
+      heightBehavior?.applyHeightToLastDescent,
+      heightBehavior?.leadingDistribution.index,
+      font(style),
+      font(linkStyle),
+    ]);
+    return sha256.convert(utf8.encode(input)).toString();
+  }
+}
+
+typedef _MeasurePreview =
+    _PreviewLayoutResult Function(
+      BoxConstraints constraints,
+      RenderParagraph? paragraph,
+    );
+
+class _MessagePreviewLayout extends MultiChildRenderObjectWidget {
+  final _PreviewText text;
+  final _MeasurePreview measure;
+
+  _MessagePreviewLayout({
+    required Widget child,
+    Widget? measurement,
+    required this.text,
+    required this.measure,
+  }) : super(children: [child, ?measurement]);
+
+  @override
+  _RenderMessagePreviewLayout createRenderObject(BuildContext context) =>
+      _RenderMessagePreviewLayout(text, measure);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMessagePreviewLayout renderObject,
+  ) {
+    renderObject.updateMeasurement(text, measure);
+  }
+}
+
+class _PreviewConstraints extends BoxConstraints {
+  final int? cutoff;
+
+  _PreviewConstraints(BoxConstraints constraints, this.cutoff)
+    : super(
+        minWidth: constraints.minWidth,
+        maxWidth: constraints.maxWidth,
+        minHeight: constraints.minHeight,
+        maxHeight: constraints.maxHeight,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PreviewConstraints && super == other && cutoff == other.cutoff;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, cutoff);
+}
+
+class _PreviewMeasurement extends Offstage {
+  const _PreviewMeasurement({required super.child});
+
+  @override
+  RenderOffstage createRenderObject(BuildContext context) =>
+      _RenderPreviewMeasurement();
+}
+
+class _RenderPreviewMeasurement extends RenderOffstage {
+  _RenderPreviewMeasurement() : super(offstage: true);
+
+  int layoutRevision = 0;
+
+  @override
+  bool get sizedByParent => false;
+
+  @override
+  void performLayout() {
+    child?.layout(constraints, parentUsesSize: true);
+    size = constraints.smallest;
+    layoutRevision++;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      child?.getMinIntrinsicWidth(height) ?? 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      child?.getMaxIntrinsicWidth(height) ?? 0;
+}
+
+class _PreviewParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderMessagePreviewLayout extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _PreviewParentData> {
+  _PreviewText _text;
+  _MeasurePreview _measure;
+  (double, _RenderPreviewMeasurement?, int?)? _measuredLayout;
+  int? _cutoff;
+
+  _RenderMessagePreviewLayout(this._text, this._measure);
+
+  _RenderPreviewMeasurement? get _measurement =>
+      childCount == 2 ? lastChild as _RenderPreviewMeasurement : null;
+
+  void updateMeasurement(_PreviewText text, _MeasurePreview measure) {
+    _text = text;
+    _measure = measure;
+    _measuredLayout = null;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _PreviewParentData) {
+      child.parentData = _PreviewParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final visible = firstChild!;
+    final widthConstraints = BoxConstraints(maxWidth: constraints.maxWidth);
+    final measurement = _measurement;
+    measurement?.layout(widthConstraints, parentUsesSize: true);
+    final layout = (
+      constraints.maxWidth,
+      measurement,
+      measurement?.layoutRevision,
+    );
+    if (_measuredLayout != layout) {
+      // Flutter permits reading nested placeholder sizes in a layout callback.
+      invokeLayoutCallback<BoxConstraints>((_) {
+        _cutoff = _measure(
+          widthConstraints,
+          measurement == null ? null : _findParagraph(measurement),
+        ).cutoff;
+      });
+      _measuredLayout = layout;
+    }
+    visible.layout(
+      _PreviewConstraints(constraints, _cutoff),
+      parentUsesSize: true,
+    );
+    size = visible.size;
+  }
+
+  double _textWidth({required bool minimum}) {
+    final painter = _text.painter()..layout();
+    try {
+      return minimum ? painter.minIntrinsicWidth : painter.maxIntrinsicWidth;
+    } finally {
+      painter.dispose();
+    }
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _measurement?.getMinIntrinsicWidth(height) ?? _textWidth(minimum: true);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _measurement?.getMaxIntrinsicWidth(height) ?? _textWidth(minimum: false);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      firstChild!.hitTest(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      context.paintChild(firstChild!, offset);
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    final visible = firstChild;
+    if (visible != null) visitor(visible);
+  }
+}
+
+InlineSpan _takeSpan(InlineSpan span, int length) {
+  var remaining = length;
+  InlineSpan take(InlineSpan span) {
+    if (span is! TextSpan) {
+      remaining = math.max(
+        0,
+        remaining - span.toPlainText(includeSemanticsLabels: false).length,
+      );
+      return span;
+    }
+    final text = span.text;
+    final textLength = text?.length ?? 0;
+    final visibleLength = math.min(remaining, textLength);
+    remaining -= visibleLength;
+    final originalChildren = span.children ?? const <InlineSpan>[];
+    final children = <InlineSpan>[];
+    var complete = visibleLength == textLength;
+    for (final child in originalChildren) {
+      if (remaining == 0) {
+        complete = false;
+        break;
+      }
+      final prefix = take(child);
+      children.add(prefix);
+      if (!identical(prefix, child)) complete = false;
+    }
+    if (complete) return span;
+    return TextSpan(
+      text: text?.substring(0, visibleLength),
+      children: children,
+      style: span.style,
+      recognizer: span.recognizer,
+      mouseCursor: span.mouseCursor,
+      onEnter: span.onEnter,
+      onExit: span.onExit,
+      locale: span.locale,
+      spellOut: span.spellOut,
+    );
+  }
+
+  return take(span);
 }
 
 class MessageTextLayoutProbe extends SingleChildRenderObjectWidget {
-  final int? maxLines;
-  final ValueChanged<int?>? onCutoffChanged;
   final ValueChanged<int>? onFoldedLineCountChanged;
-  final bool measure;
 
   const MessageTextLayoutProbe({
     super.key,
-    this.maxLines,
-    this.onCutoffChanged,
     this.onFoldedLineCountChanged,
-    this.measure = true,
     required super.child,
   });
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderMessageLayoutProbe(
-        maxLines,
-        onCutoffChanged,
-        onFoldedLineCountChanged,
-        measure,
-      );
+      _RenderMessageLayoutProbe(onFoldedLineCountChanged);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
     final probe = renderObject as _RenderMessageLayoutProbe;
     probe
-      ..maxLines = maxLines
-      ..onCutoffChanged = onCutoffChanged
       ..onFoldedLineCountChanged = onFoldedLineCountChanged
-      ..measure = measure
       ..markNeedsLayout();
   }
 }
 
 class _RenderMessageLayoutProbe extends RenderProxyBox {
-  _RenderMessageLayoutProbe(
-    this._maxLines,
-    this.onCutoffChanged,
-    this._onFoldedLineCountChanged,
-    this._measure,
-  );
+  _RenderMessageLayoutProbe(this._onFoldedLineCountChanged);
 
-  int? _maxLines;
-  ValueChanged<int?>? onCutoffChanged;
   ValueChanged<int>? _onFoldedLineCountChanged;
-  bool _measure;
   bool _measurementPending = false;
   int _measurementGeneration = 0;
   int? _lastFoldedLineCount;
@@ -879,27 +1202,6 @@ class _RenderMessageLayoutProbe extends RenderProxyBox {
     if (_onFoldedLineCountChanged == value) return;
     _onFoldedLineCountChanged = value;
     _lastFoldedLineCount = null;
-  }
-
-  set measure(bool value) {
-    if (_measure == value) return;
-    _measure = value;
-    markNeedsLayout();
-  }
-
-  set maxLines(int? value) {
-    if (_maxLines == value) return;
-    _maxLines = value;
-    markNeedsLayout();
-  }
-
-  RenderParagraph? _findParagraph(RenderObject node) {
-    if (node is RenderParagraph) return node;
-    RenderParagraph? paragraph;
-    node.visitChildren((child) {
-      paragraph ??= _findParagraph(child);
-    });
-    return paragraph;
   }
 
   @override
@@ -918,93 +1220,113 @@ class _RenderMessageLayoutProbe extends RenderProxyBox {
   @override
   void performLayout() {
     super.performLayout();
-    if (!_measure || _measurementPending) return;
+    if (_measurementPending) return;
     _measurementPending = true;
     final generation = _measurementGeneration;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (generation != _measurementGeneration) return;
       _measurementPending = false;
-      if (!attached || !_measure || !hasSize) return;
+      if (!attached || !hasSize) return;
       // Inline widgets are descendants of the paragraph. Their sizes may only
       // be inspected once the active layout pass has finished.
       final paragraph = child == null ? null : _findParagraph(child!);
       if (paragraph == null || !paragraph.hasSize) return;
       if (_lastSpan != paragraph.text) _lastFoldedLineCount = null;
       _lastSpan = paragraph.text;
-      final result = _calculateLayout(paragraph);
-      onCutoffChanged?.call(result.cutoff);
+      final result = _PreviewLineMeasurement.fromParagraph(paragraph, null);
       if (result.foldedLineCount == _lastFoldedLineCount) return;
       _lastFoldedLineCount = result.foldedLineCount;
       _onFoldedLineCountChanged?.call(result.foldedLineCount);
     });
   }
+}
 
-  ({int? cutoff, int foldedLineCount}) _calculateLayout(
+RenderParagraph? _findParagraph(RenderObject node) {
+  if (node is RenderParagraph) return node;
+  RenderParagraph? paragraph;
+  node.visitChildren((child) {
+    paragraph ??= _findParagraph(child);
+  });
+  return paragraph;
+}
+
+class _PreviewLineMeasurement {
+  static _PreviewLayoutResult fromParagraph(
     RenderParagraph paragraph,
+    int? maxLines,
   ) {
     final layout = _layoutParagraph(paragraph);
     try {
-      final lines = layout.painter.computeLineMetrics();
-      var remainingLines = _maxLines;
-      int? cutoff;
-      for (var index = 0; index < lines.length; index++) {
-        final linesLeft = remainingLines;
-        if (linesLeft == null) break;
-        final line = lines[index];
-        final boundary = layout.painter.getLineBoundary(
-          layout.painter.getPositionForOffset(Offset(line.left, line.baseline)),
-        );
-        final placeholders = layout.placeholders.where(
-          (placeholder) =>
-              placeholder.offset >= boundary.start &&
-              placeholder.offset < boundary.end,
-        );
-        final lineCount = placeholders.fold(
-          1,
-          (count, placeholder) => math.max(count, placeholder.lines),
-        );
-        if (linesLeft < lineCount) {
-          final crossing = placeholders.where(
-            (placeholder) => placeholder.lines > linesLeft,
-          );
-          final offset = crossing.isNotEmpty
-              ? crossing.first.offset
-              : boundary.start;
-          cutoff = _nonemptyPrefix(paragraph.text, offset);
-          break;
-        }
-        remainingLines = linesLeft - lineCount;
-        if (remainingLines == 0 && index < lines.length - 1) {
-          cutoff = _nonemptyPrefix(paragraph.text, boundary.end);
-          break;
-        }
-      }
-      final foldedCutoff = cutoff;
-      var foldedLineCount = 0;
-      for (final line in lines) {
-        final boundary = layout.painter.getLineBoundary(
-          layout.painter.getPositionForOffset(Offset(line.left, line.baseline)),
-        );
-        if (foldedCutoff != null && boundary.start >= foldedCutoff) break;
-        foldedLineCount += layout.placeholders
-            .where(
-              (placeholder) =>
-                  placeholder.offset >= boundary.start &&
-                  placeholder.offset < boundary.end &&
-                  (foldedCutoff == null || placeholder.offset < foldedCutoff),
-            )
-            .fold(
-              1,
-              (count, placeholder) => math.max(count, placeholder.lines),
-            );
-      }
-      return (cutoff: cutoff, foldedLineCount: foldedLineCount);
+      return measure(layout, paragraph.text, maxLines);
     } finally {
       layout.painter.dispose();
     }
   }
 
-  _ParagraphLayout _layoutParagraph(RenderParagraph paragraph) {
+  static _PreviewLayoutResult measure(
+    _ParagraphLayout layout,
+    InlineSpan span,
+    int? maxLines,
+  ) {
+    final lines = layout.painter.computeLineMetrics();
+    if (layout.placeholders.isEmpty &&
+        (maxLines == null || lines.length <= maxLines)) {
+      return (cutoff: null, foldedLineCount: lines.length);
+    }
+    var remainingLines = maxLines;
+    int? cutoff;
+    for (var index = 0; index < lines.length; index++) {
+      final linesLeft = remainingLines;
+      if (linesLeft == null) break;
+      final line = lines[index];
+      final boundary = layout.painter.getLineBoundary(
+        layout.painter.getPositionForOffset(Offset(line.left, line.baseline)),
+      );
+      final placeholders = layout.placeholders.where(
+        (placeholder) =>
+            placeholder.offset >= boundary.start &&
+            placeholder.offset < boundary.end,
+      );
+      final lineCount = placeholders.fold(
+        1,
+        (count, placeholder) => math.max(count, placeholder.lines),
+      );
+      if (linesLeft < lineCount) {
+        final crossing = placeholders.where(
+          (placeholder) => placeholder.lines > linesLeft,
+        );
+        final offset = crossing.isNotEmpty
+            ? crossing.first.offset
+            : boundary.start;
+        cutoff = _nonemptyPrefix(span, offset);
+        break;
+      }
+      remainingLines = linesLeft - lineCount;
+      if (remainingLines == 0 && index < lines.length - 1) {
+        cutoff = _nonemptyPrefix(span, boundary.end);
+        break;
+      }
+    }
+    final foldedCutoff = cutoff;
+    var foldedLineCount = 0;
+    for (final line in lines) {
+      final boundary = layout.painter.getLineBoundary(
+        layout.painter.getPositionForOffset(Offset(line.left, line.baseline)),
+      );
+      if (foldedCutoff != null && boundary.start >= foldedCutoff) break;
+      foldedLineCount += layout.placeholders
+          .where(
+            (placeholder) =>
+                placeholder.offset >= boundary.start &&
+                placeholder.offset < boundary.end &&
+                (foldedCutoff == null || placeholder.offset < foldedCutoff),
+          )
+          .fold(1, (count, placeholder) => math.max(count, placeholder.lines));
+    }
+    return (cutoff: cutoff, foldedLineCount: foldedLineCount);
+  }
+
+  static _ParagraphLayout _layoutParagraph(RenderParagraph paragraph) {
     final dimensions = <PlaceholderDimensions>[];
     final placeholders = <({int offset, int lines})>[];
     var textOffset = 0;
@@ -1053,7 +1375,7 @@ class _RenderMessageLayoutProbe extends RenderProxyBox {
     return _ParagraphLayout(painter, placeholders);
   }
 
-  int _countLines(RenderObject node) {
+  static int _countLines(RenderObject node) {
     if (node is RenderTable) {
       var count = 0;
       for (var row = 0; row < node.rows; row++) {
@@ -1095,7 +1417,7 @@ class _RenderMessageLayoutProbe extends RenderProxyBox {
     return count;
   }
 
-  int? _nonemptyPrefix(InlineSpan span, int offset) {
+  static int? _nonemptyPrefix(InlineSpan span, int offset) {
     final text = span.toPlainText(includeSemanticsLabels: false);
     if (offset >= text.length || text.substring(offset).trim().isEmpty) {
       return null;

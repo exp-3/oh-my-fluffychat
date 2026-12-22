@@ -132,6 +132,24 @@ class ChatController extends State<ChatPageWithRoom>
   void _prefetchTranslations({String? priorityEventId}) {
     final current = timeline;
     if (!mounted || current == null) return;
+    final previewLines = AppSettings.messagePreviewMaxLines.value;
+    final cache = TranslationRuntime.instance.messageMetadataCache;
+    if (cache != null && previewLines > 0) {
+      cache.prefetchMessagePreviews(
+        roomId,
+        current.events
+            .take(100)
+            .where(
+              (event) => event.type == EventTypes.Message && !event.redacted,
+            )
+            .map((event) => event.getDisplayEvent(current))
+            .where(
+              (event) =>
+                  event.status.isSent && event.body.length > previewLines,
+            )
+            .map((event) => event.eventId),
+      );
+    }
     unawaited(
       _translationPrefetch.update(current, priorityEventId: priorityEventId),
     );
@@ -355,21 +373,14 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   void _updateScrollController() {
-    if (!mounted) {
-      return;
-    }
-    if (!scrollController.hasClients) return;
-    if (timeline?.allowNewEvent == false ||
-        scrollController.position.pixels >
-                scrollController.position.minScrollExtent &&
-            _scrolledUp == false) {
-      setState(() => _scrolledUp = true);
-    } else if (scrollController.position.pixels <=
-            scrollController.position.minScrollExtent &&
-        _scrolledUp == true) {
-      setState(() => _scrolledUp = false);
-      setReadMarker();
-    }
+    if (!mounted || !scrollController.hasClients) return;
+    final position = scrollController.position;
+    final scrolledUp =
+        timeline?.allowNewEvent == false ||
+        position.pixels > position.minScrollExtent;
+    if (_scrolledUp == scrolledUp) return;
+    setState(() => _scrolledUp = scrolledUp);
+    if (!scrolledUp) setReadMarker();
   }
 
   void _loadDraft() {

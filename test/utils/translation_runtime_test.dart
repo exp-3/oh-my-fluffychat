@@ -436,7 +436,7 @@ void main() {
       runtime.stateForEvent(caption).value.translation,
       'translated caption',
     );
-    final references = fixture.backend.rows[CacheStore.messageRefs]!;
+    final references = fixture.backend.rows[CacheStore.messageMetadata]!;
     expect(
       references[_eventCacheKey(edit).referenceKey]!['original_event_id'],
       original.eventId,
@@ -1188,50 +1188,47 @@ void main() {
     expect(fixture.backend.present, isFalse);
   });
 
-  test(
-    'leaving a shared room removes only the leaving account references',
-    () async {
-      final fixture = await _RuntimeFixture.create();
-      final secondClient = await prepareTestClient(loggedIn: true);
-      secondClient.userID = UserId('@bob:example.invalid');
-      const roomId = '!shared:example.invalid';
-      fixture.client.rooms = [Room(id: RoomId(roomId), client: fixture.client)];
-      secondClient.rooms = [Room(id: RoomId(roomId), client: secondClient)];
-      fixture.runtime.attachClients([fixture.client, secondClient]);
-      final first = TranslationCacheKey(
-        userId: fixture.client.userID!,
-        roomId: roomId,
-        eventId: r'$event',
-        source: 'source',
-        sourceLanguage: 'auto',
-        targetLanguage: 'en',
-        messageType: MessageTypes.Text,
-      );
-      final second = TranslationCacheKey(
-        userId: secondClient.userID!,
-        roomId: roomId,
-        eventId: r'$event',
-        source: 'source',
-        sourceLanguage: 'auto',
-        targetLanguage: 'en',
-        messageType: MessageTypes.Text,
-      );
-      await fixture.runtime.cache.write(first, 'shared');
-      expect(await fixture.runtime.cache.read(second), 'shared');
+  test('leaving a shared room preserves the common metadata', () async {
+    final fixture = await _RuntimeFixture.create();
+    final secondClient = await prepareTestClient(loggedIn: true);
+    secondClient.userID = UserId('@bob:example.invalid');
+    const roomId = '!shared:example.invalid';
+    fixture.client.rooms = [Room(id: RoomId(roomId), client: fixture.client)];
+    secondClient.rooms = [Room(id: RoomId(roomId), client: secondClient)];
+    fixture.runtime.attachClients([fixture.client, secondClient]);
+    final first = TranslationCacheKey(
+      userId: fixture.client.userID!,
+      roomId: roomId,
+      eventId: r'$event',
+      source: 'source',
+      sourceLanguage: 'auto',
+      targetLanguage: 'en',
+      messageType: MessageTypes.Text,
+    );
+    final second = TranslationCacheKey(
+      userId: secondClient.userID!,
+      roomId: roomId,
+      eventId: r'$event',
+      source: 'source',
+      sourceLanguage: 'auto',
+      targetLanguage: 'en',
+      messageType: MessageTypes.Text,
+    );
+    await fixture.runtime.cache.write(first, 'shared');
+    expect(await fixture.runtime.cache.read(second), 'shared');
 
-      fixture.client.rooms = [];
-      await fixture.runtime.invalidateRoomUnlessLocallyReferenced(
-        roomId,
-        excludingClient: fixture.client,
-      );
-      final references = fixture.backend.rows[CacheStore.messageRefs]!.values;
-      expect(references, hasLength(1));
-      expect(references.single['user_id'], secondClient.userID);
-      expect(await fixture.runtime.cache.read(second), 'shared');
-      expect(fixture.backend.records, hasLength(1));
-      fixture.runtime.dispose();
-    },
-  );
+    fixture.client.rooms = [];
+    await fixture.runtime.invalidateRoomUnlessLocallyReferenced(
+      roomId,
+      excludingClient: fixture.client,
+    );
+    final references = fixture.backend.rows[CacheStore.messageMetadata]!.values;
+    expect(references, hasLength(1));
+    expect(references.single.containsKey('user_id'), isFalse);
+    expect(await fixture.runtime.cache.read(second), 'shared');
+    expect(fixture.backend.records, hasLength(1));
+    fixture.runtime.dispose();
+  });
 
   test(
     'logout uses recorded rooms and a reattached client preserves local references',
@@ -1277,7 +1274,7 @@ void main() {
       // that still has a readable local room.
       fixture.client.rooms = [];
       await fixture.runtime.detachLoggedOutClient(fixture.client);
-      expect(await fixture.runtime.cache.read(key), isNull);
+      expect(await fixture.runtime.cache.read(key), 'translation');
       final stateAfterLogout = fixture.runtime.stateForEvent(event);
       expect(identical(stateAfterLogout, stateBeforeLogout), isFalse);
       expect(stateAfterLogout.value.status, TranslationStatus.idle);

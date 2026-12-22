@@ -97,6 +97,7 @@ void main() {
       _ => TranslationLocalSource.valid(
         'private source',
         messageTimestamp: sentAt,
+        userId: '@alice:test',
       ),
     };
     Object? cursor;
@@ -124,6 +125,88 @@ void main() {
       persisted,
     );
   });
+
+  test('a persisted preview survives clearing translations', () async {
+    final item = key();
+    final previewKey = (
+      roomId: item.roomId,
+      eventId: item.eventId,
+      variant: 'original',
+    );
+    const preview = (signature: 'layout', cutoff: 120, foldedLines: 4);
+    await cache.write(item, 'translation');
+    cache.rememberMessagePreview(previewKey, preview);
+    await Future<void>.delayed(Duration.zero);
+    await cache.clearTranslations();
+
+    final restarted = TranslationCache(secrets, backend);
+    await restarted.warmMessagePreviews();
+    expect(restarted.messagePreview(previewKey), preview);
+    expect(backend.records, isEmpty);
+    expect(backend.rows[CacheStore.messageMetadata], hasLength(1));
+    await restarted.invalidateEventIfExists(item.roomId, item.eventId);
+    expect(restarted.messagePreview(previewKey), isNull);
+    expect(backend.rows[CacheStore.messageMetadata], isEmpty);
+  });
+
+  test(
+    'v5 migration resumes after a committed page and merges accounts',
+    () async {
+      final previous = MemoryTranslationBackend();
+      final item = key();
+      await cache.write(item, 'kept translation');
+      final row = backend.rows[CacheStore.messageMetadata]!.values.single;
+      previous.present = true;
+      previous.rows[CacheStore.metadata]!['format'] = {
+        'cache_key': 'format',
+        'value': '5',
+      };
+      previous.rows[CacheStore.sharedContents]!.addAll(
+        backend.rows[CacheStore.sharedContents]!,
+      );
+      for (final user in ['@alice:test', '@bob:test']) {
+        final id = jsonEncode([
+          user,
+          item.roomId,
+          item.eventId,
+          item.targetLanguage,
+        ]);
+        previous.rows[CacheStore.messageRefs]![id] = {
+          ...row,
+          'cache_key': id,
+          'user_id': user,
+        };
+      }
+      final destination = MemoryTranslationBackend();
+      final migration = TranslationCache(
+        secrets,
+        destination,
+        null,
+        null,
+        previous,
+      );
+      var calls = 0;
+      await expectLater(
+        migration.upgrade((_, _, _) async {
+          if (++calls == 2) throw StateError('migration interrupted');
+          return TranslationLocalSource.valid(item.source);
+        }, pageSize: 1),
+        throwsStateError,
+      );
+      expect(previous.present, isTrue);
+      expect(destination.rows[CacheStore.messageMetadata], hasLength(1));
+
+      await migration.upgrade((_, _, _) async {
+        calls++;
+        return TranslationLocalSource.valid(item.source);
+      }, pageSize: 1);
+      expect(calls, 3);
+      expect(await migration.read(key(user: '@bob:test')), 'kept translation');
+      expect(destination.rows[CacheStore.messageMetadata], hasLength(1));
+      expect(destination.records.single, backend.records.single);
+      expect(previous.present, isFalse);
+    },
+  );
 
   test('matching source round-trips through cache and export', () async {
     final item = key(source: '１２３\n👍');
@@ -172,7 +255,7 @@ void main() {
       hits.first.ticket!,
       isValid: () => true,
     );
-    expect(backend.rows[CacheStore.messageRefs], hasLength(3));
+    expect(backend.rows[CacheStore.messageMetadata], hasLength(3));
     expect(cache.isExportReferenceCurrent(oldReference), isFalse);
     expect(await cache.read(item), isNull);
     expect(await cache.read(unrelated), 'keep');
@@ -228,7 +311,7 @@ void main() {
     expect(await cache.refreshExportEntry(edited.reference, resolve), isNull);
   });
 
-  test('export references cannot survive a cache replacement', () async {
+  test('export references cannot survive clearing translations', () async {
     final sentAt = DateTime.utc(2026, 1, 1);
     Future<TranslationLocalSource> resolve(
       String _,
@@ -241,7 +324,7 @@ void main() {
     await cache.write(key(), 'first');
     final exported = (await cache.exportPage(resolve)).entries.single;
     final other = TranslationCache(secrets, backend);
-    await other.deleteIfExists();
+    await other.clearTranslations();
     await other.write(key(), 'replacement');
     expect(await cache.refreshExportEntry(exported.reference, resolve), isNull);
   });
@@ -297,7 +380,7 @@ void main() {
       );
       expect(await cache.read(key(user: '@bob:test')), 'translated');
       expect(backend.records, hasLength(1));
-      expect(backend.rows[CacheStore.messageRefs], hasLength(3));
+      expect(backend.rows[CacheStore.messageMetadata], hasLength(2));
       expect(await cache.read(key(target: 'de')), isNull);
       expect(await cache.read(key(type: 'm.notice')), 'translated');
       expect(await cache.read(key(sourceLanguage: 'zh')), 'translated');
@@ -386,7 +469,7 @@ void main() {
         'translated',
       ]);
       expect(backend.transactions - before, 1);
-      expect(backend.rows[CacheStore.messageRefs], hasLength(2));
+      expect(backend.rows[CacheStore.messageMetadata], hasLength(2));
     },
   );
 
@@ -413,10 +496,10 @@ void main() {
     ]);
     expect(backend.bulkReads, [
       (CacheStore.sharedContents, 3),
-      (CacheStore.revisions, 11),
-      (CacheStore.messageRefs, 4),
+      (CacheStore.revisions, 9),
+      (CacheStore.messageMetadata, 4),
     ]);
-    expect(backend.rows[CacheStore.messageRefs], hasLength(4));
+    expect(backend.rows[CacheStore.messageMetadata], hasLength(4));
     expect(results[3].ticket!.generation, isNotEmpty);
     expect(results[1].ticket!.generation, isEmpty);
     await cache.write(alias, 'updated', ticket: results[3].ticket);
@@ -493,7 +576,7 @@ void main() {
       await native.write(key(), 'translated');
       expect(backend.lastDatabaseKey, 'main-password');
       expect(secrets.values.containsKey(masterKeyName), isFalse);
-      await native.deleteIfExists();
+      await backend.deleteIfExists();
       expect(secrets.values['database_password'], 'main-password');
       final unavailable = TranslationCache(
         secrets,
@@ -521,7 +604,7 @@ void main() {
       await restarted.invalidateEventIfExists('!room:test', r'$event');
       expect(backend.records, hasLength(1));
       expect(
-        backend.rows[CacheStore.messageRefs]!.values.every(
+        backend.rows[CacheStore.messageMetadata]!.values.every(
           (row) => row['room_id'] == '!other:test',
         ),
         isTrue,
@@ -532,7 +615,7 @@ void main() {
       );
       await restarted.invalidateEventIfExists('!other:test', r'$alias');
       expect(backend.records, isEmpty);
-      expect(backend.rows[CacheStore.messageRefs], isEmpty);
+      expect(backend.rows[CacheStore.messageMetadata], isEmpty);
     },
   );
 
@@ -554,25 +637,24 @@ void main() {
     },
   );
 
-  test('logout retains content until the final account reference', () async {
-    await cache.write(key(), 'shared');
-    final bob = key(user: '@bob:test', room: '!other:test');
-    expect(await cache.read(bob), 'shared');
+  test(
+    'shared metadata survives until the last room reference is removed',
+    () async {
+      await cache.write(key(), 'shared');
+      expect(await cache.read(key(user: '@bob:test')), 'shared');
+      final otherRoom = key(user: '@bob:test', room: '!other:test');
+      expect(await cache.read(otherRoom), 'shared');
+      expect(backend.rows[CacheStore.messageMetadata], hasLength(2));
 
-    await cache.invalidateUserIfExists('@alice:test');
-    expect(backend.records, hasLength(1));
-    expect(
-      backend.rows[CacheStore.messageRefs]!.values.every(
-        (row) => row['user_id'] == '@bob:test',
-      ),
-      isTrue,
-    );
-    expect(await cache.read(bob), 'shared');
+      await cache.invalidateRoomIfExists('!room:test');
+      expect(backend.records, hasLength(1));
+      expect(await cache.read(otherRoom), 'shared');
 
-    await cache.invalidateUserIfExists('@bob:test');
-    expect(backend.records, isEmpty);
-    expect(backend.rows[CacheStore.messageRefs], isEmpty);
-  });
+      await cache.invalidateRoomIfExists(otherRoom.roomId);
+      expect(backend.records, isEmpty);
+      expect(backend.rows[CacheStore.messageMetadata], isEmpty);
+    },
+  );
 
   test(
     'changing a mapped source retains another message translation',
@@ -609,8 +691,8 @@ void main() {
       expect(await cache.read(alias), 'fresh');
       expect(backend.records, hasLength(1));
       expect(
-        backend.rows[CacheStore.messageRefs]!.values.every(
-          (row) => row['user_id'] == '@bob:test',
+        backend.rows[CacheStore.messageMetadata]!.values.every(
+          (row) => row['room_id'] == '!other:test',
         ),
         isTrue,
       );
@@ -634,7 +716,7 @@ void main() {
         backend,
       ).invalidateEventIfExists('!room:test', r'$edit1');
       expect(backend.records, isEmpty);
-      expect(backend.rows[CacheStore.messageRefs], isEmpty);
+      expect(backend.rows[CacheStore.messageMetadata], isEmpty);
     },
   );
 
@@ -649,7 +731,7 @@ void main() {
     );
 
     await cache.invalidateEventIfExists('!room:test', r'$original');
-    expect(backend.rows[CacheStore.messageRefs], isEmpty);
+    expect(backend.rows[CacheStore.messageMetadata], isEmpty);
     expect(backend.records, isEmpty);
   });
 
@@ -682,7 +764,7 @@ void main() {
       secrets,
       backend,
     ).invalidateEventIfExists('!room:test', r'$edit');
-    expect(backend.rows[CacheStore.messageRefs], isEmpty);
+    expect(backend.rows[CacheStore.messageMetadata], isEmpty);
     expect(backend.records, isEmpty);
   });
 
@@ -713,7 +795,7 @@ void main() {
         other.write(edit, 'late', ticket: ticket),
         throwsStateError,
       );
-      expect(backend.rows[CacheStore.messageRefs], isEmpty);
+      expect(backend.rows[CacheStore.messageMetadata], isEmpty);
       expect(backend.records, isEmpty);
     },
   );
@@ -867,7 +949,7 @@ void main() {
       expect(await cache.read(key()), 'latest');
       expect(await cache.read(key(user: '@bob:test')), 'latest');
       expect(backend.records, hasLength(1));
-      expect(backend.rows[CacheStore.messageRefs], hasLength(2));
+      expect(backend.rows[CacheStore.messageMetadata], hasLength(1));
       expect(backend.rows[CacheStore.contents], isEmpty);
       expect(backend.rows[CacheStore.refs], isEmpty);
       final persisted = jsonEncode(backend.records);
@@ -927,7 +1009,7 @@ void main() {
       );
       expect(await cache.read(key()), 'latest');
       expect(backend.records, hasLength(1));
-      expect(backend.rows[CacheStore.messageRefs], hasLength(2));
+      expect(backend.rows[CacheStore.messageMetadata], hasLength(2));
       expect(legacyBackend.present, isFalse);
     },
   );
@@ -939,7 +1021,7 @@ void main() {
     await cache.upgrade((_, _, _) async => TranslationLocalSource.unavailable);
     expect(legacyBackend.present, isFalse);
     expect(backend.records, isEmpty);
-    expect(backend.rows[CacheStore.messageRefs], isEmpty);
+    expect(backend.rows[CacheStore.messageMetadata], isEmpty);
     expect(await cache.needsUpgrade(), isFalse);
     await cache.upgrade((_, _, _) async {
       throw StateError('Deleted legacy cache must not be scanned again');

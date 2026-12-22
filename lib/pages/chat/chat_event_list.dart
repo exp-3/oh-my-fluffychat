@@ -63,6 +63,7 @@ class ChatEventList extends StatelessWidget {
         ),
         child: CustomScrollView(
           reverse: true,
+          scrollCacheExtent: const ScrollCacheExtent.viewport(1.0),
           center: splitEventIndex == null
               ? controller.footerSliverKey
               : centerKey,
@@ -82,7 +83,7 @@ class ChatEventList extends StatelessWidget {
                 left: horizontalPadding,
                 right: horizontalPadding,
               ),
-              // Only request more events once the footer is in view:
+              // Request more events when the footer enters the cache area.
               sliver: SliverLayoutBuilder(
                 builder: (context, constraints) {
                   if (timeline.canRequestFuture &&
@@ -185,7 +186,7 @@ class ChatEventList extends StatelessWidget {
                 left: horizontalPadding,
                 right: horizontalPadding,
               ),
-              // Only request more events once the button is in view:
+              // Request more history when the button enters the cache area.
               sliver: SliverLayoutBuilder(
                 builder: (context, constraints) {
                   if (controller.activeThreadId == null &&
