@@ -397,7 +397,7 @@ TranslationCacheKey _key({
 );
 
 String _sourceId(TranslationCacheKey key) =>
-    jsonEncode([key.userId, key.roomId, key.eventId]);
+    jsonEncode([key.roomId, key.eventId]);
 
 class _Harness {
   final backend = MemoryTranslationBackend();
@@ -422,7 +422,7 @@ class _Harness {
       resolveSource: (user, room, event) async {
         resolutions++;
         await beforeResolve?.call();
-        return sources[jsonEncode([user, room, event])] ??
+        return sources[jsonEncode([room, event])] ??
             TranslationLocalSource.unavailable;
       },
       service: service,
@@ -439,6 +439,7 @@ class _Harness {
     sources[_sourceId(key)] = TranslationLocalSource.valid(
       key.source,
       messageTimestamp: sentAt ?? _clock,
+      userId: key.userId,
     );
   }
 
@@ -542,7 +543,8 @@ void _setWrittenAt(
   String translation,
   DateTime writtenAt,
 ) {
-  final reference = backend.rows[CacheStore.messageRefs]![key.referenceKey]!;
+  final reference =
+      backend.rows[CacheStore.messageMetadata]![key.referenceKey]!;
   final row =
       backend.rows[CacheStore.sharedContents]![reference['content_key']]!;
   final derived = Uint8List.fromList(

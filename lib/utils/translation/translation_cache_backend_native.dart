@@ -12,8 +12,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../matrix_sdk_extensions/flutter_matrix_dart_sdk_database/cipher.dart';
 import 'translation_cache_backend_interface.dart';
 
-TranslationCacheBackend createTranslationCacheBackend({bool legacy = false}) =>
-    NativeTranslationCacheBackend(legacy: legacy);
+TranslationCacheBackend createTranslationCacheBackend({
+  bool legacy = false,
+  bool previous = false,
+}) => NativeTranslationCacheBackend(legacy: legacy, previous: previous);
 
 Future<String?> translationDatabasePassword() =>
     coordinateDatabaseInitialization(() async {
@@ -31,11 +33,13 @@ class NativeTranslationCacheBackend implements TranslationCacheBackend {
   String? _path;
   final DatabaseFactory _factory;
   final bool legacy;
+  final bool previous;
   final Map<String, Set<String>> _columns = {};
   NativeTranslationCacheBackend({
     String? databasePath,
     DatabaseFactory? factory,
     this.legacy = false,
+    this.previous = false,
   }) : _path = databasePath,
        _factory = factory ?? createDatabaseFactoryFfi();
 
@@ -43,7 +47,9 @@ class NativeTranslationCacheBackend implements TranslationCacheBackend {
     (await getApplicationSupportDirectory()).path,
     legacy
         ? 'fluffychat_translation_cache.db'
-        : 'fluffychat_translation_cache_v5.db',
+        : previous
+        ? 'fluffychat_translation_cache_v5.db'
+        : 'omfc_cache_v6.db',
   );
   @override
   bool get supported => true;
@@ -181,7 +187,7 @@ class NativeTranslationCacheBackend implements TranslationCacheBackend {
       ),
     );
     _openedVersion = await _database!.getVersion();
-    if (legacy && _openedVersion! > 4) {
+    if ((legacy && _openedVersion! > 4) || (previous && _openedVersion != 5)) {
       await close();
       throw StateError('Unsupported legacy translation cache version');
     }
@@ -194,6 +200,15 @@ class NativeTranslationCacheBackend implements TranslationCacheBackend {
       _columns[store.tableName] = (await _database!.rawQuery(
         'PRAGMA table_info(${store.tableName})',
       )).map((row) => row['name']! as String).toSet();
+    }
+    if (previous &&
+        !{
+          CacheStore.messageRefs,
+          CacheStore.sharedContents,
+          CacheStore.metadata,
+        }.every((store) => _columns.containsKey(store.tableName))) {
+      await close();
+      throw StateError('Unrecognized v5 translation cache schema');
     }
     if (legacy &&
         !_columns.containsKey(CacheStore.translations.tableName) &&

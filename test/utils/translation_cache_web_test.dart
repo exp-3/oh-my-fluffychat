@@ -56,7 +56,7 @@ void main() {
       'one',
     ]);
     expect(
-      await backend.transaction((tx) => tx.count(CacheStore.messageRefs)),
+      await backend.transaction((tx) => tx.count(CacheStore.messageMetadata)),
       4,
     );
   });
@@ -71,6 +71,58 @@ void main() {
       expect(await backend.exists(), isFalse);
     },
   );
+
+  test('Web v5 migration copies a shared translation into v6', () async {
+    final previous = WebTranslationCacheBackend(previous: true);
+    addTearDown(() async {
+      await previous.deleteIfExists();
+      await previous.dispose();
+    });
+    await previous.deleteIfExists();
+    final item = key();
+    await cache.write(item, 'existing translation');
+    final snapshot = await backend.transaction(
+      (tx) async => (
+        content: (await tx.query(CacheStore.sharedContents)).single,
+        reference: (await tx.query(CacheStore.messageMetadata)).single,
+      ),
+    );
+    await backend.deleteIfExists();
+    final request = factory.open('fluffychat_translation_cache_v5', 5);
+    request.onupgradeneeded = ((web.IDBVersionChangeEvent _) {
+      final db = request.result as web.IDBDatabase;
+      final params = web.IDBObjectStoreParameters(keyPath: 'cache_key'.toJS);
+      db
+          .createObjectStore('metadata', params)
+          .put({'cache_key': 'format', 'value': '5'}.jsify());
+      db
+          .createObjectStore('shared_contents', params)
+          .put((snapshot.content..remove('_cursor')).jsify());
+      db
+          .createObjectStore('message_refs', params)
+          .put(
+            {
+              ...snapshot.reference,
+              'cache_key': 'v5-reference',
+              'user_id': item.userId,
+            }.jsify(),
+          );
+    }).toJS;
+    (await _opened(request)).close();
+    final migrated = TranslationCache(
+      secrets,
+      backend,
+      legacyBackend,
+      null,
+      previous,
+    );
+    expect(await migrated.needsUpgrade(), isTrue);
+    await migrated.upgrade(
+      (_, _, _) async => TranslationLocalSource.valid(item.source),
+    );
+    expect(await migrated.read(key(user: '@bob:test')), 'existing translation');
+    expect(await previous.exists(), isFalse);
+  });
 
   test(
     'Web startup upgrade converts v2 and deletes its legacy database',

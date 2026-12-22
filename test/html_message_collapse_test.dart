@@ -194,6 +194,89 @@ void main() {
     );
   });
 
+  testWidgets('a rebuilt long message is folded on its first layout', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: Scaffold(
+          body: CustomScrollView(
+            controller: scroll,
+            reverse: true,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+            slivers: [
+              SliverList.builder(
+                itemCount: 30,
+                itemBuilder: (context, index) => index == 8
+                    ? HtmlMessage(
+                        key: messageKey,
+                        html: lines(400),
+                        room: room,
+                        fontSize: 16,
+                        linkStyle: const TextStyle(color: Colors.blue),
+                        onOpen: (_) {},
+                      )
+                    : SizedBox(height: 100, child: Text('Message $index')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(messageKey), findsNothing);
+
+    scroll.jumpTo(1700);
+    await tester.pumpAndSettle();
+    expect(find.byKey(messageKey), findsNothing);
+
+    scroll.jumpTo(720);
+    await tester.pump();
+    expect(find.byKey(messageKey), findsOneWidget);
+    expect(find.text('Show more'), findsOneWidget);
+    expect(tester.getSize(find.byKey(messageKey)).height, lessThan(200));
+    expect(tester.takeException(), isNull);
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('Message 4').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('folding a nested span preserves the visible formatting', (
+    tester,
+  ) async {
+    await showMessage(
+      tester,
+      '<strong>First<br>Second<br><em>Third<br>Fourth<br>Fifth</em></strong>',
+    );
+    final preview = tester.widget<RichText>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is RichText &&
+            widget.text.toPlainText() == 'First\nSecond\nThird\nFourth',
+      ),
+    );
+    final styles = <TextStyle>{};
+    void collectStyles(InlineSpan span) {
+      if (span is! TextSpan) return;
+      if (span.style case final style?) styles.add(style);
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        collectStyles(child);
+      }
+    }
+
+    collectStyles(preview.text);
+
+    expect(styles.any((style) => style.fontWeight == FontWeight.bold), isTrue);
+    expect(styles.any((style) => style.fontStyle == FontStyle.italic), isTrue);
+    expect(find.text('Show more'), findsOneWidget);
+  });
+
   testWidgets('body exactly at the line limit has no expansion button', (
     tester,
   ) async {

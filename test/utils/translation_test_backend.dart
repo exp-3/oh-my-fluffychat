@@ -164,7 +164,9 @@ class _MemoryTransaction implements TranslationCacheTransaction {
     int limit = 200,
   }) async {
     backend.queries++;
-    if (index == 'room' && store == CacheStore.messageRefs && after == null) {
+    if (index == 'room' &&
+        store == CacheStore.messageMetadata &&
+        after == null) {
       backend.deletedRoomIds.add(equals!.single);
     }
     final result =

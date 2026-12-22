@@ -192,6 +192,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   TranslationProviderConfig? get activeProvider => _activeProvider;
   TranslationCache get cache =>
       _cache ?? (throw StateError('Translation runtime is not initialized'));
+  TranslationCache? get messageMetadataCache => _cache;
   TranslationPreferences get preferences =>
       _preferences ??
       (throw StateError('Translation runtime is not initialized'));
@@ -255,7 +256,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       resolveSource: (userId, roomId, eventId) async {
         if (!isCurrent() ||
             _blockedEvents.containsKey((roomId, eventId)) ||
-            roamingUploadRoom(userId, roomId) == null) {
+            (userId.isNotEmpty && roamingUploadRoom(userId, roomId) == null)) {
           return TranslationLocalSource.unavailable;
         }
         final source = await _localSource(userId, roomId, eventId);
@@ -263,7 +264,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         if (!isCurrent() ||
             _blockedEvents.containsKey((roomId, eventId)) ||
             (root != null && _blockedEvents.containsKey((roomId, root))) ||
-            roamingUploadRoom(userId, roomId) == null) {
+            roamingUploadRoom(source.userId ?? userId, roomId) == null) {
           return TranslationLocalSource.unavailable;
         }
         return source;
@@ -537,6 +538,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
           userIds: startupUserIds.values.toSet(),
         ),
       );
+      await cache.warmMessagePreviews();
     } finally {
       try {
         // Do not drain inside upgrade: its serial cache operation must finish
@@ -655,7 +657,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     for (final prefetch in _prefetches) {
       prefetch._detachClient(client);
     }
-    final userId = _clientUserIds.remove(client) ?? client.userID;
+    _clientUserIds.remove(client);
     final roomIds = {
       ...?_knownClientRoomIds.remove(client),
       ...client.rooms.map((room) => room.id),
@@ -673,10 +675,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       await subscription.cancel();
     }
     _clients = _clients.where((item) => item != client).toList(growable: false);
-    if (userId != null &&
-        !_clients.any((other) => other.isLogged() && other.userID == userId)) {
-      await cache.invalidateUserIfExists(userId);
-    }
     for (final roomId in roomIds) {
       await invalidateRoomUnlessLocallyReferenced(
         roomId,
@@ -2004,26 +2002,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       final room = client.getRoomById(RoomId(roomId));
       return room != null && room.membership == Membership.join;
     });
-    final userIds = {
-      if (excludingClient != null && excludingClient.userID != null)
-        excludingClient.userID!,
-      for (final client in _clients)
-        if (client.userID != null) client.userID!,
-    };
-    for (final userId in userIds) {
-      final userHasRoom = _clients.any((client) {
-        if (identical(client, excludingClient) ||
-            !client.isLogged() ||
-            client.userID != userId) {
-          return false;
-        }
-        return client.getRoomById(RoomId(roomId))?.membership ==
-            Membership.join;
-      });
-      if (!userHasRoom) {
-        await cache.invalidateRoomIfExists(roomId, userId: userId);
-      }
-    }
     if (referenced) return;
     await cache.invalidateRoomIfExists(roomId);
   }
@@ -2102,12 +2080,14 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
           return _localSourceForEvent(
             event,
             originalEventId: rootId,
+            userId: client.userID,
             messageTimestamp: original.originServerTs,
           );
         }
         return _localSourceForEvent(
           edits.isEmpty ? event : edits.last,
           originalEventId: rootId,
+          userId: client.userID,
           messageTimestamp: event.originServerTs,
         );
       } catch (_) {
@@ -2130,7 +2110,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> clearCache() async {
     _bumpRevision(clearPending: true, clearStates: true);
-    await cache.deleteIfExists();
+    await cache.clearTranslations();
   }
 
   void _recheckExternalCache() {
@@ -2185,6 +2165,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   TranslationLocalSource _localSourceForEvent(
     Event event, {
     String? originalEventId,
+    String? userId,
     DateTime? messageTimestamp,
   }) {
     final source = sourceForEvent(event);
@@ -2194,6 +2175,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     return TranslationLocalSource.valid(
       source,
       originalEventId: originalEventId,
+      userId: userId,
       messageTimestamp: messageTimestamp,
     );
   }

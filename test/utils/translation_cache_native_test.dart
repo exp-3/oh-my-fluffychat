@@ -100,7 +100,7 @@ nonce TEXT NOT NULL, ciphertext TEXT NOT NULL, source_binding TEXT NOT NULL, aad
       'one',
     ]);
     expect(
-      await backend.transaction((tx) => tx.count(CacheStore.messageRefs)),
+      await backend.transaction((tx) => tx.count(CacheStore.messageMetadata)),
       4,
     );
   });
@@ -110,6 +110,83 @@ nonce TEXT NOT NULL, ciphertext TEXT NOT NULL, source_binding TEXT NOT NULL, aad
     await cache.invalidateEventIfExists('!room:test', r'$event');
     expect(await File(dbPath).exists(), isFalse);
     expect(secrets.readCalls, 0);
+  });
+
+  test('native v5 migration copies a shared translation into v6', () async {
+    final item = key();
+    await cache.write(item, 'existing translation');
+    final snapshot = await backend.transaction(
+      (tx) async => (
+        content: (await tx.query(CacheStore.sharedContents)).single,
+        reference: (await tx.query(CacheStore.messageMetadata)).single,
+      ),
+    );
+    await backend.deleteIfExists();
+    final previousPath = '$dbPath.v5';
+    final previous = NativeTranslationCacheBackend(
+      databasePath: previousPath,
+      factory: factory,
+      previous: true,
+    );
+    addTearDown(previous.close);
+    const password = 'shared-main-database-password';
+    final encryption = SQfLiteEncryptionHelper(
+      factory: factory,
+      path: previousPath,
+      cipher: password,
+    );
+    final db = await factory.openDatabase(
+      previousPath,
+      options: OpenDatabaseOptions(
+        version: 5,
+        onConfigure: encryption.applyPragmaKey,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE metadata (cache_key TEXT PRIMARY KEY, value TEXT)',
+          );
+          await db.execute(
+            'CREATE TABLE shared_contents (cache_key TEXT PRIMARY KEY, '
+            'target_language TEXT, nonce TEXT, ciphertext TEXT)',
+          );
+          await db.execute(
+            'CREATE TABLE message_refs (cache_key TEXT PRIMARY KEY, '
+            'room_id TEXT, user_id TEXT, event_id TEXT, original_event_id TEXT, '
+            'source_language TEXT, target_language TEXT, message_type TEXT, '
+            'content_key TEXT)',
+          );
+        },
+      ),
+    );
+    await db.insert('metadata', {'cache_key': 'format', 'value': '5'});
+    await db.insert('shared_contents', snapshot.content..remove('_cursor'));
+    await db.insert('message_refs', {
+      for (final field in [
+        'room_id',
+        'event_id',
+        'original_event_id',
+        'source_language',
+        'target_language',
+        'message_type',
+        'content_key',
+      ])
+        field: snapshot.reference[field],
+      'cache_key': 'v5-reference',
+      'user_id': item.userId,
+    });
+    await db.close();
+    final migrated = TranslationCache(
+      secrets,
+      backend,
+      legacyBackend,
+      () async => password,
+      previous,
+    );
+    expect(await migrated.needsUpgrade(), isTrue);
+    await migrated.upgrade(
+      (_, _, _) async => TranslationLocalSource.valid(item.source),
+    );
+    expect(await migrated.read(key(user: '@bob:test')), 'existing translation');
+    expect(await previous.exists(), isFalse);
   });
 
   for (final encrypted in [false, true]) {

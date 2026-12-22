@@ -206,6 +206,7 @@ class MessageContent extends StatelessWidget {
                 ),
                 child: HtmlMessage(
                   html: html,
+                  persistPreview: event.status.isSent,
                   preserveWhitespace: !renderHtml,
                   textColor: textColor,
                   room: event.room,

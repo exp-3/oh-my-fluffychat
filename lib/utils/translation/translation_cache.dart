@@ -41,7 +41,7 @@ class TranslationCacheKey {
   String aad(String translationId) =>
       jsonEncode([5, translationId, targetLanguage]);
   String get referenceKey =>
-      jsonEncode([userId, roomId, eventId, targetLanguage]);
+      jsonEncode(['translation', roomId, eventId, targetLanguage]);
 }
 
 enum TranslationCacheLookupStatus { hit, miss, unavailable }
@@ -81,10 +81,12 @@ class TranslationLocalSource {
   final String? source;
   final String? originalEventId;
   final DateTime? messageTimestamp;
+  final String? userId;
   const TranslationLocalSource.valid(
     String value, {
     this.originalEventId,
     this.messageTimestamp,
+    this.userId,
   }) : status = TranslationLocalSourceStatus.valid,
        source = value;
   static const obsolete = TranslationLocalSource._(
@@ -96,7 +98,8 @@ class TranslationLocalSource {
   const TranslationLocalSource._(this.status)
     : source = null,
       originalEventId = null,
-      messageTimestamp = null;
+      messageTimestamp = null,
+      userId = null;
 }
 
 typedef TranslationSourceResolver =
@@ -105,6 +108,9 @@ typedef TranslationSourceResolver =
       String roomId,
       String eventId,
     );
+
+typedef MessagePreviewKey = ({String roomId, String eventId, String variant});
+typedef MessagePreview = ({String signature, int cutoff, int foldedLines});
 
 class TranslationCacheExportReference {
   final String referenceKey, userId, roomId, eventId;
@@ -181,6 +187,7 @@ class TranslationCache {
   String? _databasePassword;
   final Future<String?> Function()? _readDatabasePassword;
   final TranslationCacheBackend? _legacyBackend;
+  final TranslationCacheBackend? _previousBackend;
   Future<void> _operationTail = Future.value();
   final _epochs = <String, int>{};
   List<CacheRow> _pending = [];
@@ -188,22 +195,203 @@ class TranslationCache {
   bool _formatChecked = false;
   bool _disposed = false;
   int _safetyEpoch = 0;
+  final _previews = <MessagePreviewKey, MessagePreview?>{};
+  final _previewReads = <MessagePreviewKey>{};
+  final _previewWrites = <MessagePreviewKey, MessagePreview>{};
+  bool _previewFlushScheduled = false;
   TranslationCache(
     this.secrets, [
     TranslationCacheBackend? backend,
     TranslationCacheBackend? legacyBackend,
     Future<String?> Function()? readDatabasePassword,
+    TranslationCacheBackend? previousBackend,
   ]) : backend = backend ?? createTranslationCacheBackend(),
        _legacyBackend =
            legacyBackend ??
            (backend == null
                ? createTranslationCacheBackend(legacy: true)
                : null),
+       _previousBackend =
+           previousBackend ??
+           (backend == null
+               ? createTranslationCacheBackend(previous: true)
+               : null),
        _readDatabasePassword =
            readDatabasePassword ??
            (backend == null && !kIsWeb ? translationDatabasePassword : null);
 
   Stream<void> get externalChanges => backend.externalChanges;
+
+  static String _previewKey(MessagePreviewKey key) =>
+      jsonEncode(['preview', key.roomId, key.eventId, key.variant]);
+
+  MessagePreview? messagePreview(MessagePreviewKey key) {
+    if (_disposed || !backend.supported) return null;
+    if (!_previews.containsKey(key)) {
+      _previewReads.add(key);
+      _schedulePreviews();
+      return null;
+    }
+    final preview = _previews.remove(key);
+    _previews[key] = preview;
+    return preview;
+  }
+
+  void prefetchMessagePreviews(String roomId, Iterable<String> eventIds) {
+    if (_disposed || !backend.supported) return;
+    for (final id in eventIds) {
+      for (final variant in ['original', 'translated']) {
+        final key = (roomId: roomId, eventId: id, variant: variant);
+        if (!_previews.containsKey(key)) _previewReads.add(key);
+      }
+    }
+    if (_previewReads.isNotEmpty) _schedulePreviews();
+  }
+
+  Future<void> warmMessagePreviews() => _serialized(() async {
+    if (!backend.supported) return;
+    try {
+      if (!await _openExisting()) return;
+      await _replayPending();
+      final rows = await backend.transaction(
+        (tx) => tx.query(
+          CacheStore.messageMetadata,
+          index: 'kind',
+          equals: ['preview'],
+          limit: 512,
+        ),
+      );
+      for (final row in rows) {
+        if (jsonDecode(cacheString(row, 'cache_key')) case [
+          'preview',
+          final String roomId,
+          final String eventId,
+          final String variant,
+        ]) {
+          _loadPreview((
+            roomId: roomId,
+            eventId: eventId,
+            variant: variant,
+          ), row);
+        }
+      }
+    } catch (_) {
+      // Layout can calculate previews even when persistent storage is unavailable.
+    }
+  });
+
+  void rememberMessagePreview(MessagePreviewKey key, MessagePreview preview) {
+    if (_disposed || !backend.supported || _previews[key] == preview) return;
+    _previewReads.remove(key);
+    _rememberPreview(key, preview);
+    _previewWrites[key] = preview;
+    _schedulePreviews();
+  }
+
+  void _rememberPreview(MessagePreviewKey key, MessagePreview? preview) {
+    _previews.remove(key);
+    _previews[key] = preview;
+    if (_previews.length > 512) _previews.remove(_previews.keys.first);
+  }
+
+  void _loadPreview(MessagePreviewKey key, CacheRow? row) {
+    if (_previews.containsKey(key)) return;
+    final cutoff = int.tryParse(cacheString(row ?? {}, 'cutoff'));
+    final lines = int.tryParse(cacheString(row ?? {}, 'folded_lines'));
+    _rememberPreview(
+      key,
+      cutoff != null && cutoff > 0 && lines != null && lines > 0
+          ? (
+              signature: cacheString(row!, 'layout_signature'),
+              cutoff: cutoff,
+              foldedLines: lines,
+            )
+          : null,
+    );
+  }
+
+  void _schedulePreviews() {
+    if (_previewFlushScheduled) return;
+    _previewFlushScheduled = true;
+    scheduleMicrotask(_flushPreviews);
+  }
+
+  Future<void> _flushPreviews() async {
+    try {
+      await _serialized(() async {
+        while (!_disposed &&
+            (_previewReads.isNotEmpty || _previewWrites.isNotEmpty)) {
+          final reads = _previewReads.take(100).toList();
+          final writes = {
+            for (final key in _previewWrites.keys.take(100))
+              key: _previewWrites[key]!,
+          };
+          _previewReads.removeAll(reads);
+          for (final key in writes.keys) {
+            _previewWrites.remove(key);
+          }
+          if (!await _openExisting()) {
+            if (writes.isEmpty) {
+              for (final key in reads) {
+                if (!_previews.containsKey(key)) _rememberPreview(key, null);
+              }
+              continue;
+            }
+            final master =
+                await _loadExistingMasterKey() ?? await _createMasterKey();
+            await backend.openOrCreate(_databaseKey(master));
+            _formatChecked = true;
+          }
+          await _replayPending();
+          await backend.transaction((tx) async {
+            final rows = await tx.getMany(
+              CacheStore.messageMetadata,
+              reads.map(_previewKey).toSet(),
+            );
+            for (final key in reads) {
+              _loadPreview(key, rows[_previewKey(key)]);
+            }
+            for (final entry in writes.entries) {
+              final key = entry.key;
+              final value = entry.value;
+              if (_previews[key] != value) continue;
+              await tx.put(CacheStore.messageMetadata, {
+                'cache_key': _previewKey(key),
+                'kind': 'preview',
+                'room_id': key.roomId,
+                'event_id': key.eventId,
+                'original_event_id': key.eventId,
+                'content_key': '',
+                'source_language': '',
+                'target_language': '',
+                'message_type': '',
+                'layout_signature': value.signature,
+                'cutoff': value.cutoff.toString(),
+                'folded_lines': value.foldedLines.toString(),
+              });
+            }
+          }, write: writes.isNotEmpty);
+        }
+      });
+    } catch (_) {
+      _previewReads.clear();
+      _previewWrites.clear();
+    } finally {
+      _previewFlushScheduled = false;
+      if (!_disposed &&
+          (_previewReads.isNotEmpty || _previewWrites.isNotEmpty)) {
+        _schedulePreviews();
+      }
+    }
+  }
+
+  void _forgetPreviews(String roomId, [String? eventId]) {
+    bool matches(MessagePreviewKey key) =>
+        key.roomId == roomId && (eventId == null || key.eventId == eventId);
+    _previews.removeWhere((key, _) => matches(key));
+    _previewReads.removeWhere(matches);
+    _previewWrites.removeWhere((key, _) => matches(key));
+  }
 
   Future<void> refreshSafetyState() => _serialized(() async {
     _masterKey = null;
@@ -218,6 +406,7 @@ class TranslationCache {
     if (!backend.supported) return false;
     final legacy = _legacyBackend;
     if (legacy != null && await legacy.exists()) return true;
+    if (await _previousBackend?.exists() ?? false) return true;
     if (!await _openExisting(checkFormat: false)) return false;
     final needed = await backend.needsUpgrade();
     _formatChecked = !needed;
@@ -358,7 +547,7 @@ class TranslationCache {
     final rows = await Future.wait([
       tx.getMany(CacheStore.sharedContents, ids.toSet()),
       tx.getMany(CacheStore.revisions, {for (final group in scopes) ...group}),
-      tx.getMany(CacheStore.messageRefs, {
+      tx.getMany(CacheStore.messageMetadata, {
         for (final key in items) key.referenceKey,
       }),
     ]);
@@ -551,7 +740,9 @@ class TranslationCache {
     final limit = pageSize.clamp(1, 200);
     final snapshot = await backend.transaction((tx) async {
       final rows = await tx.query(
-        CacheStore.messageRefs,
+        CacheStore.messageMetadata,
+        index: 'kind',
+        equals: ['translation'],
         after: after,
         limit: limit,
       );
@@ -568,7 +759,7 @@ class TranslationCache {
             originalEventId: cacheString(row, 'original_event_id'),
           ),
         );
-        if (key.userId.isEmpty || key.roomId.isEmpty || key.eventId.isEmpty) {
+        if (key.roomId.isEmpty || key.eventId.isEmpty) {
           continue;
         }
         final contentKey = cacheString(row, 'content_key');
@@ -642,7 +833,10 @@ class TranslationCache {
       return null;
     }
     return backend.transaction((tx) async {
-      final row = await tx.get(CacheStore.messageRefs, reference.referenceKey);
+      final row = await tx.get(
+        CacheStore.messageMetadata,
+        reference.referenceKey,
+      );
       if (row == null ||
           cacheString(row, 'content_key') != reference._contentKey ||
           cacheString(row, 'original_event_id') !=
@@ -665,6 +859,7 @@ class TranslationCache {
         TranslationLocalSource.valid(
           source.source!,
           originalEventId: originalId ?? reference._key.originalEventId,
+          userId: source.userId ?? reference.userId,
         ),
       );
       if (key.referenceKey != reference.referenceKey) return null;
@@ -682,7 +877,14 @@ class TranslationCache {
       }
       if (!current() || decoded.text.trim().isEmpty) return null;
       return TranslationCacheExportEntry(
-        reference: reference,
+        reference: TranslationCacheExportReference._(
+          key,
+          contentKey: reference._contentKey,
+          generation: reference._generation,
+          storeId: reference._storeId,
+          epoch: reference._epoch,
+          safetyEpoch: reference._safetyEpoch,
+        ),
         key: key,
         translation: decoded.text,
         writtenAt: decoded.writtenAt,
@@ -752,9 +954,6 @@ class TranslationCache {
               rejected.add(item);
               continue;
             }
-            if (key.userId.isEmpty) {
-              throw StateError('Translation cache reference owner missing');
-            }
             await tx.put(CacheStore.sharedContents, row);
             await _attachReference(tx, key, cacheString(row, 'cache_key'));
             if (_legacyBackend != null &&
@@ -781,7 +980,7 @@ class TranslationCache {
           final empty = await backend.transaction(
             (tx) async =>
                 await tx.count(CacheStore.sharedContents) == 0 &&
-                await tx.count(CacheStore.messageRefs) == 0 &&
+                await tx.count(CacheStore.messageMetadata) == 0 &&
                 await tx.count(CacheStore.revisions) == 0,
           );
           if (empty) {
@@ -803,25 +1002,16 @@ class TranslationCache {
 
   Future<void> invalidateEventIfExists(String roomId, String eventId) {
     _bumpEpoch(_scope('event', [roomId, eventId]));
+    _forgetPreviews(roomId, eventId);
     return _serialized(
       () => _safeCleanup({'room_id': roomId, 'event_id': eventId}),
     );
   }
 
-  Future<void> invalidateRoomIfExists(String roomId, {String? userId}) {
-    _bumpEpoch(
-      userId == null
-          ? _scope('room', [roomId])
-          : _scope('user_room', [userId, roomId]),
-    );
-    return _serialized(
-      () => _safeCleanup({'room_id': roomId, 'user_id': ?userId}),
-    );
-  }
-
-  Future<void> invalidateUserIfExists(String userId) {
-    _bumpEpoch(_scope('user', [userId]));
-    return _serialized(() => _safeCleanup({'user_id': userId}));
+  Future<void> invalidateRoomIfExists(String roomId) {
+    _bumpEpoch(_scope('room', [roomId]));
+    _forgetPreviews(roomId);
+    return _serialized(() => _safeCleanup({'room_id': roomId}));
   }
 
   Future<void> _loadPending({bool refresh = false}) async {
@@ -846,7 +1036,8 @@ class TranslationCache {
     identifier = {...identifier, 'id': base64UrlEncode(_randomBytes(12))};
     try {
       if (!await backend.exists() &&
-          !await (_legacyBackend?.exists() ?? Future.value(false))) {
+          !(await _previousBackend?.exists() ?? false) &&
+          !(await _legacyBackend?.exists() ?? false)) {
         return;
       }
     } catch (_) {
@@ -886,9 +1077,8 @@ class TranslationCache {
   Future<void> _cleanup(TranslationCacheTransaction tx, CacheRow item) async {
     final room = cacheString(item, 'room_id');
     final event = cacheString(item, 'event_id');
-    final user = cacheString(item, 'user_id');
     if (item['suspended'] == true ||
-        (room.isEmpty && user.isEmpty && event.isEmpty)) {
+        (room.isEmpty && cacheString(item, 'user_id').isEmpty)) {
       throw StateError('Translation cleanup identifiers unavailable');
     }
     if (event.isNotEmpty) {
@@ -896,7 +1086,7 @@ class TranslationCache {
       Object? cursor;
       while (true) {
         final direct = await tx.query(
-          CacheStore.messageRefs,
+          CacheStore.messageMetadata,
           index: 'event',
           equals: [room, event],
           after: cursor,
@@ -915,18 +1105,9 @@ class TranslationCache {
       }
       return;
     }
-    if (room.isNotEmpty) {
-      if (user.isEmpty) {
-        await _revise(tx, _scope('room', [room]));
-        await _detachMatching(tx, 'room', [room]);
-        return;
-      }
-      await _revise(tx, _scope('user_room', [user, room]));
-      await _detachMatching(tx, 'user_room', [user, room]);
-      return;
-    }
-    await _revise(tx, _scope('user', [user]));
-    await _detachMatching(tx, 'user', [user]);
+    if (cacheString(item, 'user_id').isNotEmpty) return;
+    await _revise(tx, _scope('room', [room]));
+    await _detachMatching(tx, 'room', [room]);
   }
 
   static Future<void> _revise(TranslationCacheTransaction tx, String scope) =>
@@ -944,7 +1125,7 @@ class TranslationCache {
     Object? cursor;
     while (true) {
       final rows = await tx.query(
-        CacheStore.messageRefs,
+        CacheStore.messageMetadata,
         index: index,
         equals: equals,
         after: cursor,
@@ -971,12 +1152,13 @@ class TranslationCache {
     CacheRow reference,
   ) async {
     await tx.delete(
-      CacheStore.messageRefs,
+      CacheStore.messageMetadata,
       cacheString(reference, 'cache_key'),
     );
     final contentKey = cacheString(reference, 'content_key');
+    if (contentKey.isEmpty) return null;
     if ((await tx.query(
-      CacheStore.messageRefs,
+      CacheStore.messageMetadata,
       index: 'content',
       equals: [contentKey],
       limit: 1,
@@ -994,7 +1176,7 @@ class TranslationCache {
     Map<String, CacheRow>? references,
   }) async {
     final existing = references == null
-        ? await tx.get(CacheStore.messageRefs, key.referenceKey)
+        ? await tx.get(CacheStore.messageMetadata, key.referenceKey)
         : references[key.referenceKey];
     String? detached;
     if (existing != null && existing['content_key'] != contentKey) {
@@ -1012,7 +1194,7 @@ class TranslationCache {
     }
     final row = {
       'cache_key': key.referenceKey,
-      'user_id': key.userId,
+      'kind': 'translation',
       'room_id': key.roomId,
       'event_id': key.eventId,
       'source_language': key.sourceLanguage,
@@ -1020,8 +1202,11 @@ class TranslationCache {
       'message_type': key.messageType,
       'content_key': contentKey,
       'original_event_id': originalId,
+      'layout_signature': '',
+      'cutoff': '',
+      'folded_lines': '',
     };
-    await tx.put(CacheStore.messageRefs, row);
+    await tx.put(CacheStore.messageMetadata, row);
     references?[key.referenceKey] = row;
     return detached;
   }
@@ -1037,7 +1222,9 @@ class TranslationCache {
     while (true) {
       final rows = await backend.transaction(
         (tx) => tx.query(
-          CacheStore.messageRefs,
+          CacheStore.messageMetadata,
+          index: 'kind',
+          equals: ['translation'],
           after: cursor,
           limit: pageSize.clamp(1, 200),
         ),
@@ -1048,7 +1235,7 @@ class TranslationCache {
         TranslationLocalSource source;
         try {
           source = await localSource(
-            cacheString(row, 'user_id'),
+            '',
             cacheString(row, 'room_id'),
             cacheString(row, 'event_id'),
           );
@@ -1110,12 +1297,104 @@ class TranslationCache {
     int pageSize = 200,
   }) => _serialized(() async {
     final legacy = _legacyBackend;
-    if (legacy == null || !await legacy.exists()) return;
-    Future<void> migrate() =>
-        _upgradeLegacy(legacy, localSource, userIds, pageSize);
-    if (kIsWeb) return migrate();
-    await legacy.coordinated(migrate);
+    if (legacy != null && await legacy.exists()) {
+      Future<void> migrate() =>
+          _upgradeLegacy(legacy, localSource, userIds, pageSize);
+      if (kIsWeb) {
+        await migrate();
+      } else {
+        await legacy.coordinated(migrate);
+      }
+    }
+    final previous = _previousBackend;
+    if (previous != null && await previous.exists()) {
+      Future<void> migrate() => _upgradeV5(previous, localSource, pageSize);
+      if (kIsWeb) {
+        await migrate();
+      } else {
+        await previous.coordinated(migrate);
+      }
+    }
   });
+
+  Future<void> _upgradeV5(
+    TranslationCacheBackend previous,
+    TranslationSourceResolver localSource,
+    int pageSize,
+  ) async {
+    final master = await _loadExistingMasterKey();
+    if (master == null) throw StateError('Translation cache key unavailable');
+    final databaseKey = _databaseKey(master);
+    if (!await previous.openExisting(databaseKey)) return;
+    try {
+      final marker = await previous.transaction(
+        (tx) => tx.get(CacheStore.metadata, 'format'),
+      );
+      if (marker?['value'] != '5') {
+        throw StateError('Invalid v5 translation cache format');
+      }
+      await backend.openOrCreate(databaseKey);
+      if (await backend.needsUpgrade()) {
+        throw StateError('Invalid extension cache schema');
+      }
+      _formatChecked = true;
+      const progressKey = 'migration_v5';
+      final progress = await backend.transaction(
+        (tx) => tx.get(CacheStore.metadata, progressKey),
+      );
+      var cursor = progress == null ? null : progress['value'];
+      while (cursor != '') {
+        final page = await previous.transaction((tx) async {
+          final refs = await tx.query(
+            CacheStore.messageRefs,
+            after: cursor,
+            limit: pageSize.clamp(1, 200),
+          );
+          final contents = await tx.getMany(CacheStore.sharedContents, {
+            for (final row in refs) cacheString(row, 'content_key'),
+          });
+          return (refs: refs, contents: contents);
+        });
+        final validated = <String, (TranslationCacheKey, CacheRow)>{};
+        for (final row in page.refs) {
+          final content = page.contents[cacheString(row, 'content_key')];
+          if (content == null) continue;
+          final source = await localSource(
+            '',
+            cacheString(row, 'room_id'),
+            cacheString(row, 'event_id'),
+          );
+          if (source.status != TranslationLocalSourceStatus.valid ||
+              source.source == null) {
+            continue;
+          }
+          final key = _keyFromReference(row, source);
+          try {
+            _readContent(master, key, content);
+          } catch (_) {
+            continue;
+          }
+          validated[key.referenceKey] = (key, content);
+        }
+        cursor = page.refs.isEmpty ? '' : page.refs.last['_cursor']! as String;
+        await backend.transaction((tx) async {
+          for (final (key, content) in validated.values) {
+            final id = cacheString(content, 'cache_key');
+            await tx.put(CacheStore.sharedContents, content);
+            await _attachReference(tx, key, id);
+          }
+          await tx.put(CacheStore.metadata, {
+            'cache_key': progressKey,
+            'value': cursor,
+          });
+        }, write: true);
+      }
+      await _replayPending();
+      await previous.deleteIfExists();
+    } finally {
+      await previous.close();
+    }
+  }
 
   Future<void> _upgradeLegacy(
     TranslationCacheBackend legacy,
@@ -1258,7 +1537,7 @@ class TranslationCache {
         await _storeId(tx);
         await tx.put(CacheStore.metadata, {
           'cache_key': 'migration_active',
-          'value': '5',
+          'value': '$cacheFormatVersion',
         });
       },
       write: true,
@@ -1383,32 +1662,47 @@ class TranslationCache {
     }
   }
 
-  Future<void> deleteIfExists() => _serialized(() async {
+  Future<void> clearTranslations() {
     _safetyEpoch++;
-    await _loadPending(refresh: true);
-    await backend.deleteIfExists();
-    _formatChecked = false;
-    _masterKey = null;
-    _idKey = null;
-    _databasePassword = null;
-    final legacy = _legacyBackend;
-    if (legacy != null) {
-      if (kIsWeb) {
-        await legacy.deleteIfExists();
-      } else {
-        await legacy.coordinated(legacy.deleteIfExists);
-      }
-    }
-    if (_readDatabasePassword == null) await secrets.delete(_masterKeyName);
-    _pending.clear();
-    await _savePending();
-  });
+    backend.signalInvalidation();
+    return _serialized(() async {
+      if (!await _openExisting()) return;
+      await _replayPending();
+      await backend.transaction(
+        (tx) async {
+          for (final store in [
+            CacheStore.messageMetadata,
+            CacheStore.sharedContents,
+            CacheStore.revisions,
+          ]) {
+            final references = store == CacheStore.messageMetadata;
+            while (true) {
+              final rows = await tx.query(
+                store,
+                index: references ? 'kind' : null,
+                equals: references ? ['translation'] : null,
+              );
+              if (rows.isEmpty) break;
+              for (final row in rows) {
+                await tx.delete(store, cacheString(row, 'cache_key'));
+              }
+            }
+          }
+          await tx.delete(CacheStore.metadata, 'store_id');
+          await _storeId(tx);
+        },
+        write: true,
+        notify: true,
+      );
+    });
+  }
 
   Future<void> dispose() {
     _disposed = true;
     return _serialized(() async {
       await backend.dispose();
       await _legacyBackend?.dispose();
+      await _previousBackend?.dispose();
       _masterKey = null;
       _idKey = null;
       _databasePassword = null;
@@ -1476,9 +1770,7 @@ class TranslationCache {
       jsonEncode([kind, ...values]);
 
   static List<String> _scopes(TranslationCacheKey key) => [
-    _scope('user', [key.userId]),
     _scope('room', [key.roomId]),
-    _scope('user_room', [key.userId, key.roomId]),
     _scope('event', [key.roomId, key.eventId]),
     if (key.originalEventId != null && key.originalEventId != key.eventId)
       _scope('event', [key.roomId, key.originalEventId!]),
@@ -1543,7 +1835,7 @@ class TranslationCache {
     CacheRow reference,
     TranslationLocalSource source,
   ) => TranslationCacheKey(
-    userId: cacheString(reference, 'user_id'),
+    userId: source.userId ?? '',
     roomId: cacheString(reference, 'room_id'),
     eventId: cacheString(reference, 'event_id'),
     originalEventId: source.originalEventId,

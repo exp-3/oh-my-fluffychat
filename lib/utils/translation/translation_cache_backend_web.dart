@@ -15,26 +15,33 @@ external web.IDBFactory? get _indexedDb;
 external web.LockManager? get _locks;
 
 // ignore: unused-code
-TranslationCacheBackend createTranslationCacheBackend({bool legacy = false}) =>
-    WebTranslationCacheBackend(legacy: legacy);
+TranslationCacheBackend createTranslationCacheBackend({
+  bool legacy = false,
+  bool previous = false,
+}) => WebTranslationCacheBackend(legacy: legacy, previous: previous);
 
 // ignore: unused-code
 Future<String?> translationDatabasePassword() async => null;
 
 class WebTranslationCacheBackend implements TranslationCacheBackend {
   final bool legacy;
+  final bool previous;
   String get _name => legacy
       ? 'fluffychat_translation_cache'
-      : 'fluffychat_translation_cache_v5';
+      : previous
+      ? 'fluffychat_translation_cache_v5'
+      : 'omfc_cache_v6';
   String get _marker => legacy
       ? 'chat.fluffy.translation.cache_exists'
-      : 'chat.fluffy.translation.cache_v5_exists';
+      : previous
+      ? 'chat.fluffy.translation.cache_v5_exists'
+      : 'chat.fluffy.omfc_cache_v6_exists';
   web.IDBDatabase? _database;
   final _changes = StreamController<void>.broadcast();
   web.BroadcastChannel? _channel;
   JSFunction? _reactivation;
 
-  WebTranslationCacheBackend({this.legacy = false}) {
+  WebTranslationCacheBackend({this.legacy = false, this.previous = false}) {
     try {
       _channel = web.BroadcastChannel('fluffychat.translation.cache');
       _channel!.onmessage = ((web.MessageEvent _) {
@@ -148,15 +155,23 @@ class WebTranslationCacheBackend implements TranslationCacheBackend {
     }).toJS;
     request.onsuccess = ((web.Event _) {
       final db = request.result as web.IDBDatabase;
-      if (legacy &&
-          (db.version > 4 ||
-              ![
-                CacheStore.translations,
-                CacheStore.refs,
-                CacheStore.messageRefs,
-              ].any(
-                (store) => db.objectStoreNames.contains(store.tableName),
-              ))) {
+      bool hasStore(CacheStore store) =>
+          db.objectStoreNames.contains(store.tableName);
+      final validPrevious =
+          db.version == 5 &&
+          {
+            CacheStore.messageRefs,
+            CacheStore.sharedContents,
+            CacheStore.metadata,
+          }.every(hasStore);
+      final validLegacy =
+          db.version <= 4 &&
+          {
+            CacheStore.translations,
+            CacheStore.refs,
+            CacheStore.messageRefs,
+          }.any(hasStore);
+      if ((previous && !validPrevious) || (legacy && !validLegacy)) {
         db.close();
         if (!completer.isCompleted) {
           completer.completeError(

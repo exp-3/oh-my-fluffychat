@@ -784,6 +784,8 @@ class _TranslationHtml extends StatelessWidget {
     padding: padding,
     child: HtmlMessage(
       html: html,
+      previewVariant: showOriginal ? 'original' : 'translated',
+      persistPreview: event.status.isSent,
       preserveWhitespace:
           !event.isRichMessage ||
           event.fileDescription != null ||
