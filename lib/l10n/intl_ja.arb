@@ -753,6 +753,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "システムフォント名を入力",
+    "importExternalFontFile": "外部フォントファイルをインポート",
     "forward": "転送",
     "@forward": {
         "type": "String",

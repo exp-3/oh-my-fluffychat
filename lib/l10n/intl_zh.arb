@@ -858,6 +858,16 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "输入系统字体名称",
+    "@enterSystemFontName": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "importExternalFontFile": "导入外部字体文件",
+    "@importExternalFontFile": {
+        "type": "String",
+        "placeholders": {}
+    },
     "forward": "转发",
     "@forward": {
         "type": "String",

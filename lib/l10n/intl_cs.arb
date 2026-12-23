@@ -870,6 +870,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Zadejte název systémového písma",
+    "importExternalFontFile": "Importovat externí soubor písma",
     "forward": "Přeposlat",
     "@forward": {
         "type": "String",

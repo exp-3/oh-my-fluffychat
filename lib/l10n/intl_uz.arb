@@ -875,6 +875,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Tizim shrifti nomini kiriting",
+    "importExternalFontFile": "Tashqi shrift faylini import qilish",
     "fontFamily": "Shrift",
     "@fontFamily": {
         "type": "String",

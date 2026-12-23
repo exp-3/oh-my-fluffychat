@@ -3,12 +3,16 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cronet_http/cronet_http.dart';
 import 'package:cupertino_http/cupertino_http.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:matrix/matrix_api_lite/utils/logs.dart';
+
+import 'android_isrg_roots.dart';
 
 /// Let's Encrypt roots for older Android versions come from
 /// `android/app/src/main/res/xml/network_security_config.xml`, which Cronet
@@ -22,9 +26,20 @@ http.Client createPlatformHttpClient() {
       );
     } catch (_) {
       Logs().d(
-        'No cronet provider available. Using default http client. OS proxy won\'t be used!',
+        'No Cronet provider available. Using the Android Dart HTTP fallback.',
       );
-      return http.Client();
+      final context = SecurityContext(withTrustedRoots: true);
+      for (final root in androidIsrgRoots) {
+        try {
+          context.setTrustedCertificatesBytes(utf8.encode(root));
+        } on TlsException catch (error) {
+          if (error.osError?.message.contains('CERT_ALREADY_IN_HASH_TABLE') !=
+              true) {
+            rethrow;
+          }
+        }
+      }
+      return IOClient(HttpClient(context: context));
     }
   }
   if (Platform.isIOS || Platform.isMacOS) {

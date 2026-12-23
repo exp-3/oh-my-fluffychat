@@ -602,6 +602,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Sartu sistemako letra-tipoaren izena",
+    "importExternalFontFile": "Inportatu kanpoko letra-tipoaren fitxategia",
     "forward": "Birbidali",
     "@forward": {
         "type": "String",

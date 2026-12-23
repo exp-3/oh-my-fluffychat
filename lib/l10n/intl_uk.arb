@@ -577,6 +577,8 @@
             }
         }
     },
+    "enterSystemFontName": "Введіть назву системного шрифту",
+    "importExternalFontFile": "Імпортувати файл зовнішнього шрифту",
     "fontFamily": "Шрифт",
     "@fontFamily": {
         "type": "String",

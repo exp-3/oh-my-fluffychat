@@ -1111,6 +1111,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "نام قلم سیستم را وارد کنید",
+    "importExternalFontFile": "واردکردن فایل قلم خارجی",
     "forward": "هدایت",
     "@forward": {
         "type": "String",

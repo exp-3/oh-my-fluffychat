@@ -669,6 +669,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Įveskite sistemos šrifto pavadinimą",
+    "importExternalFontFile": "Importuoti išorinį šrifto failą",
     "fontFamilyRequired": "Įveskite šrifto pavadinimą",
     "@fontFamilyRequired": {
         "type": "String",

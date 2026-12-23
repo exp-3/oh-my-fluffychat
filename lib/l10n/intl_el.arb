@@ -2088,5 +2088,7 @@
     "@fontFamilyRequired": {
         "type": "String",
         "placeholders": {}
-    }
+    },
+    "enterSystemFontName": "Εισαγωγή ονόματος γραμματοσειράς συστήματος",
+    "importExternalFontFile": "Εισαγωγή εξωτερικού αρχείου γραμματοσειράς"
 }

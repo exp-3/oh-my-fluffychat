@@ -855,6 +855,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Introdu numele unui font de sistem",
+    "importExternalFontFile": "Importă un fișier de font extern",
     "fontFamilyRequired": "Introduceți un nume de font",
     "@fontFamilyRequired": {
         "type": "String",

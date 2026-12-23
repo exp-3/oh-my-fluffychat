@@ -673,6 +673,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Introduïu el nom del tipus de lletra del sistema",
+    "importExternalFontFile": "Importeu un fitxer de tipus de lletra extern",
     "forward": "Reenvia",
     "@forward": {
         "type": "String",

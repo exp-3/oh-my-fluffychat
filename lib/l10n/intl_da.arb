@@ -2071,5 +2071,7 @@
     "@fontFamilyRequired": {
         "type": "String",
         "placeholders": {}
-    }
+    },
+    "enterSystemFontName": "Indtast systemskrifttypens navn",
+    "importExternalFontFile": "Importér en ekstern skrifttypefil"
 }

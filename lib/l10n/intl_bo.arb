@@ -2160,6 +2160,8 @@
     },
     "formattedMessages": "རྣམ་གཞག་བྱས་པའི་འཕྲིན་ཡིག་སྟོན།",
     "changeTheme": "ཕྱི་རྣམ།",
+    "enterSystemFontName": "མ་ལག་གི་ཡིག་གཟུགས་མིང་འཇུག",
+    "importExternalFontFile": "ཕྱིའི་ཡིག་གཟུགས་ཡིག་ཆ་ནང་འདྲེན་བྱེད།",
     "fontFamily": "ཡིག་གཟུགས།",
     "@fontFamily": {
         "type": "String",

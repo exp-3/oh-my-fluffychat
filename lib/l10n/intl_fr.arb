@@ -871,6 +871,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Saisissez le nom d’une police système",
+    "importExternalFontFile": "Importer un fichier de police externe",
     "forward": "Transférer",
     "@forward": {
         "type": "String",

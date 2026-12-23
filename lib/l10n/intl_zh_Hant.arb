@@ -731,6 +731,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "輸入系統字體名稱",
+    "importExternalFontFile": "匯入外部字體檔案",
     "fontFamily": "字體",
     "@fontFamily": {
         "type": "String",

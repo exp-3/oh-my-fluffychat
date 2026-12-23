@@ -856,6 +856,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Unesite naziv sistemskog fonta",
+    "importExternalFontFile": "Uvezi vanjsku datoteku fonta",
     "forward": "Proslijedi",
     "@forward": {
         "type": "String",

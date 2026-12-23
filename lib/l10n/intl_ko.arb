@@ -283,6 +283,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "시스템 글꼴 이름을 입력하세요",
+    "importExternalFontFile": "외부 글꼴 파일 가져오기",
     "forward": "전달",
     "@forward": {
         "type": "String",

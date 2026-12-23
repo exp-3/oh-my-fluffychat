@@ -846,6 +846,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Sistem yazı tipi adını girin",
+    "importExternalFontFile": "Harici yazı tipi dosyasını içe aktar",
     "fontFamily": "Yazı tipi",
     "@fontFamily": {
         "type": "String",

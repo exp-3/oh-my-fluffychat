@@ -7,6 +7,7 @@ part of 'translation_runtime.dart';
 /// Warms the local cache for a single loaded timeline, including offscreen rows.
 class TranslationTimelinePrefetch {
   static const _batchSize = 20;
+  static const _windowSize = 100;
   final TranslationRuntime _runtime;
   final _owned = <String>{};
   List<Event> _events = const [];
@@ -72,18 +73,13 @@ class TranslationTimelinePrefetch {
         final revision = _runtime.revision;
         final timeline = _timeline;
         final remaining = <String>{};
-        final events = _runtime.enabled
-            ? (timeline?.events ?? _events).toList()
-            : <Event>[];
+        final events = timeline?.events ?? _events;
         final display = _displayEvent;
         final priority = _priorityEventId;
         _priorityEventId = null;
-        final index = priority == null
-            ? 0
-            : events.indexWhere((event) => event.eventId == priority);
-        final start = index > _batchSize ~/ 2 ? index - _batchSize ~/ 2 : 0;
+        final window = _runtime.enabled ? _window(events, priority) : <Event>[];
         final batch = <Future<void>>[];
-        for (var i = 0; i < events.length; i++) {
+        for (final original in window) {
           if (_disposed ||
               _runtime._disposed ||
               revision != _runtime.revision ||
@@ -91,7 +87,6 @@ class TranslationTimelinePrefetch {
               _priorityEventId != null) {
             break;
           }
-          final original = events[(start + i) % events.length];
           try {
             if (_eligible(original)) {
               final event = timeline != null
@@ -108,7 +103,7 @@ class TranslationTimelinePrefetch {
             // One malformed event must not prevent the rest of a page loading.
             logTranslationCacheFailure('prefetch', error);
           }
-          if (batch.length == _batchSize || (i + 1) % 200 == 0) {
+          if (batch.length == _batchSize) {
             await Future.wait(batch);
             batch.clear();
             // Do not fill the disk queue. Visible requests can go first.
@@ -125,6 +120,18 @@ class TranslationTimelinePrefetch {
     } finally {
       _pending = null;
     }
+  }
+
+  List<Event> _window(List<Event> events, String? priority) {
+    final length = events.length < _windowSize ? events.length : _windowSize;
+    final index = priority == null
+        ? -1
+        : events.indexWhere((event) => event.eventId == priority);
+    if (index < 0) return events.sublist(0, length);
+
+    final start = (index - length ~/ 2).clamp(0, events.length - length);
+    final first = (index - start - _batchSize ~/ 2).clamp(0, length - 1);
+    return List.generate(length, (i) => events[start + (first + i) % length]);
   }
 
   bool _eligible(Event event) =>

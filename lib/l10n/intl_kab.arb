@@ -606,6 +606,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Sekcem isem n tsefsit n unagraw",
+    "importExternalFontFile": "Kter-d afaylu n tsefsit seg berra",
     "fontFamily": "Tasefsit",
     "@fontFamily": {
         "type": "String",

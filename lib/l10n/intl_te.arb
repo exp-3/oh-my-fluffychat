@@ -2163,6 +2163,8 @@
     },
     "formattedMessages": "ఆకృతీకరించిన సందేశాలను చూపించు",
     "changeTheme": "రూపురేఖలు",
+    "enterSystemFontName": "సిస్టమ్ ఫాంట్ పేరును నమోదు చేయండి",
+    "importExternalFontFile": "బాహ్య ఫాంట్ ఫైల్‌ను ఇంపోర్ట్ చేయండి",
     "fontFamily": "ఫాంట్",
     "@fontFamily": {
         "type": "String",

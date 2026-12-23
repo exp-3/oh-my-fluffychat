@@ -867,6 +867,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Enigu la nomon de la sistema tiparo",
+    "importExternalFontFile": "Importi eksteran tipardosieron",
     "forward": "Plusendi",
     "@forward": {
         "type": "String",

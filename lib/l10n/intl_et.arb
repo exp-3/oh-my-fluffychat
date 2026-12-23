@@ -870,6 +870,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Sisesta süsteemi kirjatüübi nimi",
+    "importExternalFontFile": "Impordi väline kirjatüübifail",
     "forward": "Edasta",
     "@forward": {
         "type": "String",

@@ -232,5 +232,7 @@
     "@fontFamilyRequired": {
         "type": "String",
         "placeholders": {}
-    }
+    },
+    "enterSystemFontName": "Sistem şriftinin adını daxil edin",
+    "importExternalFontFile": "Xarici şrift faylını idxal edin"
 }

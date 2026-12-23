@@ -870,6 +870,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Introduce o nome dunha fonte do sistema",
+    "importExternalFontFile": "Importar un ficheiro de fonte externo",
     "forward": "Reenviar",
     "@forward": {
         "type": "String",

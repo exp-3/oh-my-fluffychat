@@ -250,7 +250,7 @@ void main() {
     expect(store.getString(_bilingualLayoutPreference), 'background');
   });
 
-  test('prefetch reads a whole timeline offline', () async {
+  test('prefetch reads a short timeline in local batches', () async {
     final services = <_ImmediateRoaming>[];
     final api = _RecordingApiClient();
     final fixture = await _RuntimeFixture.create(
@@ -299,6 +299,45 @@ void main() {
       _event(fixture, id: 'older', source: 'also missing'),
     ]);
     expect(services, isEmpty);
+    expect(api.calls, 0);
+  });
+
+  test('prefetch limits work and releases the previous window', () async {
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(apiClient: api);
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    final prefetch = TranslationTimelinePrefetch(runtime);
+    addTearDown(prefetch.dispose);
+    final events = [
+      for (var i = 0; i < 300; i++)
+        _event(fixture, id: 'event-$i', source: 'source-$i'),
+    ];
+    await runtime.cache.writeAll({
+      for (final index in [0, 1, 99, 100, 149, 150, 200, 249, 250, 280])
+        _eventCacheKey(events[index]): 'local-$index',
+    });
+
+    final before = fixture.backend.transactions;
+    await prefetch.updateEvents(events);
+    expect(fixture.backend.transactions - before, 5);
+    final visible = runtime.stateForEvent(events.first);
+    expect(visible.value.translation, 'local-0');
+    expect(runtime.stateForEvent(events[99]).value.translation, 'local-99');
+    expect(runtime.stateForEvent(events[100]).value.translation, isNull);
+
+    await prefetch.updateEvents(events, priorityEventId: events[200].eventId);
+    expect(fixture.backend.transactions - before, 10);
+    expect(runtime.stateForEvent(events[200]).value.translation, 'local-200');
+    expect(runtime.stateForEvent(events[150]).value.translation, 'local-150');
+    expect(runtime.stateForEvent(events[249]).value.translation, 'local-249');
+    expect(runtime.stateForEvent(events[149]).value.translation, isNull);
+    expect(runtime.stateForEvent(events[250]).value.translation, isNull);
+    expect(runtime.stateForEvent(events[1]).value.translation, isNull);
+    expect(runtime.stateForEvent(events.first), same(visible));
+    expect(visible.value.translation, 'local-0');
+
+    expect(await runtime.restoreEvent(events[280]), 'local-280');
     expect(api.calls, 0);
   });
 

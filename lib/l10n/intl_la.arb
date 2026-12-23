@@ -260,6 +260,8 @@
             }
         }
     },
+    "enterSystemFontName": "Nomen generis litterarum systematis insere",
+    "importExternalFontFile": "Fasciculum externum generis litterarum importare",
     "fontFamily": "Genus litterarum",
     "@fontFamily": {
         "type": "String",

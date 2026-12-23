@@ -3,16 +3,22 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:ui' show loadFontFromList;
+
 import 'package:collection/collection.dart';
+import 'package:cross_file/cross_file.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/utils/color_value.dart';
+import 'package:fluffychat/utils/imported_font_store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/system_font_families.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix_api_lite/utils/logs.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:synchronized/synchronized.dart';
 
 class ThemeBuilder extends StatefulWidget {
   final Widget Function(
@@ -39,6 +45,8 @@ class ThemeBuilder extends StatefulWidget {
 
 class ThemeController extends State<ThemeBuilder> with WidgetsBindingObserver {
   static const _windowThemeChannel = MethodChannel('fluffychat/window_theme');
+  static final _fontChanges = Lock();
+  static final _registeredFonts = <String>{};
 
   SharedPreferences? _sharedPreferences;
   ThemeMode? _themeMode;
@@ -72,25 +80,28 @@ class ThemeController extends State<ThemeBuilder> with WidgetsBindingObserver {
   static ThemeController of(BuildContext context) =>
       Provider.of<ThemeController>(context, listen: false);
 
-  Future<void> _loadData(_) async {
+  static ThemeController? maybeOf(BuildContext context) =>
+      Provider.of<ThemeController?>(context, listen: false);
+
+  Future<void> _loadData(Duration _) async {
     final preferences = _sharedPreferences ??=
         await SharedPreferences.getInstance();
 
     final rawThemeMode = preferences.getString(widget.themeModeSettingsKey);
     final rawColor = preferences.getInt(widget.primaryColorSettingsKey);
 
-    final fontFamily = _readFontFamily(AppSettings.fontFamily.value);
-    if (fontFamily != null) await loadSystemFontFamily(fontFamily);
-    if (!mounted) return;
-
-    setState(() {
-      _themeMode = ThemeMode.values.singleWhereOrNull(
-        (value) => value.name == rawThemeMode,
-      );
-      _primaryColor = rawColor == null ? null : Color(rawColor);
-      _fontFamily = fontFamily;
+    await _fontChanges.synchronized(() async {
+      final family = await _restoreFontFamily();
+      if (!mounted) return;
+      setState(() {
+        _themeMode = ThemeMode.values.singleWhereOrNull(
+          (value) => value.name == rawThemeMode,
+        );
+        _primaryColor = rawColor == null ? null : Color(rawColor);
+        _fontFamily = family;
+      });
+      _updateWindowTheme();
     });
-    _updateWindowTheme();
   }
 
   String? _readFontFamily(String value) {
@@ -124,14 +135,76 @@ class ThemeController extends State<ThemeBuilder> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> setFontFamily(String? newFontFamily) async {
-    final family = _readFontFamily(newFontFamily ?? 'system');
-    if (family != null) await loadSystemFontFamily(family);
-    await AppSettings.fontFamily.setItem(family ?? 'system');
-    if (!mounted) return;
-    setState(() {
-      _fontFamily = _readFontFamily(AppSettings.fontFamily.value);
-    });
+  Future<String?> _restoreFontFamily() async {
+    final family = _readFontFamily(AppSettings.fontFamily.value);
+    try {
+      if (!PlatformInfos.isWeb) {
+        final store = await ImportedFontStore.open();
+        final bytes = await store.recover(family);
+        if (bytes != null && family != null) {
+          await _registerFont(family, bytes);
+          return family;
+        }
+      }
+    } catch (error, stackTrace) {
+      Logs().w('Unable to restore the imported font', error, stackTrace);
+    }
+    if (family == null || isImportedFontFamily(family)) return null;
+    await loadSystemFontFamily(family);
+    return family;
+  }
+
+  Future<void> _registerFont(String family, Uint8List bytes) async {
+    if (_registeredFonts.contains(family)) return;
+    await loadFontFromList(bytes, fontFamily: family);
+    _registeredFonts.add(family);
+  }
+
+  Future<void> setFontFamily(String? name) => _fontChanges.synchronized(() {
+    final family = _readFontFamily(name ?? 'system');
+    if (isImportedFontFamily(family)) {
+      if (family == _fontFamily) return Future<void>.value();
+      throw const FormatException('Enter a system font name.');
+    }
+    return _saveFontFamily(family);
+  });
+
+  Future<void> importFont(XFile source) => _fontChanges.synchronized(() async {
+    final bytes = await readImportedFont(source);
+    final family = importedFontFamily(bytes);
+    await _registerFont(family, bytes);
+    await _saveFontFamily(family, replacement: bytes);
+  });
+
+  Future<void> resetSettings() => _fontChanges.synchronized(() async {
+    await _saveFontFamily(null);
+    await AppSettings.reset();
+    final family = await _restoreFontFamily();
+    if (mounted) setState(() => _fontFamily = family);
+  });
+
+  Future<void> _saveFontFamily(String? family, {Uint8List? replacement}) async {
+    if (replacement == null && family != null) {
+      await loadSystemFontFamily(family);
+    }
+
+    Future<void> save() async {
+      try {
+        await AppSettings.fontFamily.setItem(family ?? 'system');
+      } catch (_) {
+        await AppSettings.store.reload();
+        rethrow;
+      }
+      if (mounted) setState(() => _fontFamily = family);
+    }
+
+    if (PlatformInfos.isWeb) return save();
+    final store = await ImportedFontStore.open();
+    await store.replace(
+      previousFamily: _readFontFamily(AppSettings.fontFamily.value),
+      replacement: replacement,
+      save: save,
+    );
   }
 
   @override

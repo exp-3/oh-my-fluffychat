@@ -980,6 +980,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Увядзіце назву сістэмнага шрыфту",
+    "importExternalFontFile": "Імпартаваць знешні файл шрыфту",
     "forward": "Пераслаць",
     "@forward": {
         "type": "String",

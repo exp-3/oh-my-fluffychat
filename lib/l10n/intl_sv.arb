@@ -661,6 +661,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Ange systemteckensnittets namn",
+    "importExternalFontFile": "Importera en extern teckensnittsfil",
     "fontFamily": "Teckensnitt",
     "@fontFamily": {
         "type": "String",

@@ -2059,5 +2059,7 @@
     "@fontFamilyRequired": {
         "type": "String",
         "placeholders": {}
-    }
+    },
+    "enterSystemFontName": "सिस्टम फ़ॉन्ट का नाम दर्ज करें",
+    "importExternalFontFile": "बाहरी फ़ॉन्ट फ़ाइल इंपोर्ट करें"
 }

@@ -787,6 +787,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Wpisz nazwę czcionki systemowej",
+    "importExternalFontFile": "Zaimportuj zewnętrzny plik czcionki",
     "fontFamilyRequired": "Wpisz nazwę czcionki",
     "@fontFamilyRequired": {
         "type": "String",

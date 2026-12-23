@@ -2178,6 +2178,8 @@
     },
     "formattedMessages": "Monstrar messages formatate",
     "changeTheme": "Apparentia",
+    "enterSystemFontName": "Insere le nomine del typo de littera del systema",
+    "importExternalFontFile": "Importar un file de typo de littera externe",
     "fontFamily": "Typo de littera",
     "@fontFamily": {
         "type": "String",

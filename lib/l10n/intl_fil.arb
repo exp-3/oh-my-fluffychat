@@ -996,6 +996,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Ilagay ang pangalan ng font ng system",
+    "importExternalFontFile": "Mag-import ng panlabas na font file",
     "forward": "I-forward",
     "@forward": {
         "type": "String",

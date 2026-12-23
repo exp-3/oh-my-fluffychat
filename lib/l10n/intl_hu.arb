@@ -627,6 +627,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Adja meg a rendszerbetűtípus nevét",
+    "importExternalFontFile": "Külső betűtípusfájl importálása",
     "forward": "Továbbítás",
     "@forward": {
         "type": "String",

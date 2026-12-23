@@ -2180,6 +2180,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Shkruani emrin e një fonti të sistemit",
+    "importExternalFontFile": "Importo një skedar të jashtëm fonti",
     "fontFamilyRequired": "Shkruani një emër fonti",
     "@fontFamilyRequired": {
         "type": "String",

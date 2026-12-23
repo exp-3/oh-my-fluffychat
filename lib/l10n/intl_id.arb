@@ -377,6 +377,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Masukkan nama font sistem",
+    "importExternalFontFile": "Impor berkas font eksternal",
     "forward": "Teruskan",
     "@forward": {
         "type": "String",

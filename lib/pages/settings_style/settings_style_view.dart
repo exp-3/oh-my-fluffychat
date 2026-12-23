@@ -360,10 +360,7 @@ class SettingsStyleView extends StatelessWidget {
                       ),
                       ListTile(
                         title: Text(L10n.of(context).fontFamily),
-                        subtitle: Text(
-                          controller.currentFontFamily ??
-                              L10n.of(context).systemDefault,
-                        ),
+                        subtitle: Text(controller.currentFontFamilyLabel),
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
@@ -376,34 +373,22 @@ class SettingsStyleView extends StatelessWidget {
                               child: FutureBuilder<List<String>>(
                                 future: controller.fontFamilies,
                                 builder: (context, snapshot) {
-                                  final current = controller.currentFontFamily;
-                                  final entries = [
-                                    DropdownMenuEntry<String>(
-                                      value: 'system',
-                                      label: L10n.of(context).systemDefault,
-                                    ),
-                                    ...?snapshot.data?.map(
-                                      (family) => DropdownMenuEntry<String>(
-                                        value: family,
-                                        label: family,
-                                      ),
-                                    ),
-                                  ];
-                                  if (current != null &&
-                                      !entries.any(
-                                        (entry) => entry.value == current,
-                                      )) {
-                                    entries.add(
-                                      DropdownMenuEntry<String>(
-                                        value: current,
-                                        label: current,
-                                      ),
-                                    );
-                                  }
+                                  final options = controller.fontMenuOptions(
+                                    snapshot.data ?? const [],
+                                  );
                                   return DropdownMenu<String>(
+                                    key: ValueKey(controller.fontMenuRevision),
                                     expandedInsets: EdgeInsets.zero,
-                                    initialSelection: current ?? 'system',
-                                    dropdownMenuEntries: entries,
+                                    initialSelection:
+                                        controller.currentFontFamily ??
+                                        'system',
+                                    dropdownMenuEntries: [
+                                      for (final option in options.entries)
+                                        DropdownMenuEntry(
+                                          value: option.key,
+                                          label: option.value,
+                                        ),
+                                    ],
                                     onSelected: controller.changeFontFamily,
                                   );
                                 },
@@ -412,7 +397,7 @@ class SettingsStyleView extends StatelessWidget {
                             const SizedBox(width: SettingsSpacing.actions),
                             IconButton(
                               tooltip: L10n.of(context).enterFontFamily,
-                              onPressed: controller.enterFontFamily,
+                              onPressed: controller.editFontFamily,
                               icon: const Icon(Icons.edit_outlined),
                             ),
                           ],

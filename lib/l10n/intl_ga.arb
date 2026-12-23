@@ -393,6 +393,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Cuir isteach ainm cló córais",
+    "importExternalFontFile": "Iompórtáil comhad cló seachtrach",
     "forward": "Seol ar aghaidh",
     "@forward": {
         "type": "String",

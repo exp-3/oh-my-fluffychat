@@ -2061,6 +2061,8 @@
     },
     "formattedMessages": "แสดงข้อความที่จัดรูปแบบ",
     "changeTheme": "รูปลักษณ์",
+    "enterSystemFontName": "ป้อนชื่อแบบอักษรของระบบ",
+    "importExternalFontFile": "นำเข้าไฟล์แบบอักษรภายนอก",
     "fontFamily": "แบบอักษร",
     "@fontFamily": {
         "type": "String",

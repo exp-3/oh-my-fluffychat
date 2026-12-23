@@ -1049,6 +1049,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "அமைப்பின் எழுத்துருப் பெயரை உள்ளிடவும்",
+    "importExternalFontFile": "வெளிப்புற எழுத்துருக் கோப்பை இறக்குமதி செய்",
     "fontFamily": "எழுத்துரு",
     "@fontFamily": {
         "type": "String",

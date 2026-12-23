@@ -579,6 +579,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Zadajte názov systémového písma",
+    "importExternalFontFile": "Importovať externý súbor písma",
     "fontFamilyRequired": "Zadajte názov písma",
     "@fontFamilyRequired": {
         "type": "String",

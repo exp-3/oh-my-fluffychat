@@ -271,6 +271,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "সিস্টেম ফন্টের নাম লিখুন",
+    "importExternalFontFile": "বাহ্যিক ফন্ট ফাইল আমদানি করুন",
     "forward": "ফরওয়ার্ড",
     "@forward": {
         "type": "String",

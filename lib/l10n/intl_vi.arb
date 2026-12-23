@@ -2142,6 +2142,8 @@
     },
     "formattedMessages": "Hiển thị tin nhắn có định dạng",
     "changeTheme": "Giao diện",
+    "enterSystemFontName": "Nhập tên phông chữ hệ thống",
+    "importExternalFontFile": "Nhập tệp phông chữ từ bên ngoài",
     "fontFamily": "Phông chữ",
     "@fontFamily": {
         "type": "String",

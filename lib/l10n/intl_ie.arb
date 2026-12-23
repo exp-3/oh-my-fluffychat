@@ -517,6 +517,8 @@
     "emojis": "Emoji",
     "users": "Usatores",
     "user": "Usator",
+    "enterSystemFontName": "Intra li nómine del fonde del sistema",
+    "importExternalFontFile": "Importar un file de fonde extern",
     "fontFamily": "Fonde",
     "@fontFamily": {
         "type": "String",

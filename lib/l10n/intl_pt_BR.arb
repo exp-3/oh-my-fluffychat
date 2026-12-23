@@ -864,6 +864,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Digite o nome de uma fonte do sistema",
+    "importExternalFontFile": "Importar arquivo de fonte externo",
     "fontFamilyRequired": "Digite um nome de fonte",
     "@fontFamilyRequired": {
         "type": "String",

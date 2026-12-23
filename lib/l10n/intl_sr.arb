@@ -825,6 +825,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Унесите назив системског фонта",
+    "importExternalFontFile": "Увези спољну датотеку фонта",
     "fontFamilyRequired": "Унесите назив фонта",
     "@fontFamilyRequired": {
         "type": "String",

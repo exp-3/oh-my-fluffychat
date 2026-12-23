@@ -1384,6 +1384,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Ievadiet sistēmas fonta nosaukumu",
+    "importExternalFontFile": "Importēt ārēju fonta failu",
     "fontFamilyRequired": "Ievadiet fonta nosaukumu",
     "@fontFamilyRequired": {
         "type": "String",

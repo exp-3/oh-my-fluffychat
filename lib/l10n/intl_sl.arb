@@ -2130,6 +2130,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Vnesite ime sistemske pisave",
+    "importExternalFontFile": "Uvozi zunanjo datoteko pisave",
     "fontFamilyRequired": "Vnesite ime pisave",
     "@fontFamilyRequired": {
         "type": "String",

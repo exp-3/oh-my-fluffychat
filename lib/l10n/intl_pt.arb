@@ -2207,6 +2207,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Introduza o nome de um tipo de letra do sistema",
+    "importExternalFontFile": "Importar ficheiro externo de tipo de letra",
     "fontFamilyRequired": "Introduza um nome de tipo de letra",
     "@fontFamilyRequired": {
         "type": "String",

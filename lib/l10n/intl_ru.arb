@@ -865,6 +865,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Введите название системного шрифта",
+    "importExternalFontFile": "Импортировать внешний файл шрифта",
     "fontFamilyRequired": "Введите название шрифта",
     "@fontFamilyRequired": {
         "type": "String",

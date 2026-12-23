@@ -865,6 +865,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Voer de naam van een systeemlettertype in",
+    "importExternalFontFile": "Een extern lettertypebestand importeren",
     "fontFamilyRequired": "Voer een lettertypenaam in",
     "@fontFamilyRequired": {
         "type": "String",

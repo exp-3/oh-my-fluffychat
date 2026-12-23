@@ -865,6 +865,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Namen einer Systemschriftart eingeben",
+    "importExternalFontFile": "Externe Schriftdatei importieren",
     "forward": "Weiterleiten",
     "@forward": {
         "type": "String",

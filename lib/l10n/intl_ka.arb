@@ -2165,5 +2165,7 @@
     "@fontFamilyRequired": {
         "type": "String",
         "placeholders": {}
-    }
+    },
+    "enterSystemFontName": "შეიყვანეთ სისტემური შრიფტის სახელი",
+    "importExternalFontFile": "გარე შრიფტის ფაილის იმპორტი"
 }

@@ -1140,6 +1140,16 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Enter system font name",
+    "@enterSystemFontName": {
+      "type": "String",
+      "placeholders": {}
+    },
+    "importExternalFontFile": "Import external font file",
+    "@importExternalFontFile": {
+      "type": "String",
+      "placeholders": {}
+    },
     "forward": "Forward",
     "@forward": {
         "type": "String",

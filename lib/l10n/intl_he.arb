@@ -734,6 +734,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "יש להזין שם גופן מערכת",
+    "importExternalFontFile": "ייבוא קובץ גופן חיצוני",
     "forward": "העבר",
     "@forward": {
         "type": "String",

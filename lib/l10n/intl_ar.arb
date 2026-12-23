@@ -603,6 +603,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "أدخل اسم خط النظام",
+    "importExternalFontFile": "استورد ملف خط خارجي",
     "forward": "أعد التوجيه",
     "@forward": {
         "type": "String",

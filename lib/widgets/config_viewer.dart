@@ -10,6 +10,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/layouts/settings_spacing.dart';
+import 'package:fluffychat/widgets/theme_builder.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,7 +26,12 @@ class _ConfigViewerState extends State<ConfigViewer> {
 
   Future<void> _saveSetting<T>(AppSettings<T> appSetting, T value) async {
     try {
-      await appSetting.setItem(value);
+      final theme = ThemeController.maybeOf(context);
+      await (appSetting == AppSettings.fontFamily &&
+              value is String &&
+              theme != null
+          ? theme.setFontFamily(value)
+          : appSetting.setItem(value));
       if (mounted) setState(() {});
     } catch (_) {
       _showSaveError();
@@ -71,7 +77,8 @@ class _ConfigViewerState extends State<ConfigViewer> {
     if (confirmed != OkCancelResult.ok || !mounted) return;
 
     try {
-      await AppSettings.reset();
+      final theme = ThemeController.maybeOf(context);
+      await (theme?.resetSettings() ?? AppSettings.reset());
       if (mounted) setState(() {});
     } catch (_) {
       _showSaveError();

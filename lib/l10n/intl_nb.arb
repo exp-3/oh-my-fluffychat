@@ -714,6 +714,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Skriv inn navnet på en systemskrifttype",
+    "importExternalFontFile": "Importer en ekstern skriftfil",
     "fontFamilyRequired": "Skriv inn et skrifttypenavn",
     "@fontFamilyRequired": {
         "type": "String",

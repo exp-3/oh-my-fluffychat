@@ -746,6 +746,8 @@
         "type": "String",
         "placeholders": {}
     },
+    "enterSystemFontName": "Inserisci il nome di un carattere di sistema",
+    "importExternalFontFile": "Importa un file di caratteri esterno",
     "forward": "Inoltra",
     "@forward": {
         "type": "String",
