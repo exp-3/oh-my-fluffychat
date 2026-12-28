@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/translation/translation_api_client.dart';
@@ -12,10 +13,13 @@ import 'package:fluffychat/utils/translation/translation_languages.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
 import 'package:fluffychat/utils/translation/translation_roaming.dart';
+import 'package:fluffychat/utils/translation/translation_roaming_store_rest.dart';
 import 'package:fluffychat/utils/translation/translation_roaming_upload.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,10 +36,19 @@ final _provider = TranslationProviderConfig(
   model: 'test-model',
 );
 
+TranslationProviderConfig _otherProvider(String id) =>
+    TranslationProviderConfig(
+      id: id,
+      name: id,
+      endpoint: _provider.endpoint,
+      protocol: _provider.protocol,
+      model: '$id-model',
+      batchSettings: const TranslationBatchSettings(mergeWindowMs: 0),
+    );
+
 const _enabledPreference = 'chat.fluffy.translation.enabled';
 const _privacyPreference = 'chat.fluffy.translation.privacy_accepted';
 const _providersPreference = 'chat.fluffy.translation.providers';
-const _selectedProviderPreference = 'chat.fluffy.translation.selected_provider';
 const _scopePreference = 'chat.fluffy.translation.scope';
 const _sourceLanguagePreference = 'chat.fluffy.translation.source_language';
 const _targetLanguagePreference = 'chat.fluffy.translation.target_language';
@@ -51,6 +64,7 @@ const _inputTargetLanguagePreference =
     'chat.fluffy.translation.input.target_language';
 const _inputTriggerPreference = 'chat.fluffy.translation.input.trigger';
 const _inputSendModePreference = 'chat.fluffy.translation.input.send_mode';
+const _cacheProviderId = 'remote-cache';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -62,19 +76,22 @@ void main() {
         withClient: false,
         roamingFactory: _ImmediateRoaming.new,
       );
-      addTearDown(fixture.runtime.dispose);
-      expect(fixture.runtime.canUploadLocalTranslations, isFalse);
+      final runtime = fixture.runtime;
+      addTearDown(runtime.dispose);
+      expect(runtime.canUploadLocalTranslationsTo(_cacheProviderId), isFalse);
       await expectLater(
-        fixture.runtime.createRoamingUploadSession(),
+        runtime.createRoamingUploadSession(providerId: _cacheProviderId),
         throwsA(isA<TranslationRoamingException>()),
       );
-      await _enableRoaming(fixture.runtime);
-      expect(fixture.runtime.canUploadLocalTranslations, isTrue);
-      final session = await fixture.runtime.createRoamingUploadSession();
+      await _enableRoaming(runtime);
+      expect(runtime.canUploadLocalTranslationsTo(_cacheProviderId), isTrue);
+      final session = await runtime.createRoamingUploadSession(
+        providerId: _cacheProviderId,
+      );
       addTearDown(session.dispose);
-      await fixture.runtime.setEnabled(false);
+      await runtime.setEnabled(false);
       expect(session.phase, TranslationRoamingUploadPhase.stopped);
-      expect(fixture.runtime.canUploadLocalTranslations, isFalse);
+      expect(runtime.canUploadLocalTranslationsTo(_cacheProviderId), isFalse);
     },
   );
 
@@ -85,29 +102,29 @@ void main() {
         withClient: false,
         roamingFactory: _ImmediateRoaming.new,
       );
-      addTearDown(fixture.runtime.dispose);
-      await _enableRoaming(fixture.runtime);
-      final session = await fixture.runtime.createRoamingUploadSession();
-      addTearDown(session.dispose);
-      final settings = await fixture.runtime.readRoamingSettings();
-      await fixture.runtime.saveRoaming(
-        settings.config.copyWith(readOnly: true),
-        settings.secrets,
+      final runtime = fixture.runtime;
+      addTearDown(runtime.dispose);
+      await _enableRoaming(runtime);
+      final session = await runtime.createRoamingUploadSession(
+        providerId: _cacheProviderId,
       );
+      addTearDown(session.dispose);
+      final provider = _testCache(runtime);
+      await _setTestCacheReadOnly(runtime);
 
       expect(session.phase, TranslationRoamingUploadPhase.stopped);
-      expect(fixture.runtime.canUploadLocalTranslations, isFalse);
+      expect(runtime.canUploadLocalTranslationsTo(_cacheProviderId), isFalse);
       await expectLater(
-        fixture.runtime.createRoamingUploadSession(),
+        runtime.createRoamingUploadSession(providerId: _cacheProviderId),
         throwsA(isA<TranslationRoamingException>()),
       );
-      await fixture.runtime.setRoamingEnabled(false);
-      await fixture.runtime.setRoamingEnabled(true);
-      expect(fixture.runtime.roamingConfig.readOnly, isTrue);
-      expect(fixture.runtime.canUploadLocalTranslations, isFalse);
+      await _setTestCacheEnabled(runtime, false);
+      await _setTestCacheEnabled(runtime, true);
+      expect(_testCache(runtime).cacheConfig!.readOnly, isTrue);
+      expect(runtime.canUploadLocalTranslationsTo(_cacheProviderId), isFalse);
 
-      await fixture.runtime.saveRoaming(settings.config, settings.secrets);
-      expect(fixture.runtime.canUploadLocalTranslations, isTrue);
+      await runtime.saveProvider(provider);
+      expect(runtime.canUploadLocalTranslationsTo(_cacheProviderId), isTrue);
     },
   );
 
@@ -118,17 +135,22 @@ void main() {
         withClient: false,
         roamingFactory: _ImmediateRoaming.new,
       );
-      addTearDown(fixture.runtime.dispose);
-      await _enableRoaming(fixture.runtime);
-      final first = await fixture.runtime.createRoamingUploadSession();
+      final runtime = fixture.runtime;
+      addTearDown(runtime.dispose);
+      await _enableRoaming(runtime);
+      final first = await runtime.createRoamingUploadSession(
+        providerId: _cacheProviderId,
+      );
       addTearDown(first.dispose);
-      await fixture.runtime.setRoamingEnabled(false);
+      await _setTestCacheEnabled(runtime, false);
       expect(first.phase, TranslationRoamingUploadPhase.stopped);
 
-      await fixture.runtime.setRoamingEnabled(true);
-      final second = await fixture.runtime.createRoamingUploadSession();
+      await _setTestCacheEnabled(runtime, true);
+      final second = await runtime.createRoamingUploadSession(
+        providerId: _cacheProviderId,
+      );
       addTearDown(second.dispose);
-      await fixture.runtime.clearCache();
+      await runtime.clearCache();
       expect(second.phase, TranslationRoamingUploadPhase.stopped);
       expect(fixture.backend.createCalls, 0);
     },
@@ -146,7 +168,9 @@ void main() {
       fixture.client.rooms = [event.room];
       fixture.runtime.attachClient(fixture.client);
       await fixture.runtime.cache.write(_eventCacheKey(event), 'local only');
-      final session = await fixture.runtime.createRoamingUploadSession();
+      final session = await fixture.runtime.createRoamingUploadSession(
+        providerId: _cacheProviderId,
+      );
       addTearDown(session.dispose);
       await session.scan();
       expect(session.phase, TranslationRoamingUploadPhase.ready);
@@ -705,7 +729,6 @@ void main() {
         _enabledPreference: true,
         _privacyPreference: false,
         _providersPreference: TranslationProviderConfig.encodeList([_provider]),
-        _selectedProviderPreference: _provider.id,
       });
       final store = await SharedPreferences.getInstance();
       final secrets = _MemorySecrets()
@@ -1181,26 +1204,114 @@ void main() {
     expect(logs.errors.single, isNot(contains('private')));
   });
 
-  test('an empty input translation is logged without the draft', () async {
+  test(
+    'input retries then repartitions failed tasks for the next provider',
+    () async {
+      final api = _ControlledApiClient();
+      final fixture = await _RuntimeFixture.create(
+        apiClient: api,
+        mergeWindowMs: 0,
+        inputMode: InputTranslationMode.manual,
+      );
+      final runtime = fixture.runtime;
+      addTearDown(runtime.dispose);
+      final primary = runtime.providers.single.copyWith(maxRetries: 1);
+      await runtime.saveProvider(primary);
+      final disabled = _otherProvider('disabled').copyWith(enabled: false);
+      final messages = _otherProvider(
+        'messages',
+      ).copyWith(purpose: TranslationProviderPurpose.message);
+      final backup = _otherProvider('backup').copyWith(
+        purpose: TranslationProviderPurpose.input,
+        batchSettings: const TranslationBatchSettings(
+          mergeWindowMs: 0,
+          maxMessages: 1,
+        ),
+      );
+      for (final provider in [disabled, messages, backup]) {
+        await runtime.saveProvider(provider, apiKey: 'test-key');
+      }
+      await runtime.reorderProviders([
+        disabled.id,
+        messages.id,
+        primary.id,
+        backup.id,
+      ]);
+      await runtime.setInputScope(InputTranslationScope.allRooms);
+      final room = Room(id: RoomId('!private:test'), client: fixture.client);
+      final translations = Future.wait([
+        runtime.translateInputText(room, 'first draft'),
+        runtime.translateInputText(room, 'second draft'),
+      ]);
+
+      final first = await api.waitForCall(0);
+      expect(first.provider.id, primary.id);
+      expect(first.messages.values.map((message) => message.text), [
+        'first draft',
+        'second draft',
+      ]);
+      first.result.completeError(TimeoutException('response timed out'));
+      final second = await api.waitForCall(1);
+      expect(second.provider.id, primary.id);
+      expect(second.messages.keys, first.messages.keys);
+      second.complete('   ');
+
+      final expected = ['first translated', 'second translated'];
+      for (final (index, value) in expected.indexed) {
+        final call = await api.waitForCall(index + 2);
+        expect(call.provider.id, backup.id);
+        expect(call.messages, hasLength(1));
+        call.complete(value);
+      }
+      expect(await translations, expected);
+      expect(api.pending, hasLength(4));
+
+      final messageResult = runtime.translateEvent(
+        _event(fixture),
+        manual: true,
+      );
+      final messageCall = await api.waitForCall(4);
+      expect(messageCall.provider.id, messages.id);
+      messageCall.complete('translated message');
+      expect(await messageResult, 'translated message');
+    },
+  );
+
+  test('a missing API key advances to the next eligible provider', () async {
     final api = _ControlledApiClient();
     final fixture = await _RuntimeFixture.create(
       apiClient: api,
       mergeWindowMs: 0,
-      inputMode: InputTranslationMode.manual,
     );
-    addTearDown(fixture.runtime.dispose);
-    await fixture.runtime.setInputScope(InputTranslationScope.allRooms);
-    final room = Room(id: RoomId('!private:test'), client: fixture.client);
-    final logs = TranslationTestLogs();
-    final failure = expectLater(
-      fixture.runtime.translateInputText(room, 'private draft'),
-      throwsStateError,
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    await runtime.preferences.deleteApiKey(_provider.id);
+    final backup = _otherProvider('backup');
+    await runtime.saveProvider(backup, apiKey: 'test-key');
+    final result = runtime.translateEvent(_event(fixture), manual: true);
+    final call = await api.waitForCall(0);
+    expect(call.provider.id, backup.id);
+    call.complete('from backup');
+    expect(await result, 'from backup');
+    expect(api.pending, hasLength(1));
+  });
+
+  test('an expired translation never reaches a fallback provider', () async {
+    final api = _ControlledApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      mergeWindowMs: 0,
     );
-    (await api.waitForCall(0)).complete('   ');
-    await failure;
-    expect(logs.errors, isEmpty);
-    expect(logs.warnings.single, contains('empty text'));
-    expect(logs.warnings.single, isNot(contains('private')));
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    await runtime.saveProvider(_otherProvider('backup'), apiKey: 'test-key');
+    final result = runtime.translateEvent(_event(fixture), manual: true);
+    final expired = expectLater(result, throwsStateError);
+    final call = await api.waitForCall(0);
+    await runtime.setEnabled(false);
+    call.result.completeError(TimeoutException('response timed out'));
+    await expired;
+    expect(api.pending, hasLength(1));
   });
 
   test('input translation response expires after a runtime change', () async {
@@ -2138,6 +2249,7 @@ void main() {
         endpoint: _provider.endpoint,
         protocol: _provider.protocol,
         model: 'new-model',
+        batchSettings: const TranslationBatchSettings(mergeWindowMs: 0),
       );
       await fixture.runtime.saveProvider(replacement);
       expect(fixture.runtime.stateForEvent(event).value.translation, 'old');
@@ -2160,6 +2272,7 @@ void main() {
     protocol: _provider.protocol,
     model: _provider.model,
     reasoningEffort: TranslationReasoningEffort.high,
+    batchSettings: const TranslationBatchSettings(mergeWindowMs: 0),
   );
 
   test(
@@ -2271,7 +2384,11 @@ void main() {
       final expired = expectLater(stale, throwsStateError);
       final request = await api.waitForCall(0);
       expect(request.provider.reasoningEffort, replacement.reasoningEffort);
-      await fixture.runtime.saveProvider(_provider);
+      await fixture.runtime.saveProvider(
+        _provider.copyWith(
+          batchSettings: const TranslationBatchSettings(mergeWindowMs: 0),
+        ),
+      );
       request.complete('obsolete');
       await expired;
 
@@ -2330,113 +2447,6 @@ void main() {
       expect(fixture.runtime.stateForEvent(event).value.translation, 'cached');
       expect(await fixture.runtime.restoreEvent(event), 'cached');
       expect(api.pending, hasLength(1));
-    },
-  );
-
-  test('enabling roaming before setup persists without a connection', () async {
-    final fixture = await _RuntimeFixture.create(
-      roamingFactory: (_, _) => fail('Incomplete roaming must stay offline'),
-    );
-    addTearDown(fixture.runtime.dispose);
-
-    await fixture.runtime.setRoamingEnabled(true);
-    expect(fixture.runtime.roamingConfig.enabled, isTrue);
-    expect(fixture.runtime.roamingConfig.isValid, isFalse);
-    expect(await fixture.runtime.restoreEvent(_event(fixture)), isNull);
-    final preferences = TranslationRoamingPreferences(
-      await SharedPreferences.getInstance(),
-      fixture.secrets,
-    );
-    expect(preferences.config.enabled, isTrue);
-    expect(
-      fixture.secrets.values,
-      isNot(contains(TranslationRoamingPreferences.secretsKey)),
-    );
-    await expectLater(
-      fixture.runtime.saveRoaming(
-        fixture.runtime.roamingConfig,
-        const TranslationRoamingSecrets(),
-      ),
-      throwsArgumentError,
-    );
-  });
-
-  test(
-    'queued snapshots stay consistent and switch off follows delayed saves',
-    () async {
-      final services = <_ImmediateRoaming>[];
-      final fixture = await _RuntimeFixture.create(
-        roamingFactory: (config, secrets) {
-          final service = _ImmediateRoaming(config, secrets);
-          services.add(service);
-          return service;
-        },
-      );
-      addTearDown(fixture.runtime.dispose);
-      await _enableRoaming(fixture.runtime);
-      final secrets = await fixture.runtime.readRoamingSecrets();
-      final writeStarted = Completer<void>();
-      final releaseWrite = Completer<void>();
-      var roamingWrites = 0;
-      addTearDown(() {
-        if (!releaseWrite.isCompleted) releaseWrite.complete();
-      });
-      fixture.secrets.beforeWrite = (key) async {
-        if (key != TranslationRoamingPreferences.secretsKey) return;
-        roamingWrites++;
-        if (roamingWrites == 1) {
-          writeStarted.complete();
-          await releaseWrite.future;
-        }
-      };
-      final notifiedEnabled = <bool>[];
-      fixture.runtime.addListener(() {
-        notifiedEnabled.add(fixture.runtime.roamingConfig.enabled);
-      });
-      final config = fixture.runtime.roamingConfig.copyWith(
-        host: 'updated-redis.example.invalid',
-        retentionDays: 7,
-      );
-      final updatedSecrets = secrets.copyWith(
-        redisPassword: 'updated-password',
-      );
-      final saving = fixture.runtime.saveRoaming(config, updatedSecrets);
-      await writeStarted.future;
-      final stale = fixture.runtime.saveRoaming(
-        config.copyWith(host: 'obsolete-redis.example.invalid'),
-        secrets,
-        isCurrent: () => false,
-      );
-      final reading = fixture.runtime.readRoamingSettings();
-      final disabling = fixture.runtime.setRoamingEnabled(false);
-      expect(await fixture.runtime.restoreEvent(_event(fixture)), isNull);
-      expect(services, isEmpty);
-      notifiedEnabled.clear();
-      releaseWrite.complete();
-      await Future.wait([saving, stale, disabling]);
-      final snapshot = await reading;
-
-      expect(snapshot.config.toJson(), config.toJson());
-      expect(snapshot.secrets.redisPassword, 'updated-password');
-      expect(roamingWrites, 1);
-      expect(notifiedEnabled, isNot(contains(true)));
-      expect(
-        fixture.runtime.roamingConfig.toJson(),
-        config.copyWith(enabled: false).toJson(),
-      );
-      final preferences = TranslationRoamingPreferences(
-        await SharedPreferences.getInstance(),
-        fixture.secrets,
-      );
-      expect(
-        preferences.config.toJson(),
-        config.copyWith(enabled: false).toJson(),
-      );
-      expect(
-        await fixture.runtime.restoreEvent(_event(fixture, id: r'$after-off')),
-        isNull,
-      );
-      expect(services, isEmpty);
     },
   );
 
@@ -2555,19 +2565,29 @@ void main() {
 
   test('clearing after display cancels the deferred roaming save', () async {
     final saves = <void Function()>[];
+    final services = <_RecordingCacheProvider>[];
     final fixture = await _RuntimeFixture.create(
-      roamingFactory: _ImmediateRoaming.new,
+      roamingFactory: (config, secrets) {
+        final service = _RecordingCacheProvider(config, secrets);
+        services.add(service);
+        return service;
+      },
       afterRoamingFrame: saves.add,
     );
-    addTearDown(fixture.runtime.dispose);
-    await _enableRoaming(fixture.runtime);
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    await _enableRoaming(runtime);
+    await _saveTestCache(runtime, _cacheProvider('other-cache'));
     final event = _event(fixture);
-    expect(await fixture.runtime.restoreEvent(event), 'cloud translation');
-    await fixture.runtime.clearCache();
+    expect(await runtime.restoreEvent(event), 'remote translation');
+    await runtime.clearCache();
     saves.single();
-    expect(fixture.runtime.stateForEvent(event).value.translation, isNull);
+    await Future<void>.delayed(Duration.zero);
+    expect(runtime.stateForEvent(event).value.translation, isNull);
     expect(fixture.backend.present, isFalse);
     expect(fixture.backend.createCalls, 0);
+    expect(services.single.config.keyPrefix, _cacheProviderId);
+    expect(services.single.writes, isEmpty);
   });
 
   test('read-only roaming still restores remote translations', () async {
@@ -2583,11 +2603,7 @@ void main() {
     );
     addTearDown(fixture.runtime.dispose);
     await _enableRoaming(fixture.runtime);
-    final settings = await fixture.runtime.readRoamingSettings();
-    await fixture.runtime.saveRoaming(
-      settings.config.copyWith(readOnly: true),
-      settings.secrets,
-    );
+    await _setTestCacheReadOnly(fixture.runtime);
 
     expect(
       await fixture.runtime.restoreEvent(_event(fixture)),
@@ -2614,11 +2630,8 @@ void main() {
       );
       addTearDown(fixture.runtime.dispose);
       await _enableRoaming(fixture.runtime);
-      final settings = await fixture.runtime.readRoamingSettings();
-      await fixture.runtime.saveRoaming(
-        settings.config.copyWith(readOnly: true),
-        settings.secrets,
-      );
+      final provider = _testCache(fixture.runtime);
+      await _setTestCacheReadOnly(fixture.runtime);
       final event = _event(fixture);
       expect(
         await fixture.runtime.translateEvent(
@@ -2636,7 +2649,7 @@ void main() {
         'translated',
       );
 
-      await fixture.runtime.saveRoaming(settings.config, settings.secrets);
+      await fixture.runtime.saveProvider(provider);
       expect(
         await fixture.runtime.translateEvent(
           event,
@@ -2698,6 +2711,70 @@ void main() {
     expect(api.calls, 0);
   });
 
+  test('a migrated cache provider can read an existing remote entry', () async {
+    const config = TranslationRoamingConfig(
+      enabled: true,
+      type: TranslationRoamingType.upstash,
+      endpoint: 'https://legacy-cache.example.invalid',
+      keyPrefix: 'legacy-cache',
+    );
+    const secret = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    final secrets = _MemorySecrets();
+    secrets.values[TranslationRoamingPreferences.secretsKey] = jsonEncode({
+      'preSharedKey': secret,
+      'restToken': 'legacy-token',
+    });
+    final oldCache = TranslationRoamingCrypto(secret);
+    addTearDown(oldCache.dispose);
+    final key = oldCache.storageKey(
+      source: 'hello',
+      targetLanguage: 'en',
+      keyPrefix: config.keyPrefix,
+    );
+    final stored = oldCache.encrypt(
+      source: 'hello',
+      targetLanguage: 'en',
+      key: key,
+      translation: 'legacy translation',
+    );
+    final commands = <Object?>[];
+    final api = _RecordingApiClient();
+    final fixture = await _RuntimeFixture.create(
+      apiClient: api,
+      secrets: secrets,
+      legacyRoamingConfig: config,
+      roamingFactory: (connection, credentials) => TranslationRoamingService(
+        config: connection,
+        secrets: credentials,
+        store: RestTranslationRoamingStore(
+          endpoint: Uri.parse(connection.endpoint),
+          token: credentials.restToken,
+          clientFactory: () => MockClient((request) async {
+            expect(request.url, Uri.parse(config.endpoint));
+            expect(request.headers['authorization'], 'Bearer legacy-token');
+            commands.add(jsonDecode(request.body));
+            return http.Response(jsonEncode({'result': stored}), 200);
+          }),
+        ),
+      ),
+    );
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+
+    expect(
+      runtime.providers.first.id,
+      TranslationPreferences.legacyRoamingProviderId,
+    );
+    expect(
+      await runtime.translateEvent(_event(fixture), manual: true),
+      'legacy translation',
+    );
+    expect(commands, [
+      ['GETEX', key, 'EX', config.ttlSeconds.toString()],
+    ]);
+    expect(api.calls, 0);
+  });
+
   test(
     'a late remote hit cannot undo clearing or unavailable storage',
     () async {
@@ -2752,14 +2829,214 @@ void main() {
       expect(roaming.reads, 1);
     },
   );
+
+  test(
+    'model retries before reaching the next cache in priority order',
+    () async {
+      final api = _ControlledApiClient();
+      final services = <_RecordingCacheProvider>[];
+      final fixture = await _RuntimeFixture.create(
+        apiClient: api,
+        mergeWindowMs: 0,
+        roamingFactory: (config, secrets) {
+          final service = _RecordingCacheProvider(config, secrets);
+          services.add(service);
+          return service;
+        },
+      );
+      final runtime = fixture.runtime;
+      addTearDown(runtime.dispose);
+      await runtime.saveProvider(
+        runtime.providers.single.copyWith(maxRetries: 1),
+      );
+      await _saveTestCache(runtime, _cacheProvider('fallback-cache'));
+
+      final result = runtime.translateEvent(_event(fixture), manual: true);
+      final first = await api.waitForCall(0);
+      expect(services, isEmpty);
+      first.result.completeError(TimeoutException('response timed out'));
+      final second = await api.waitForCall(1);
+      expect(second.provider.id, first.provider.id);
+      expect(services, isEmpty);
+      second.result.completeError(TimeoutException('response timed out again'));
+
+      expect(await result, 'remote translation');
+      expect(services.single.reads, 1);
+      expect(services.single.writes, isEmpty);
+    },
+  );
+
+  test(
+    'a remote hit fills other writable caches once despite a listener error',
+    () async {
+      final api = _RecordingApiClient();
+      final services = <String, _RecordingCacheProvider>{};
+      final saves = <void Function()>[];
+      final fixture = await _RuntimeFixture.create(
+        apiClient: api,
+        afterRoamingFrame: saves.add,
+        roamingFactory: (config, secrets) => services.putIfAbsent(
+          config.keyPrefix,
+          () => _RecordingCacheProvider(
+            config,
+            secrets,
+            failWrite: config.keyPrefix == 'failed-cache',
+          ),
+        ),
+      );
+      final runtime = fixture.runtime;
+      addTearDown(runtime.dispose);
+      for (final provider in [
+        _cacheProvider('source-cache'),
+        _cacheProvider('failed-cache'),
+        _cacheProvider(
+          'destination-cache',
+          type: TranslationRoamingType.upstash,
+          retentionDays: 7,
+        ),
+        _cacheProvider('read-only-cache', readOnly: true),
+        _cacheProvider('disabled-cache', enabled: false),
+      ]) {
+        await _saveTestCache(runtime, provider);
+      }
+      final event = _event(fixture);
+      final alias = _event(fixture, id: r'$alias');
+      expect(await runtime.restoreEvent(event), 'remote translation');
+      expect(await runtime.restoreEvent(alias), 'remote translation');
+      expect(saves, hasLength(2));
+      for (final save in saves) {
+        save();
+      }
+      await runtime.cache.read(_eventCacheKey(event));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(api.calls, 0);
+      expect(
+        services.keys,
+        unorderedEquals(['source-cache', 'failed-cache', 'destination-cache']),
+      );
+      expect(services['source-cache']!.reads, 1);
+      expect(services['source-cache']!.writes, isEmpty);
+      expect(services['failed-cache']!.writes, hasLength(1));
+      expect(services['destination-cache']!.writes, [
+        (
+          source: 'hello',
+          targetLanguage: 'en',
+          translation: 'remote translation',
+          onlyIfAbsent: true,
+        ),
+      ]);
+      expect(services['destination-cache']!.reads, 0);
+    },
+  );
+
+  test(
+    'model messages fill caches while input drafts keep caches offline',
+    () async {
+      final api = _RecordingApiClient();
+      final services = <_RecordingCacheProvider>[];
+      final fixture = await _RuntimeFixture.create(
+        apiClient: api,
+        inputMode: InputTranslationMode.manual,
+        mergeWindowMs: 0,
+        roamingFactory: (config, secrets) {
+          final service = _RecordingCacheProvider(config, secrets);
+          services.add(service);
+          return service;
+        },
+      );
+      final runtime = fixture.runtime;
+      addTearDown(runtime.dispose);
+      await _saveTestCache(runtime, _cacheProvider('cache-first'));
+      await runtime.reorderProviders(['cache-first', _provider.id]);
+      await runtime.setInputScope(InputTranslationScope.allRooms);
+
+      final event = _event(fixture);
+      expect(
+        await runtime.translateInputText(event.room, 'unsent draft'),
+        'translated',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(services, isEmpty);
+
+      expect(
+        await runtime.translateEvent(event, manual: true, forceRefresh: true),
+        'translated',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(services.single.reads, 0);
+      expect(services.single.writes, [
+        (
+          source: 'hello',
+          targetLanguage: 'en',
+          translation: 'translated',
+          onlyIfAbsent: false,
+        ),
+      ]);
+      expect(api.calls, 2);
+    },
+  );
 }
 
-Future<void> _enableRoaming(TranslationRuntime runtime) => runtime.saveRoaming(
-  const TranslationRoamingConfig(enabled: true, host: 'redis.example.invalid'),
-  TranslationRoamingSecrets(
+TranslationProviderConfig _cacheProvider(
+  String id, {
+  bool enabled = true,
+  bool readOnly = false,
+  TranslationRoamingType type = TranslationRoamingType.redis,
+  int retentionDays = 30,
+}) => TranslationProviderConfig.cache(
+  id: id,
+  name: id,
+  enabled: enabled,
+  cacheConfig: TranslationRoamingConfig(
+    type: type,
+    host: '$id.example.invalid',
+    endpoint: 'https://$id.example.invalid',
+    keyPrefix: id,
+    readOnly: readOnly,
+    retentionDays: retentionDays,
+  ),
+);
+
+Future<void> _saveTestCache(
+  TranslationRuntime runtime,
+  TranslationProviderConfig provider,
+) => runtime.saveProvider(
+  provider,
+  cacheSecrets: TranslationRoamingSecrets(
+    restToken: 'cache-test-token',
     preSharedKey: TranslationRoamingCrypto.generatePreSharedKey(),
   ),
 );
+
+Future<void> _enableRoaming(TranslationRuntime runtime) async {
+  await _saveTestCache(runtime, _cacheProvider(_cacheProviderId));
+  await runtime.reorderProviders([
+    _cacheProviderId,
+    for (final provider in runtime.providers)
+      if (provider.id != _cacheProviderId) provider.id,
+  ]);
+}
+
+TranslationProviderConfig _testCache(TranslationRuntime runtime) => runtime
+    .providers
+    .singleWhere((provider) => provider.id == _cacheProviderId);
+
+Future<void> _setTestCacheEnabled(TranslationRuntime runtime, bool enabled) =>
+    runtime.saveProvider(_testCache(runtime).copyWith(enabled: enabled));
+
+Future<void> _setTestCacheReadOnly(TranslationRuntime runtime) {
+  final provider = _testCache(runtime);
+  return runtime.saveProvider(
+    TranslationProviderConfig.cache(
+      id: provider.id,
+      name: provider.name,
+      enabled: provider.enabled,
+      priority: provider.priority,
+      cacheConfig: provider.cacheConfig!.copyWith(readOnly: true),
+    ),
+  );
+}
 
 TranslationCacheKey _eventCacheKey(Event event) => TranslationCacheKey(
   userId: event.room.client.userID!,
@@ -2837,17 +3114,24 @@ class _RuntimeFixture {
     TranslationApiClient? apiClient,
     TranslationRoamingServiceFactory? roamingFactory,
     void Function(void Function())? afterRoamingFrame,
+    TranslationRoamingConfig? legacyRoamingConfig,
     int mergeWindowMs = 100,
     InputTranslationMode inputMode = InputTranslationMode.disabled,
   }) async {
     SharedPreferences.setMockInitialValues({
       _enabledPreference: true,
       _privacyPreference: true,
-      _providersPreference: TranslationProviderConfig.encodeList([_provider]),
-      _selectedProviderPreference: _provider.id,
+      _providersPreference: TranslationProviderConfig.encodeList([
+        _provider.copyWith(
+          batchSettings: TranslationBatchSettings(mergeWindowMs: mergeWindowMs),
+        ),
+      ]),
       _scopePreference: TranslationScope.none.name,
       _inputModePreference: inputMode.name,
-      'chat.fluffy.translation.batch.merge_ms': mergeWindowMs,
+      if (legacyRoamingConfig != null)
+        TranslationRoamingPreferences.configKey: jsonEncode(
+          legacyRoamingConfig.toJson(),
+        ),
     });
     final store = await SharedPreferences.getInstance();
     final memorySecrets = secrets ?? _MemorySecrets();
@@ -2931,7 +3215,6 @@ class _MemorySecrets implements TranslationSecretStore {
   final Completer<void>? releaseRead;
   int readCalls = 0;
   StateError? readError;
-  Future<void> Function(String key)? beforeWrite;
 
   _MemorySecrets({this.delayedReadNumber, this.readStarted, this.releaseRead});
 
@@ -2951,8 +3234,6 @@ class _MemorySecrets implements TranslationSecretStore {
 
   @override
   Future<void> write(String key, String value) async {
-    final before = beforeWrite;
-    if (before != null) await before(key);
     values[key] = value;
   }
 }
@@ -3011,5 +3292,75 @@ class _ControlledRoaming extends _ImmediateRoaming {
   }) {
     reads++;
     return result.future;
+  }
+}
+
+class _RecordingCacheProvider extends TranslationRoamingService {
+  final bool failWrite;
+  int reads = 0;
+  final writes =
+      <
+        ({
+          String source,
+          String targetLanguage,
+          String translation,
+          bool onlyIfAbsent,
+        })
+      >[];
+
+  _RecordingCacheProvider(
+    TranslationRoamingConfig config,
+    TranslationRoamingSecrets secrets, {
+    this.failWrite = false,
+  }) : super(config: config, secrets: secrets);
+
+  @override
+  Future<TranslationRoamingLookup> lookup({
+    required String source,
+    required String targetLanguage,
+  }) async {
+    reads++;
+    return const TranslationRoamingLookup(
+      TranslationRoamingLookupStatus.hit,
+      translation: 'remote translation',
+    );
+  }
+
+  @override
+  Future<void> upload({
+    required String source,
+    required String targetLanguage,
+    required String translation,
+    required bool Function() isValid,
+  }) async {
+    if (!isValid()) return;
+    writes.add((
+      source: source,
+      targetLanguage: targetLanguage,
+      translation: translation,
+      onlyIfAbsent: false,
+    ));
+  }
+
+  @override
+  Future<TranslationRoamingUploadResult> uploadIfAbsent({
+    required String source,
+    required String targetLanguage,
+    required String translation,
+    required int Function() ttlSeconds,
+    required bool Function() isValid,
+  }) async {
+    expect(isValid(), isTrue);
+    expect(ttlSeconds(), config.ttlSeconds);
+    writes.add((
+      source: source,
+      targetLanguage: targetLanguage,
+      translation: translation,
+      onlyIfAbsent: true,
+    ));
+    if (failWrite) throw StateError('cache write failed');
+    return const TranslationRoamingUploadResult(
+      TranslationRoamingUploadStatus.existing,
+    );
   }
 }

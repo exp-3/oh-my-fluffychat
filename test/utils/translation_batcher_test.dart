@@ -38,7 +38,7 @@ void main() {
     );
     final batches = <TranslationBatchKey, List<String>>{};
     final batcher = TranslationBatcher(
-      settings: () => const TranslationBatchSettings(mergeWindowMs: 0),
+      settings: (_) => const TranslationBatchSettings(mergeWindowMs: 0),
       sender: (batchKey, messages, _) async {
         batches[batchKey] = messages.values
             .map((message) => message.text)
@@ -78,7 +78,7 @@ void main() {
     () async {
       final batches = <Map<String, TranslationRequestMessage>>[];
       final batcher = TranslationBatcher(
-        settings: () => const TranslationBatchSettings(
+        settings: (_) => const TranslationBatchSettings(
           mergeWindowMs: 0,
           maxMessages: 2,
           maxCharacters: 100,
@@ -103,119 +103,100 @@ void main() {
     },
   );
 
-  test(
-    'malformed batch retries then falls back to individual requests',
-    () async {
-      var batchedAttempts = 0;
-      var individualAttempts = 0;
-      final batcher = TranslationBatcher(
-        settings: () => const TranslationBatchSettings(
-          mergeWindowMs: 0,
-          malformedResponseRetries: 1,
-        ),
-        sender: (_, messages, isStillValid) async {
-          expect(isStillValid(), isTrue);
-          if (messages.length > 1) {
-            batchedAttempts++;
-            throw const TranslationProtocolException('bad structure');
-          }
-          individualAttempts++;
-          return {messages.keys.single: 'ok'};
-        },
-      );
-      final results = await Future.wait([
-        batcher.add(
-          key,
-          TranslationBatchTask(source: 'one', isValid: () => true),
-        ),
-        batcher.add(
-          key,
-          TranslationBatchTask(source: 'two', isValid: () => true),
-        ),
-      ]);
-      expect(results, ['ok', 'ok']);
-      expect(batchedAttempts, 2);
-      expect(individualAttempts, 2);
-    },
-  );
-
-  test('extra batch IDs are rejected before individual fallback', () async {
-    var batchedAttempts = 0;
-    var individualAttempts = 0;
+  test('a malformed batch exhausts retries without extra requests', () async {
+    var attempts = 0;
     final batcher = TranslationBatcher(
-      settings: () => const TranslationBatchSettings(
-        mergeWindowMs: 0,
-        malformedResponseRetries: 1,
-      ),
-      sender: (_, messages, _) async {
-        if (messages.length > 1) {
-          batchedAttempts++;
-          return {
-            ...messages.map((id, message) => MapEntry(id, 'T:${message.text}')),
-            'unexpected-id': 'unexpected',
-          };
-        }
-        individualAttempts++;
-        return {messages.keys.single: 'ok'};
+      settings: (_) => const TranslationBatchSettings(mergeWindowMs: 0),
+      maxRetries: (_) => 1,
+      sender: (_, messages, isStillValid) async {
+        expect(isStillValid(), isTrue);
+        expect(messages, hasLength(2));
+        attempts++;
+        return {
+          ...messages.map((id, message) => MapEntry(id, message.text)),
+          'unexpected-id': 'unexpected',
+        };
       },
     );
+    addTearDown(batcher.dispose);
 
-    final results = await Future.wait([
-      batcher.add(
-        key,
-        TranslationBatchTask(source: 'one', isValid: () => true),
-      ),
-      batcher.add(
-        key,
-        TranslationBatchTask(source: 'two', isValid: () => true),
-      ),
+    await Future.wait([
+      for (final text in ['one', 'two'])
+        expectLater(
+          batcher.add(
+            key,
+            TranslationBatchTask(source: text, isValid: () => true),
+          ),
+          throwsA(isA<TranslationProtocolException>()),
+        ),
     ]);
-
-    expect(results, ['ok', 'ok']);
-    expect(batchedAttempts, 2);
-    expect(individualAttempts, 2);
+    expect(attempts, 2);
   });
 
-  test('duplicate task IDs are rejected and fall back individually', () async {
-    var individualAttempts = 0;
+  test('duplicate task IDs fail before reaching a provider', () async {
+    var attempts = 0;
     final batcher = TranslationBatcher(
-      settings: () => const TranslationBatchSettings(
-        mergeWindowMs: 0,
-        malformedResponseRetries: 0,
-      ),
+      settings: (_) => const TranslationBatchSettings(mergeWindowMs: 0),
       sender: (_, messages, _) async {
-        individualAttempts++;
+        attempts++;
         return {messages.keys.single: 'ok'};
       },
     );
-    final results = await Future.wait([
-      batcher.add(
-        key,
-        TranslationBatchTask(
-          source: 'one',
-          requestId: 'same-id',
-          isValid: () => true,
+    addTearDown(batcher.dispose);
+    await Future.wait([
+      for (final text in ['one', 'two'])
+        expectLater(
+          batcher.add(
+            key,
+            TranslationBatchTask(
+              source: text,
+              requestId: 'same-id',
+              isValid: () => true,
+            ),
+          ),
+          throwsStateError,
         ),
+    ]);
+    expect(attempts, 0);
+  });
+
+  test('an expired peer does not reset the remaining retry budget', () async {
+    var expires = false;
+    final batchSizes = <int>[];
+    final batcher = TranslationBatcher(
+      settings: (_) => const TranslationBatchSettings(mergeWindowMs: 0),
+      maxRetries: (_) => 1,
+      sender: (_, messages, _) async {
+        batchSizes.add(messages.length);
+        expires = true;
+        throw TimeoutException('response timed out');
+      },
+    );
+    addTearDown(batcher.dispose);
+    await Future.wait([
+      expectLater(
+        batcher.add(
+          key,
+          TranslationBatchTask(source: 'expired', isValid: () => !expires),
+        ),
+        throwsA(isA<TranslationBatchExpired>()),
       ),
-      batcher.add(
-        key,
-        TranslationBatchTask(
-          source: 'two',
-          requestId: 'same-id',
-          isValid: () => true,
+      expectLater(
+        batcher.add(
+          key,
+          TranslationBatchTask(source: 'peer', isValid: () => true),
         ),
+        throwsA(isA<TimeoutException>()),
       ),
     ]);
-
-    expect(results, ['ok', 'ok']);
-    expect(individualAttempts, 2);
+    expect(batchSizes, [2, 1]);
   });
 
   test('an expired member before transport leaves its peers queued', () async {
     var valid = true;
     final sent = <String>[];
     final batcher = TranslationBatcher(
-      settings: () => const TranslationBatchSettings(mergeWindowMs: 0),
+      settings: (_) => const TranslationBatchSettings(mergeWindowMs: 0),
       sender: (_, messages, isStillValid) async {
         valid = false;
         if (!isStillValid()) throw TranslationBatchExpired();
@@ -246,7 +227,7 @@ void main() {
     final senderEntered = Completer<void>();
     final releaseSender = Completer<void>();
     final batcher = TranslationBatcher(
-      settings: () => const TranslationBatchSettings(mergeWindowMs: 0),
+      settings: (_) => const TranslationBatchSettings(mergeWindowMs: 0),
       sender: (_, messages, validity) async {
         isStillValid = validity;
         senderEntered.complete();
@@ -274,7 +255,7 @@ void main() {
     () async {
       final sentRevisions = <int>[];
       final batcher = TranslationBatcher(
-        settings: () => const TranslationBatchSettings(mergeWindowMs: 0),
+        settings: (_) => const TranslationBatchSettings(mergeWindowMs: 0),
         sender: (batchKey, messages, isStillValid) async {
           expect(isStillValid(), isTrue);
           sentRevisions.add(batchKey.runtimeRevision);

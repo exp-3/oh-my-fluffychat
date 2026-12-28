@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:convert';
-
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:fluffychat/l10n/l10n.dart';
@@ -11,7 +9,6 @@ import 'package:fluffychat/pages/settings_translation/settings_translation.dart'
 import 'package:fluffychat/utils/translation/translation_cache.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
-import 'package:fluffychat/utils/translation/translation_roaming.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter_test/flutter_test.dart';
@@ -32,9 +29,6 @@ void main() {
       'chat.fluffy.translation.privacy_accepted': true,
       'chat.fluffy.translation.input.source_language': 'auto',
       'chat.fluffy.translation.input.target_language': 'en',
-      TranslationRoamingPreferences.configKey: jsonEncode(
-        const TranslationRoamingConfig(host: 'redis.example.invalid').toJson(),
-      ),
     });
     await runtime.initialize(
       await SharedPreferences.getInstance(),
@@ -89,48 +83,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('roaming preview follows the saved switch and connection type', (
+  testWidgets('translation settings link to the unified provider list', (
     tester,
   ) async {
-    await tester.runAsync(() => runtime.setRoamingEnabled(false));
     await _showSettings(tester);
     final l10n = L10n.of(tester.element(find.byType(SettingsTranslation)));
-    final entry = _entry(l10n.translationRoaming);
-    expect(
-      (tester.widget<ListTile>(entry).subtitle! as Text).data,
-      l10n.roomTranslationAlwaysOff,
-    );
-
-    final roamingSecrets = TranslationRoamingSecrets(
-      restToken: 'test-token',
-      preSharedKey: TranslationRoamingCrypto.generatePreSharedKey(),
-    );
-    for (final type in TranslationRoamingType.values) {
-      await tester.runAsync(
-        () => runtime.saveRoaming(
-          runtime.roamingConfig.copyWith(
-            enabled: true,
-            type: type,
-            endpoint: 'https://cache.example.invalid',
-          ),
-          roamingSecrets,
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        (tester.widget<ListTile>(entry).subtitle! as Text).data,
-        type == TranslationRoamingType.redis
-            ? l10n.translationRoamingNative
-            : l10n.translationRoamingUpstash,
-      );
-    }
-
-    await tester.runAsync(() => runtime.setRoamingEnabled(false));
-    await tester.pumpAndSettle();
-    expect(
-      (tester.widget<ListTile>(entry).subtitle! as Text).data,
-      l10n.roomTranslationAlwaysOff,
-    );
+    expect(_entry(l10n.translationProviders), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

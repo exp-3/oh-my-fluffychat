@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:fluffychat/utils/translation/translation_cache.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
+import 'package:fluffychat/utils/translation/translation_roaming.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,7 +19,15 @@ const _inputTarget = 'chat.fluffy.translation.input.target_language';
 const _mergeWindow = 'chat.fluffy.translation.batch.merge_ms';
 const _maxMessages = 'chat.fluffy.translation.batch.max_messages';
 const _maxCharacters = 'chat.fluffy.translation.batch.max_characters';
-const _retries = 'chat.fluffy.translation.batch.structure_retries';
+const _providers = 'chat.fluffy.translation.providers';
+
+TranslationProviderConfig _provider(String id) => TranslationProviderConfig(
+  id: id,
+  name: id,
+  endpoint: Uri.parse('https://provider.example.test/v1/responses'),
+  protocol: TranslationProtocol.responses,
+  model: 'test-model',
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -67,75 +76,47 @@ void main() {
     expect(store.getString(_inputTarget), 'es');
   });
 
-  test('batch saves finish before reopened settings are read', () async {
+  test('batch edits can apply to one or to all providers', () async {
     final fixture = await _SettingsFixture.create();
     final runtime = fixture.runtime;
-    final initialSettings = runtime.batchSettings;
-    final store = fixture.store;
-    final gate = store.gate = _WriteGate(_mergeWindow, 250);
-    const firstSettings = TranslationBatchSettings(mergeWindowMs: 250);
-    const lastSettings = TranslationBatchSettings(
+    final original = _provider('original');
+    final backup = _provider('backup').copyWith(enabled: false, maxRetries: 0);
+    await runtime.saveProvider(original);
+    await runtime.saveProvider(backup);
+    const first = TranslationBatchSettings(mergeWindowMs: 250);
+    await runtime.saveProvider(original.copyWith(batchSettings: first));
+    expect(runtime.providers.first.batchSettings, first);
+    expect(
+      runtime.providers.last.batchSettings,
+      TranslationBatchSettings.defaults,
+    );
+    expect(fixture.store.getInt(_mergeWindow), isNull);
+
+    const shared = TranslationBatchSettings(
       mergeWindowMs: 500,
       maxMessages: 10,
       maxCharacters: 5000,
-      malformedResponseRetries: 3,
     );
+    await runtime.saveProvider(
+      original.copyWith(batchSettings: shared),
+      applyBatchSettingsToOthers: true,
+    );
+    expect(runtime.providers.map((provider) => provider.batchSettings), [
+      shared,
+      shared,
+    ]);
+    expect(runtime.providers.last.enabled, isFalse);
+    expect(runtime.providers.last.maxRetries, 0);
+    expect(runtime.preferences.legacyBatchSettings, shared);
+    expect(fixture.store.getInt(_mergeWindow), 500);
+    expect(fixture.store.getInt(_maxMessages), 10);
+    expect(fixture.store.getInt(_maxCharacters), 5000);
 
-    final first = runtime.saveBatchSettings(firstSettings);
-    await gate.started.future;
-    final second = runtime.saveBatchSettings(lastSettings);
-    var reopenedReady = false;
-    final reopened = runtime.waitForBatchSettingsSaves().then((_) {
-      reopenedReady = true;
-      return runtime.batchSettings;
-    });
-    await Future<void>.delayed(Duration.zero);
-
-    expect(store.writes.length, 4);
-    expect(runtime.batchSettings, same(initialSettings));
-    expect(reopenedReady, isFalse);
-
-    gate.release.complete();
-    await Future.wait([first, second]);
-    expect(await reopened, same(lastSettings));
-    expect(store.writes.length, 8);
-    expect(store.getInt(_mergeWindow), 500);
-    expect(store.getInt(_maxMessages), 10);
-    expect(store.getInt(_maxCharacters), 5000);
-    expect(store.getInt(_retries), 3);
+    await runtime.reorderProviders(['backup', 'original']);
+    final persisted = runtime.preferences.providers;
+    expect(persisted.map((provider) => provider.id), ['backup', 'original']);
+    expect(persisted.map((provider) => provider.priority), [0, 1]);
   });
-
-  for (final blockInput in [true, false]) {
-    test(
-      '${blockInput ? 'batch' : 'input'} saves do not wait for the other group',
-      () async {
-        final fixture = await _SettingsFixture.create();
-        final runtime = fixture.runtime;
-        final gate = fixture.store.gate = blockInput
-            ? _WriteGate(_inputSource, 'de')
-            : _WriteGate(_mergeWindow, 250);
-        const settings = TranslationBatchSettings(mergeWindowMs: 250);
-        final blocked = blockInput
-            ? runtime.setInputLanguages(source: 'de', target: 'fr')
-            : runtime.saveBatchSettings(settings);
-        await gate.started.future;
-
-        switch (blockInput) {
-          case true:
-            await runtime.saveBatchSettings(settings);
-            await runtime.waitForBatchSettingsSaves();
-            expect(runtime.batchSettings, same(settings));
-          case false:
-            await runtime.setInputLanguages(source: 'de', target: 'fr');
-            await runtime.waitForInputLanguageSaves();
-            expect(fixture.store.getString(_inputTarget), 'fr');
-        }
-
-        gate.release.complete();
-        await blocked;
-      },
-    );
-  }
 
   test('input save failures do not block later saves', () async {
     final fixture = await _SettingsFixture.create();
@@ -158,47 +139,120 @@ void main() {
     expect(runtime.inputTargetLanguage, 'es');
   });
 
-  test('a batch save reports its error without blocking later saves', () async {
+  test('bulk batch save rolls back the template on a write failure', () async {
     final fixture = await _SettingsFixture.create();
     final runtime = fixture.runtime;
-    final store = fixture.store;
-    final gate = store.gate = _WriteGate(_mergeWindow, 250, fail: true);
-    const firstSettings = TranslationBatchSettings(mergeWindowMs: 250);
-    const lastSettings = TranslationBatchSettings(mergeWindowMs: 500);
-    final first = runtime.saveBatchSettings(firstSettings);
-    final failure = expectLater(first, throwsStateError);
-    await gate.started.future;
-    final second = runtime.saveBatchSettings(lastSettings);
-    final reopened = runtime.waitForBatchSettingsSaves();
+    final original = _provider('original');
+    await runtime.saveProvider(original, apiKey: 'original-key');
+    fixture.store.seed(_mergeWindow, 250);
 
+    const shared = TranslationBatchSettings(mergeWindowMs: 500);
+    final updated = original.copyWith(batchSettings: shared);
+    final saved = TranslationProviderConfig.encodeList([updated]);
+    final gate = fixture.store.gate = _WriteGate(_providers, saved, fail: true);
+    final operation = runtime.saveProvider(
+      updated,
+      apiKey: 'updated-key',
+      applyBatchSettingsToOthers: true,
+    );
+    final failure = expectLater(operation, throwsStateError);
+    await gate.started.future;
+    expect(
+      runtime.providers.single.batchSettings,
+      TranslationBatchSettings.defaults,
+    );
+    await expectLater(runtime.reorderProviders(['original']), throwsStateError);
     gate.release.complete();
     await failure;
-    await second;
-    await reopened;
-    expect(runtime.batchSettings, same(lastSettings));
-    expect(store.getInt(_mergeWindow), 500);
+
+    expect(
+      runtime.providers.single.batchSettings,
+      TranslationBatchSettings.defaults,
+    );
+    expect(
+      runtime.preferences.providers.single.batchSettings,
+      TranslationBatchSettings.defaults,
+    );
+    expect(fixture.store.getInt(_mergeWindow), 250);
+    expect(fixture.store.getInt(_maxMessages), isNull);
+    expect(fixture.store.getInt(_maxCharacters), isNull);
+    expect(await runtime.preferences.readApiKey('original'), 'original-key');
+
+    await runtime.saveProvider(updated, applyBatchSettingsToOthers: true);
+    expect(runtime.providers.single.batchSettings, shared);
+    expect(runtime.preferences.legacyBatchSettings, shared);
   });
 
-  test('stale batch snapshots do not write preferences', () async {
+  test(
+    'a failed cache provider save restores its previous credentials',
+    () async {
+      final fixture = await _SettingsFixture.create();
+      final runtime = fixture.runtime;
+      const old = TranslationProviderConfig.cache(
+        id: 'cache',
+        name: 'Cache',
+        cacheConfig: TranslationRoamingConfig(host: 'old.example.invalid'),
+      );
+      const newConfig = TranslationProviderConfig.cache(
+        id: 'cache',
+        name: 'Cache',
+        cacheConfig: TranslationRoamingConfig(host: 'new.example.invalid'),
+      );
+      const credentials = TranslationRoamingSecrets(
+        preSharedKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        redisPassword: 'old-password',
+      );
+      await runtime.saveProvider(old, cacheSecrets: credentials);
+      final gate = fixture.store.gate = _WriteGate(
+        _providers,
+        TranslationProviderConfig.encodeList([newConfig]),
+        fail: true,
+      );
+      final saving = runtime.saveProvider(
+        newConfig,
+        cacheSecrets: credentials.copyWith(redisPassword: 'new-password'),
+      );
+      final failure = expectLater(saving, throwsStateError);
+      await gate.started.future;
+      expect(runtime.providers.single.cacheConfig!.host, 'old.example.invalid');
+      gate.release.complete();
+      await failure;
+      expect(
+        runtime.preferences.providers.single.cacheConfig!.host,
+        'old.example.invalid',
+      );
+      expect(
+        (await runtime.readCacheSecrets('cache')).redisPassword,
+        'old-password',
+      );
+    },
+  );
+
+  test('switching provider families removes the old credentials', () async {
     final fixture = await _SettingsFixture.create();
     final runtime = fixture.runtime;
-    final initialSettings = runtime.batchSettings;
-    var version = 1;
-    final skipped = runtime.saveBatchSettings(
-      const TranslationBatchSettings(mergeWindowMs: 250),
-      isCurrent: () => version == 1,
+    const cache = TranslationProviderConfig.cache(
+      id: 'provider',
+      name: 'Cache',
+      cacheConfig: TranslationRoamingConfig(host: 'cache.example.invalid'),
     );
-    version++;
+    const credentials = TranslationRoamingSecrets(
+      preSharedKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    );
+    final model = _provider('provider');
+    await runtime.saveProvider(model, apiKey: 'model-key');
+    await runtime.saveProvider(cache, cacheSecrets: credentials);
+    expect(await runtime.preferences.readApiKey('provider'), isNull);
+    expect(runtime.providers.single.isCache, isTrue);
+    expect(
+      (await runtime.readCacheSecrets('provider')).preSharedKey,
+      credentials.preSharedKey,
+    );
 
-    await skipped;
-    await runtime.waitForBatchSettingsSaves();
-    expect(fixture.store.writes, isEmpty);
-    expect(runtime.batchSettings, same(initialSettings));
-
-    const latest = TranslationBatchSettings(mergeWindowMs: 500);
-    await runtime.saveBatchSettings(latest, isCurrent: () => version == 2);
-    expect(runtime.batchSettings, same(latest));
-    expect(fixture.store.getInt(_mergeWindow), 500);
+    await runtime.saveProvider(model, apiKey: 'next-model-key');
+    expect(await runtime.preferences.readCacheCredentials('provider'), isNull);
+    expect(await runtime.preferences.readApiKey('provider'), 'next-model-key');
+    expect(runtime.providers.single.isCache, isFalse);
   });
 }
 
@@ -247,6 +301,14 @@ class _ControlledPreferences implements SharedPreferences {
   _WriteGate? gate;
 
   @override
+  Object? get(String key) => _values[key];
+
+  @override
+  bool containsKey(String key) => _values.containsKey(key);
+
+  void seed(String key, Object value) => _values[key] = value;
+
+  @override
   bool? getBool(String key) => _values[key] as bool?;
 
   @override
@@ -257,6 +319,12 @@ class _ControlledPreferences implements SharedPreferences {
 
   @override
   Set<String> getKeys() => _values.keys.toSet();
+
+  @override
+  Future<bool> remove(String key) async {
+    _values.remove(key);
+    return true;
+  }
 
   @override
   Future<bool> setBool(String key, bool value) => _write(key, value);
@@ -281,12 +349,14 @@ class _ControlledPreferences implements SharedPreferences {
 }
 
 class _MemorySecrets implements TranslationSecretStore {
-  @override
-  Future<String?> read(String key) async => null;
+  final _values = <String, String>{};
 
   @override
-  Future<void> write(String key, String value) async {}
+  Future<String?> read(String key) async => _values[key];
 
   @override
-  Future<void> delete(String key) async {}
+  Future<void> write(String key, String value) async => _values[key] = value;
+
+  @override
+  Future<void> delete(String key) async => _values.remove(key);
 }

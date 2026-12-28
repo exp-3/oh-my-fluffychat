@@ -20,12 +20,17 @@ class TranslationRoamingUploadView extends StatelessWidget {
     final l10n = L10n.of(context);
     final session = controller.session;
     final scanning = controller.scanning;
+    final providerName = controller.providerName;
     return PopScope(
       onPopInvokedWithResult: controller.onPopInvoked,
       child: Scaffold(
         appBar: AppBar(
           leading: BackButton(onPressed: controller.back),
-          title: Text(l10n.translationRoamingUploadLocal),
+          title: Text(
+            providerName == null
+                ? l10n.translationRoamingUploadLocal
+                : l10n.translationCacheProviderUpload(providerName),
+          ),
         ),
         body: MaxWidthBody(
           withScrolling: false,
@@ -57,7 +62,7 @@ class TranslationRoamingUploadView extends StatelessWidget {
                   (session.phase == TranslationRoamingUploadPhase.ready &&
                       session.rooms.isEmpty)) {
                 final message = controller.unavailable || session == null
-                    ? l10n.translationRoamingUploadUnavailable
+                    ? l10n.translationCacheProviderUploadUnavailable
                     : l10n.translationRoamingUploadEmpty;
                 return Center(
                   child: SingleChildScrollView(

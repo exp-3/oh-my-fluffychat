@@ -7,14 +7,19 @@ import 'dart:async';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/translation/translation_languages.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
+import 'package:fluffychat/utils/translation/translation_roaming.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import 'cache_provider_draft.dart';
+import 'settings_translation_batch_view.dart';
 import 'settings_translation_provider_view.dart';
+import 'settings_translation_providers.dart';
 import 'settings_translation_view.dart';
 import 'translation_test_feedback.dart';
 import 'translation_unsaved_changes_dialog.dart';
@@ -66,12 +71,15 @@ class SettingsTranslationController extends State<SettingsTranslation> {
 
   Future<void> toggleEnabled(bool value) async {
     if (value) {
+      final l10n = L10n.of(context);
       final result = await showOkCancelAlertDialog(
         context: context,
-        title: L10n.of(context).translation,
-        message: L10n.of(context).translationPrivacyDetails,
-        okLabel: L10n.of(context).ok,
-        cancelLabel: L10n.of(context).cancel,
+        title: l10n.translation,
+        message:
+            '${l10n.translationPrivacyDetails}\n'
+            '${l10n.translationFallbackPrivacyNotice}',
+        okLabel: l10n.ok,
+        cancelLabel: l10n.cancel,
       );
       if (result != OkCancelResult.ok || !mounted) return;
       await runtime.acceptPrivacyNotice();
@@ -80,7 +88,7 @@ class SettingsTranslationController extends State<SettingsTranslation> {
     final changed = await runtime.setEnabled(value);
     if (changed || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(L10n.of(context).translationProviderRequired)),
+      SnackBar(content: Text(L10n.of(context).oopsSomethingWentWrong)),
     );
   }
 
@@ -166,21 +174,9 @@ class SettingsTranslationController extends State<SettingsTranslation> {
     _saveLanguages();
   }
 
-  void openProvider([String? id]) {
-    final location = Uri(
-      path: '/rooms/settings/translation/provider',
-      queryParameters: id == null ? null : {'id': id},
-    );
-    context.go(location.toString());
-  }
+  void openProviders() => context.go(SettingsTranslationProviders.location);
 
   void openInput() => context.go('/rooms/settings/translation/input');
-
-  void openBatch() => context.go('/rooms/settings/translation/batch');
-
-  void openRoaming() => context.go('/rooms/settings/translation/roaming');
-
-  Future<bool> selectProvider(String id) => runtime.selectProvider(id);
 
   void changeScope(TranslationScope? value) {
     if (value == null) return;
@@ -218,15 +214,23 @@ typedef _ProviderDraftSnapshot = ({
   String name,
   String endpoint,
   String model,
-  TranslationProtocol protocol,
+  String maxRetries,
+  String responseTimeout,
+  TranslationProviderApiType apiType,
   TranslationReasoningEffort reasoningEffort,
+  TranslationProviderPurpose purpose,
+  TranslationBatchSettings batchSettings,
+  bool enabled,
+  bool streamResponses,
   bool useFullEndpoint,
+  bool applyBatchSettingsToOthers,
 });
 
 class SettingsTranslationProvider extends StatefulWidget {
   final String? providerId;
+  final TranslationRuntime? runtime;
 
-  const SettingsTranslationProvider({this.providerId, super.key});
+  const SettingsTranslationProvider({this.providerId, this.runtime, super.key});
 
   @override
   State<SettingsTranslationProvider> createState() =>
@@ -235,24 +239,36 @@ class SettingsTranslationProvider extends StatefulWidget {
 
 class SettingsTranslationProviderController
     extends State<SettingsTranslationProvider> {
-  final runtime = TranslationRuntime.instance;
+  TranslationRuntime get runtime =>
+      widget.runtime ?? TranslationRuntime.instance;
   late final TranslationProviderConfig? existing;
   late final String providerId;
   late final TextEditingController name;
   late final TextEditingController endpoint;
   late final TextEditingController model;
   late final TextEditingController apiKey;
-  late TranslationProtocol protocol;
+  late final TextEditingController maxRetries;
+  late final TextEditingController responseTimeout;
+  late TranslationProviderApiType apiType;
   late TranslationReasoningEffort reasoningEffort;
+  late TranslationProviderPurpose purpose;
+  late TranslationBatchSettings batchSettings;
+  late bool enabled;
+  late bool streamResponses;
   late bool useFullEndpoint;
+  late final CacheProviderDraft cache;
+  bool applyBatchSettingsToOthers = false;
   bool testing = false;
   bool saving = false;
   bool deleting = false;
-  bool _loadingApiKey = false;
+  bool _loadingCredentials = false;
+  bool _credentialLoadFailed = false;
+  bool _validationRequested = false;
   bool _apiKeyVisible = false;
   bool _dialogOpen = false;
   bool _leaving = false;
   late final _ProviderDraftSnapshot _initialValues;
+  final uploadTooltip = GlobalKey<TooltipState>();
   String _initialApiKey = '';
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _testFeedback;
 
@@ -262,13 +278,22 @@ class SettingsTranslationProviderController
     name: name.text,
     endpoint: endpoint.text,
     model: model.text,
-    protocol: protocol,
+    maxRetries: maxRetries.text,
+    responseTimeout: responseTimeout.text,
+    apiType: apiType,
     reasoningEffort: reasoningEffort,
+    purpose: purpose,
+    batchSettings: batchSettings,
+    enabled: enabled,
+    streamResponses: streamResponses,
     useFullEndpoint: useFullEndpoint,
+    applyBatchSettingsToOthers: applyBatchSettingsToOthers,
   );
 
   bool get _dirty =>
-      _formValues != _initialValues || apiKey.text != _initialApiKey;
+      _formValues != _initialValues ||
+      apiKey.text != _initialApiKey ||
+      cache.isDirty;
 
   @override
   void initState() {
@@ -276,27 +301,62 @@ class SettingsTranslationProviderController
     existing = _findProvider(widget.providerId);
     providerId = existing?.id ?? const Uuid().v4();
     name = TextEditingController(text: existing?.name ?? '');
-    endpoint = TextEditingController(text: existing?.endpoint.toString() ?? '');
+    final savedModel = existing?.isCache == false ? existing : null;
+    endpoint = TextEditingController(
+      text: savedModel?.endpoint.toString() ?? '',
+    );
     model = TextEditingController(text: existing?.model ?? '');
     apiKey = TextEditingController();
-    protocol = existing?.protocol ?? TranslationProtocol.chatCompletions;
+    maxRetries = TextEditingController(
+      text:
+          (savedModel?.maxRetries ??
+                  TranslationProviderConfig.defaultMaxRetries)
+              .toString(),
+    );
+    responseTimeout = TextEditingController(
+      text:
+          (savedModel?.responseTimeoutSeconds ??
+                  TranslationProviderConfig.defaultResponseTimeoutSeconds)
+              .toString(),
+    );
+    apiType = existing?.apiType ?? TranslationProviderApiType.chatCompletions;
     reasoningEffort =
         existing?.reasoningEffort ?? TranslationReasoningEffort.unspecified;
-    useFullEndpoint = existing?.useFullEndpoint ?? false;
+    purpose = savedModel?.purpose ?? TranslationProviderPurpose.all;
+    batchSettings =
+        savedModel?.batchSettings ?? runtime.preferences.legacyBatchSettings;
+    enabled = existing?.enabled ?? true;
+    streamResponses =
+        savedModel?.streamResponses ??
+        TranslationProviderConfig.defaultStreamResponses;
+    useFullEndpoint = savedModel?.useFullEndpoint ?? false;
+    cache = CacheProviderDraft(
+      existing?.cacheConfig ?? const TranslationRoamingConfig(),
+    );
     _initialValues = _formValues;
     if (existing != null) {
-      _loadingApiKey = true;
-      unawaited(_loadApiKey());
+      _loadingCredentials = true;
+      unawaited(loadCredentials());
     }
   }
 
-  Future<void> _loadApiKey() async {
+  Future<void> loadCredentials() async {
+    if (!_loadingCredentials) setState(() => _loadingCredentials = true);
     try {
+      if (existing?.isCache == true) {
+        final value = await runtime.readCacheSecrets(providerId);
+        if (!mounted) return;
+        cache.setSavedSecrets(value);
+        _credentialLoadFailed = false;
+        return;
+      }
       final value = await runtime.preferences.readApiKey(providerId);
       if (!mounted) return;
       apiKey.text = value ?? '';
       _initialApiKey = apiKey.text;
     } catch (_) {
+      if (!mounted) return;
+      _credentialLoadFailed = existing?.isCache == true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -304,7 +364,7 @@ class SettingsTranslationProviderController
         );
       });
     } finally {
-      if (mounted) setState(() => _loadingApiKey = false);
+      if (mounted) setState(() => _loadingCredentials = false);
     }
   }
 
@@ -322,10 +382,26 @@ class SettingsTranslationProviderController
     endpoint.dispose();
     model.dispose();
     apiKey.dispose();
+    maxRetries.dispose();
+    responseTimeout.dispose();
+    cache.dispose();
     super.dispose();
   }
 
   TranslationProviderConfig? get _draftConfig {
+    final cacheType = apiType.cacheType;
+    final priority = existing?.priority ?? runtime.providers.length;
+    if (cacheType != null) {
+      final cacheConfig = cache.config(cacheType, enabled: enabled);
+      if (cacheConfig == null) return null;
+      return TranslationProviderConfig.cache(
+        id: providerId,
+        name: name.text.trim(),
+        cacheConfig: cacheConfig,
+        enabled: enabled,
+        priority: priority,
+      );
+    }
     final uri = Uri.tryParse(endpoint.text.trim());
     if (uri == null) return null;
     return TranslationProviderConfig(
@@ -333,15 +409,32 @@ class SettingsTranslationProviderController
       name: name.text.trim(),
       endpoint: uri,
       useFullEndpoint: useFullEndpoint,
-      protocol: protocol,
+      protocol: apiType.protocol!,
       reasoningEffort: reasoningEffort,
       model: model.text.trim(),
+      maxRetries: int.tryParse(maxRetries.text.trim()) ?? -1,
+      responseTimeoutSeconds: int.tryParse(responseTimeout.text.trim()) ?? -1,
+      purpose: purpose,
+      batchSettings: batchSettings,
+      enabled: enabled,
+      streamResponses: streamResponses,
+      priority: priority,
     );
   }
 
   TranslationProviderConfig? get config {
+    if (!isCache && (!retriesValid || !timeoutValid)) return null;
     final value = _draftConfig;
-    return value?.isValid == true ? value : null;
+    if (value == null || !value.isValid) return null;
+    final cacheConfig = value.cacheConfig;
+    if (cacheConfig != null &&
+        enabled &&
+        cacheConfig.supportedOnPlatform &&
+        (!cacheConfig.isValid ||
+            !cache.secretsFor(cacheConfig.type).isValidFor(cacheConfig))) {
+      return null;
+    }
+    return value;
   }
 
   void formChanged() {
@@ -349,16 +442,16 @@ class SettingsTranslationProviderController
     setState(() {});
   }
 
-  void _returnToSettings() {
+  void _returnToProviders() {
     if (!mounted || _leaving) return;
     _leaving = true;
-    context.go('/rooms/settings/translation');
+    context.go(SettingsTranslationProviders.location);
   }
 
   Future<void> requestExit() async {
     if (_busy || _dialogOpen || _leaving) return;
     if (!_dirty) {
-      _returnToSettings();
+      _returnToProviders();
       return;
     }
     _dialogOpen = true;
@@ -373,7 +466,7 @@ class SettingsTranslationProviderController
       case TranslationUnsavedChangesAction.save:
         await save();
       case TranslationUnsavedChangesAction.discard:
-        _returnToSettings();
+        _returnToProviders();
       case null:
         break;
     }
@@ -389,7 +482,12 @@ class SettingsTranslationProviderController
       context,
       message: message,
       error: error,
-      secrets: [apiKey.text],
+      secrets: [
+        apiKey.text,
+        cache.password.text,
+        cache.token.text,
+        cache.psk.text,
+      ],
     );
     _testFeedback = feedback;
     unawaited(
@@ -400,19 +498,34 @@ class SettingsTranslationProviderController
   }
 
   Future<void> test() async {
-    if (_busy || _loadingApiKey) return;
+    if (!canTest) return;
     _clearTestFeedback();
     final value = config;
-    if (value == null || (existing == null && apiKey.text.trim().isEmpty)) {
-      _showTestFeedback(message: L10n.of(context).translationProviderRequired);
+    final cacheConfig = value?.cacheConfig;
+    if (value == null ||
+        (!isCache && _modelKeyRequired) ||
+        (cacheConfig != null &&
+            (!cacheConfig.isValid ||
+                !cache.secretsFor(cacheConfig.type).isValidFor(cacheConfig)))) {
+      _showTestFeedback(message: _validationMessage);
       return;
     }
     setState(() => testing = true);
     try {
-      await runtime.testProvider(value, apiKey.text);
+      switch (cacheConfig) {
+        case null:
+          await runtime.testProvider(value, apiKey.text);
+        case final TranslationRoamingConfig cacheConfig:
+          await runtime.testRoaming(
+            cacheConfig,
+            cache.secretsFor(cacheConfig.type),
+          );
+      }
       if (!mounted) return;
       _showTestFeedback(
-        message: L10n.of(context).translationProviderTestPassed,
+        message: isCache
+            ? L10n.of(context).translationRoamingTestPassed
+            : L10n.of(context).translationProviderTestPassed,
       );
     } catch (error) {
       if (!mounted) return;
@@ -427,24 +540,31 @@ class SettingsTranslationProviderController
 
   Future<void> save() async {
     if (_busy || _dialogOpen || _leaving) return;
-    if (_loadingApiKey) {
+    if (_loadingCredentials) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(L10n.of(context).loadingPleaseWait)),
       );
       return;
     }
     final value = config;
-    if (value == null || (existing == null && apiKey.text.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(L10n.of(context).translationProviderRequired)),
-      );
+    if (value == null || !_canSaveCredentials) {
+      if (isCache) setState(() => _validationRequested = true);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(_validationMessage)));
       return;
     }
-    final enteredApiKey = apiKey.text;
+    final enteredApiKey = apiKey.text.trim();
+    final changedApiKey =
+        enteredApiKey.isNotEmpty && enteredApiKey != _initialApiKey.trim()
+        ? enteredApiKey
+        : null;
     setState(() => saving = true);
     try {
-      if (value.endpoint.scheme == 'http' &&
-          value.requestEndpoint != existing?.requestEndpoint) {
+      if (!value.isCache &&
+          value.endpoint.scheme == 'http' &&
+          (existing?.isCache != false ||
+              value.requestEndpoint != existing!.requestEndpoint)) {
         final l10n = L10n.of(context);
         _dialogOpen = true;
         final OkCancelResult? result;
@@ -461,18 +581,27 @@ class SettingsTranslationProviderController
         }
         if (result != OkCancelResult.ok || !mounted) return;
       }
+      final cacheType = value.apiType.cacheType;
+      final cacheSecrets =
+          cacheType != null &&
+              !_credentialLoadFailed &&
+              (value.apiType != existing?.apiType ||
+                  cache.shouldSaveSecrets(cacheType))
+          ? cache.secretsFor(cacheType)
+          : null;
       await runtime.saveProvider(
         value,
-        apiKey: enteredApiKey.trim().isEmpty ? null : enteredApiKey,
+        apiKey: value.isCache ? null : changedApiKey,
+        cacheSecrets: cacheSecrets,
+        applyBatchSettingsToOthers:
+            !value.isCache && applyBatchSettingsToOthers,
       );
       if (!mounted) return;
-      _returnToSettings();
-    } catch (error) {
+      _returnToProviders();
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${L10n.of(context).oopsSomethingWentWrong}: $error'),
-        ),
+        SnackBar(content: Text(L10n.of(context).oopsSomethingWentWrong)),
       );
     } finally {
       if (mounted) setState(() => saving = false);
@@ -502,12 +631,12 @@ class SettingsTranslationProviderController
     try {
       await runtime.deleteProvider(provider.id);
       if (!mounted) return;
-      _returnToSettings();
-    } catch (error) {
+      _returnToProviders();
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${l10n.oopsSomethingWentWrong}: $error')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.oopsSomethingWentWrong)));
     } finally {
       if (mounted) setState(() => deleting = false);
     }
@@ -515,16 +644,59 @@ class SettingsTranslationProviderController
 
   bool get canSave =>
       !_busy &&
-      !_loadingApiKey &&
-      config != null &&
-      (existing != null || apiKey.text.trim().isNotEmpty);
+      !_loadingCredentials &&
+      _canSaveCredentials &&
+      (isCache || config != null);
+
+  bool get _canSaveCredentials => isCache
+      ? !_credentialLoadFailed || (!enabled && apiType == existing?.apiType)
+      : !_modelKeyRequired;
+
+  bool get canTest =>
+      !_busy &&
+      !_loadingCredentials &&
+      (!isCache || (enabled && !unsupportedCache && !_credentialLoadFailed));
+
+  bool get _modelKeyRequired =>
+      existing?.isCache != false && apiKey.text.trim().isEmpty;
+
+  String get _validationMessage => isCache
+      ? L10n.of(context).invalidInput
+      : L10n.of(context).translationProviderIncomplete;
 
   bool get busy => _busy;
-  bool get loadingApiKey => _loadingApiKey;
+  bool get loadingApiKey => _loadingCredentials;
+  bool get credentialLoadFailed => isCache && _credentialLoadFailed;
+  bool get invalidCacheInput => _validationRequested && config == null;
   bool get apiKeyVisible => _apiKeyVisible;
+  bool get isCache => apiType.cacheType != null;
+  bool get unsupportedCache => !supportsApiType(apiType);
+  bool get cacheFieldsDisabled =>
+      _busy || _loadingCredentials || _credentialLoadFailed;
+  Set<TranslationProviderPurpose> get availablePurposes =>
+      apiType.supportedPurposes;
+  TranslationProviderPurpose get displayedPurpose =>
+      availablePurposes.length == 1 ? availablePurposes.single : purpose;
+  TranslationProtocol get protocol => apiType.protocol!;
   bool get providerMissing => widget.providerId != null && existing == null;
+  bool get retriesValid => _numberInRange(
+    maxRetries.text,
+    0,
+    TranslationProviderConfig.maxAllowedRetries,
+  );
+  bool get timeoutValid => _numberInRange(
+    responseTimeout.text,
+    TranslationProviderConfig.minResponseTimeoutSeconds,
+    TranslationProviderConfig.maxResponseTimeoutSeconds,
+  );
+
+  bool _numberInRange(String text, int min, int max) {
+    final value = int.tryParse(text.trim());
+    return value != null && value >= min && value <= max;
+  }
 
   Uri? get previewEndpoint {
+    if (isCache) return null;
     final draft = _draftConfig;
     if (draft == null ||
         !draft.endpoint.hasScheme ||
@@ -540,9 +712,111 @@ class SettingsTranslationProviderController
     formChanged();
   }
 
-  void changeProtocol(TranslationProtocol? value) {
-    if (value == null || value == protocol) return;
-    protocol = value;
+  bool supportsApiType(TranslationProviderApiType value) =>
+      value.cacheType != TranslationRoamingType.redis ||
+      const TranslationRoamingConfig().supportedOnPlatform;
+
+  void changeApiType(TranslationProviderApiType? value) {
+    if (value == null || value == apiType) return;
+    if (!supportsApiType(value) && existing?.apiType != value) return;
+    apiType = value;
+    if (isCache) cache.prepareKey();
+    formChanged();
+  }
+
+  void changePurpose(TranslationProviderPurpose? value) {
+    if (value == null || value == purpose) return;
+    purpose = value;
+    formChanged();
+  }
+
+  void changeEnabled(bool value) {
+    enabled = value;
+    formChanged();
+  }
+
+  void changeStreamResponses(bool value) {
+    streamResponses = value;
+    formChanged();
+  }
+
+  void changeCacheTls(bool? value) {
+    if (value == null) return;
+    cache.tls = value;
+    formChanged();
+  }
+
+  void changeCacheReadOnly(bool? value) {
+    if (value == null) return;
+    cache.readOnly = value;
+    formChanged();
+  }
+
+  void toggleCachePasswordVisibility() =>
+      setState(() => cache.passwordVisible = !cache.passwordVisible);
+
+  void toggleCacheTokenVisibility() =>
+      setState(() => cache.tokenVisible = !cache.tokenVisible);
+
+  void toggleCacheKeyVisibility() =>
+      setState(() => cache.pskVisible = !cache.pskVisible);
+
+  void generateCacheKey() {
+    cache.psk.text = TranslationRoamingCrypto.generatePreSharedKey();
+    formChanged();
+  }
+
+  Future<void> copyCacheKey() async {
+    try {
+      await Clipboard.setData(ClipboardData(text: cache.psk.text.trim()));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(L10n.of(context).copiedToClipboard)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(L10n.of(context).oopsSomethingWentWrong)),
+      );
+    }
+  }
+
+  bool get uploadNeedsSave => _dirty || !cache.hasSavedKey;
+
+  void showUploadHint() => uploadTooltip.currentState?.ensureTooltipVisible();
+
+  bool get canUpload =>
+      !cacheFieldsDisabled &&
+      !unsupportedCache &&
+      enabled &&
+      !cache.readOnly &&
+      !uploadNeedsSave &&
+      runtime.canUploadLocalTranslationsTo(providerId);
+
+  void openUpload() => unawaited(
+    context.push(
+      SettingsTranslationProviders.providerLocation(providerId, upload: true),
+    ),
+  );
+
+  Future<void> editBatchSettings() async {
+    if (_busy || _dialogOpen || _leaving) return;
+    _dialogOpen = true;
+    final TranslationBatchDraft? result;
+    try {
+      result = await showDialog<TranslationBatchDraft>(
+        context: context,
+        builder: (_) => SettingsTranslationBatch(
+          settings: batchSettings,
+          applyToOthers: applyBatchSettingsToOthers,
+        ),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
+    if (result == null || !mounted) return;
+    batchSettings = result.settings;
+    applyBatchSettingsToOthers = result.applyToOthers;
     formChanged();
   }
 

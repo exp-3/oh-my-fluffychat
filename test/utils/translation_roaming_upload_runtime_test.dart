@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/utils/translation/translation_cache.dart';
+import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
 import 'package:fluffychat/utils/translation/translation_roaming.dart';
 import 'package:fluffychat/utils/translation/translation_roaming_upload.dart';
@@ -15,9 +16,45 @@ import 'translation_test_backend.dart';
 
 const _userId = '@reader:test';
 const _roomId = '!translations:test';
+const _cacheProviderId = 'upload-target';
+const _cacheSecrets = TranslationRoamingSecrets(
+  preSharedKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('manual uploads only reach the selected cache provider', () async {
+    final fixture = await _RuntimeHarness.create();
+    final runtime = fixture.runtime;
+    addTearDown(runtime.dispose);
+    await runtime.saveProvider(
+      const TranslationProviderConfig.cache(
+        id: 'another-target',
+        name: 'Another target',
+        cacheConfig: TranslationRoamingConfig(
+          type: TranslationRoamingType.upstash,
+          endpoint: 'https://different-cache.example.invalid',
+        ),
+      ),
+      cacheSecrets: _cacheSecrets.copyWith(restToken: 'test-token'),
+    );
+    final room = fixture.clients.single.rooms.single;
+    final message = _message(room, r'$upload', DateTime.now().toUtc());
+    fixture.clients.single.localDatabase.events.add(message);
+    await fixture.seed(message, source: message.body);
+
+    final session = await runtime.createRoamingUploadSession(
+      providerId: 'another-target',
+    );
+    addTearDown(session.dispose);
+    await session.scan();
+    await session.upload({room.id});
+
+    expect(fixture.services.single.config.type, TranslationRoamingType.upstash);
+    expect(fixture.services.single.calls.single.source, message.body);
+    expect(session.uploaded, 1);
+  });
 
   test(
     'a recent edit cannot make an expired original eligible for upload',
@@ -38,7 +75,9 @@ void main() {
         rootId: original.eventId,
       );
 
-      final session = await fixture.runtime.createRoamingUploadSession();
+      final session = await fixture.runtime.createRoamingUploadSession(
+        providerId: _cacheProviderId,
+      );
       addTearDown(session.dispose);
       await session.scan();
 
@@ -67,7 +106,9 @@ void main() {
         rootId: original.eventId,
       );
 
-      final session = await fixture.runtime.createRoamingUploadSession();
+      final session = await fixture.runtime.createRoamingUploadSession(
+        providerId: _cacheProviderId,
+      );
       addTearDown(session.dispose);
       await session.scan();
       expect(session.rooms.single.count, 1);
@@ -96,7 +137,9 @@ void main() {
       second.localDatabase.events.add(original);
       await fixture.seed(original);
 
-      final session = await fixture.runtime.createRoamingUploadSession();
+      final session = await fixture.runtime.createRoamingUploadSession(
+        providerId: _cacheProviderId,
+      );
       addTearDown(session.dispose);
       await session.scan();
 
@@ -168,15 +211,13 @@ class _RuntimeHarness {
         return service;
       },
     );
-    await runtime.saveRoaming(
-      const TranslationRoamingConfig(
-        enabled: true,
-        host: 'redis.example.invalid',
-        retentionDays: 30,
+    await runtime.saveProvider(
+      const TranslationProviderConfig.cache(
+        id: _cacheProviderId,
+        name: 'Upload target',
+        cacheConfig: TranslationRoamingConfig(host: 'redis.example.invalid'),
       ),
-      const TranslationRoamingSecrets(
-        preSharedKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-      ),
+      cacheSecrets: _cacheSecrets,
     );
     final clients = [
       for (var i = 0; i < clientCount; i++) _LocalClient(_LocalDatabase()),

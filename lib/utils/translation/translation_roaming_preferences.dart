@@ -6,142 +6,70 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'translation_preferences.dart';
 import 'translation_roaming_models.dart';
 
-class TranslationRoamingPreferences {
+abstract final class TranslationRoamingPreferences {
   static const configKey = 'chat.fluffy.translation.roaming.config';
   static const secretsKey = 'chat.fluffy.translation.roaming.secrets';
 
-  final SharedPreferences store;
-  final TranslationSecretStore secrets;
-  late final TranslationRoamingReadState readState =
-      TranslationRoamingReadState(store);
-
-  TranslationRoamingPreferences(this.store, this.secrets);
-
-  TranslationRoamingConfig get config {
+  static TranslationRoamingConfig? readLegacyConfig(SharedPreferences store) {
     try {
-      final encoded = store.getString(configKey);
-      if (encoded == null) return const TranslationRoamingConfig();
-      return TranslationRoamingConfig.fromJson(
-        (jsonDecode(encoded) as Map).cast<String, Object?>(),
-      );
-    } catch (_) {
-      return const TranslationRoamingConfig();
-    }
-  }
-
-  Future<TranslationRoamingSecrets> readSecrets() async {
-    try {
-      final encoded = await secrets.read(secretsKey);
-      if (encoded == null) return const TranslationRoamingSecrets();
-      final json = (jsonDecode(encoded) as Map).cast<String, Object?>();
-      return TranslationRoamingSecrets(
-        redisPassword: json['redisPassword'] is String
-            ? json['redisPassword']! as String
-            : '',
-        restToken: json['restToken'] is String
-            ? json['restToken']! as String
-            : '',
-        preSharedKey: json['preSharedKey'] is String
-            ? json['preSharedKey']! as String
-            : '',
-      );
-    } catch (_) {
-      throw const TranslationRoamingException(
-        TranslationRoamingError.configuration,
-      );
-    }
-  }
-
-  /// Changes only the ordinary configuration; enabling may precede setup.
-  Future<TranslationRoamingConfig> saveEnabled(bool enabled) async {
-    final value = config.copyWith(enabled: enabled);
-    if (!value.hasSafeEndpoint) {
-      throw const TranslationRoamingException(
-        TranslationRoamingError.configuration,
-      );
-    }
-    try {
-      if (!await store.setString(configKey, jsonEncode(value.toJson()))) {
-        throw const TranslationRoamingException(
-          TranslationRoamingError.configuration,
-        );
+      final encoded = store.get(configKey);
+      if (encoded is! String) return null;
+      final decoded = jsonDecode(encoded);
+      if (decoded is! Map<String, Object?>) return null;
+      final type = decoded['type'];
+      if (type != null &&
+          !TranslationRoamingType.values.any((value) => value.name == type)) {
+        return null;
       }
+      return TranslationRoamingConfig.fromJson(decoded);
     } catch (_) {
-      throw const TranslationRoamingException(
-        TranslationRoamingError.configuration,
-      );
+      return null;
     }
-    await readState.reset();
-    return value;
   }
 
-  Future<void> save(
-    TranslationRoamingConfig config,
-    TranslationRoamingSecrets value,
-  ) async {
-    if (!config.hasSafeEndpoint ||
-        (config.enabled &&
-            (!config.isValid ||
-                !config.supportedOnPlatform ||
-                !value.isValidFor(config)))) {
-      throw const TranslationRoamingException(
-        TranslationRoamingError.configuration,
-      );
-    }
-    String? previous;
-    var written = false;
-    try {
-      previous = await secrets.read(secretsKey);
-      await secrets.write(
-        secretsKey,
-        jsonEncode({
-          'redisPassword': value.redisPassword,
-          'restToken': value.restToken,
-          'preSharedKey': value.preSharedKey.trim(),
-        }),
-      );
-      written = true;
-      if (!await store.setString(configKey, jsonEncode(config.toJson()))) {
-        throw const TranslationRoamingException(
-          TranslationRoamingError.configuration,
-        );
-      }
-    } catch (_) {
-      if (written) {
-        try {
-          await (previous == null
-              ? secrets.delete(secretsKey)
-              : secrets.write(secretsKey, previous));
-        } catch (_) {
-          // Do not reactivate an old connection with partially saved secrets.
-          try {
-            await store.remove(configKey);
-          } catch (_) {
-            // Report only the classified failure below, never plugin details.
-          }
-        }
-      }
-      throw const TranslationRoamingException(
-        TranslationRoamingError.configuration,
-      );
-    }
-    await readState.reset();
+  static TranslationRoamingSecrets decodeSecrets(String? encoded) {
+    if (encoded == null) return const TranslationRoamingSecrets();
+    final json = (jsonDecode(encoded) as Map).cast<String, Object?>();
+    return TranslationRoamingSecrets(
+      redisPassword: json['redisPassword'] is String
+          ? json['redisPassword']! as String
+          : '',
+      restToken: json['restToken'] is String
+          ? json['restToken']! as String
+          : '',
+      preSharedKey: json['preSharedKey'] is String
+          ? json['preSharedKey']! as String
+          : '',
+    );
   }
+
+  static String encodeSecrets(TranslationRoamingSecrets value) => jsonEncode({
+    'redisPassword': value.redisPassword,
+    'restToken': value.restToken,
+    'preSharedKey': value.preSharedKey.trim(),
+  });
 }
 
 class TranslationRoamingReadState {
-  static const _disabledKey = 'chat.fluffy.translation.roaming.getex_disabled';
+  static const legacyDisabledKey =
+      'chat.fluffy.translation.roaming.getex_disabled';
+
+  static String disabledKeyForProvider(String providerId) =>
+      '$legacyDisabledKey.$providerId';
 
   final SharedPreferences? _store;
+  final String _disabledKey;
   int _failures = 0;
   int _generation = 0;
   bool _getExDisabled = false;
   Future<void> _writeTail = Future.value();
 
-  TranslationRoamingReadState([this._store]) {
+  TranslationRoamingReadState([
+    this._store,
+    this._disabledKey = legacyDisabledKey,
+  ]) {
     try {
       _getExDisabled = _store?.getBool(_disabledKey) ?? false;
     } catch (_) {

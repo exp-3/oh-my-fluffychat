@@ -5,10 +5,12 @@ import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/settings_translation/settings_translation.dart';
+import 'package:fluffychat/pages/settings_translation/settings_translation_providers.dart';
 import 'package:fluffychat/utils/translation/translation_api_client.dart';
 import 'package:fluffychat/utils/translation/translation_cache.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
+import 'package:fluffychat/utils/translation/translation_roaming_models.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,7 +142,7 @@ void main() {
     await tester.tap(find.byKey(const Key('translation_unsaved_save')));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsTranslationProvider), findsOneWidget);
-    expect(find.text(l10n.translationProviderRequired), findsOneWidget);
+    expect(find.text(l10n.translationProviderIncomplete), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text,
       'Incomplete draft',
@@ -261,24 +263,24 @@ void main() {
           .value,
       TranslationReasoningEffort.unspecified,
     );
-    await _choose<TranslationProtocol>(tester, 'Anthropic Messages');
+    await _choose<TranslationProviderApiType>(tester, 'Anthropic Messages');
     expect(
       tester
-          .widget<DropdownButton<TranslationProtocol>>(
-            find.byType(DropdownButton<TranslationProtocol>),
+          .widget<DropdownButton<TranslationProviderApiType>>(
+            find.byType(DropdownButton<TranslationProviderApiType>),
           )
           .value,
-      TranslationProtocol.anthropicMessages,
+      TranslationProviderApiType.anthropicMessages,
     );
 
     await _showProvider(tester, providerId: existing.id);
     expect(
       tester
-          .widget<DropdownButton<TranslationProtocol>>(
-            find.byType(DropdownButton<TranslationProtocol>),
+          .widget<DropdownButton<TranslationProviderApiType>>(
+            find.byType(DropdownButton<TranslationProviderApiType>),
           )
           .value,
-      TranslationProtocol.anthropicMessages,
+      TranslationProviderApiType.anthropicMessages,
     );
     expect(
       tester
@@ -301,7 +303,19 @@ void main() {
     );
     await tester.enterText(find.byType(TextField).at(2), 'claude-example');
     await tester.enterText(find.byType(TextField).at(3), 'test-key');
-    await _choose<TranslationProtocol>(tester, 'Anthropic Messages');
+    final controller = tester.state<SettingsTranslationProviderController>(
+      find.byType(SettingsTranslationProvider),
+    );
+    final l10n = L10n.of(controller.context);
+    final toggle = find.widgetWithText(
+      SwitchListTile,
+      l10n.translationEnableProvider,
+    );
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await _choose<TranslationProviderPurpose>(tester, l10n.inputTranslation);
+    await _choose<TranslationProviderApiType>(tester, 'Anthropic Messages');
     await _choose<TranslationReasoningEffort>(tester, 'xhigh');
 
     final testButton = find.text('Test');
@@ -312,6 +326,8 @@ void main() {
     await tester.pump();
 
     final tested = api.providers.last;
+    expect(tested.enabled, isFalse);
+    expect(tested.purpose, TranslationProviderPurpose.input);
     expect(tested.protocol, TranslationProtocol.anthropicMessages);
     expect(tested.reasoningEffort, TranslationReasoningEffort.xhigh);
     expect(
@@ -320,8 +336,8 @@ void main() {
     );
     expect(
       tester
-          .widget<DropdownButtonFormField<TranslationProtocol>>(
-            find.byType(DropdownButtonFormField<TranslationProtocol>),
+          .widget<DropdownButtonFormField<TranslationProviderApiType>>(
+            find.byType(DropdownButtonFormField<TranslationProviderApiType>),
           )
           .onChanged,
       isNull,
@@ -352,6 +368,8 @@ void main() {
     );
     expect(saved.protocol, TranslationProtocol.anthropicMessages);
     expect(saved.reasoningEffort, TranslationReasoningEffort.xhigh);
+    expect(saved.enabled, isFalse);
+    expect(saved.purpose, TranslationProviderPurpose.input);
     expect(await runtime.preferences.readApiKey(saved.id), 'test-key');
   });
 
@@ -456,13 +474,16 @@ void main() {
       );
       await runtime.saveProvider(provider, apiKey: 'saved-key');
       addTearDown(() => runtime.deleteProvider(provider.id));
+      final savedConfig = runtime.providers
+          .singleWhere((item) => item.id == provider.id)
+          .toJson();
       await _showProvider(tester, providerId: provider.id);
       final controller = tester.state<SettingsTranslationProviderController>(
         find.byType(SettingsTranslationProvider),
       );
       switch (change) {
         case 'protocol':
-          controller.changeProtocol(TranslationProtocol.responses);
+          controller.changeApiType(TranslationProviderApiType.responses);
         case 'endpoint mode':
           controller.changeUseFullEndpoint(true);
         default:
@@ -485,7 +506,7 @@ void main() {
         runtime.providers
             .singleWhere((item) => item.id == provider.id)
             .toJson(),
-        provider.toJson(),
+        savedConfig,
       );
       expect(await runtime.preferences.readApiKey(provider.id), 'saved-key');
     });
@@ -541,6 +562,113 @@ void main() {
       },
     );
   }
+
+  testWidgets('batch edits commit with the provider and become a template', (
+    tester,
+  ) async {
+    final before = runtime.preferences.legacyBatchSettings;
+    final updated = TranslationBatchSettings(
+      mergeWindowMs: 325,
+      maxMessages: before.maxMessages,
+      maxCharacters: before.maxCharacters,
+    );
+    await _showProvider(tester);
+    await _fillProvider(tester, name: 'Batch settings provider');
+    final controller = tester.state<SettingsTranslationProviderController>(
+      find.byType(SettingsTranslationProvider),
+    );
+    final l10n = L10n.of(controller.context);
+    final batchTile = find.widgetWithText(ListTile, l10n.batchTranslation);
+    final mergeWindow = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == l10n.translationMergeWait,
+    );
+
+    await tester.ensureVisible(batchTile);
+    await tester.tap(batchTile);
+    await tester.pumpAndSettle();
+    await tester.enterText(mergeWindow, '325');
+    await tester.tap(find.text(l10n.translationApplyBatchToOthers));
+    await tester.tap(find.widgetWithText(TextButton, l10n.cancel));
+    await tester.pumpAndSettle();
+    expect(controller.batchSettings, before);
+    expect(controller.applyBatchSettingsToOthers, isFalse);
+
+    await tester.ensureVisible(batchTile);
+    await tester.tap(batchTile);
+    await tester.pumpAndSettle();
+    await tester.enterText(mergeWindow, '325');
+    await tester.tap(find.text(l10n.translationApplyBatchToOthers));
+    await tester.tap(find.widgetWithText(FilledButton, l10n.ok));
+    await tester.pumpAndSettle();
+    expect(controller.batchSettings, updated);
+    expect(controller.applyBatchSettingsToOthers, isTrue);
+    expect(runtime.preferences.legacyBatchSettings, before);
+
+    await tester.tap(find.widgetWithText(FilledButton, l10n.save));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved'), findsOneWidget);
+    expect(runtime.preferences.legacyBatchSettings, updated);
+    expect(
+      runtime.providers.map((provider) => provider.batchSettings),
+      everyElement(updated),
+    );
+
+    await _showProvider(tester);
+    final newDraft = tester.state<SettingsTranslationProviderController>(
+      find.byType(SettingsTranslationProvider),
+    );
+    expect(newDraft.batchSettings, updated);
+    expect(newDraft.enabled, isTrue);
+    expect(newDraft.purpose, TranslationProviderPurpose.all);
+    expect(newDraft.streamResponses, isTrue);
+    expect(newDraft.maxRetries.text, '2');
+    expect(newDraft.responseTimeout.text, '60');
+  });
+
+  testWidgets('dragging a cache and model provider saves the new order', (
+    tester,
+  ) async {
+    const cacheId = 'reorder-cache-provider';
+    await runtime.saveProvider(
+      const TranslationProviderConfig.cache(
+        id: cacheId,
+        name: 'Reorder cache',
+        cacheConfig: TranslationRoamingConfig(
+          type: TranslationRoamingType.upstash,
+        ),
+        enabled: false,
+      ),
+    );
+    await runtime.reorderProviders([
+      cacheId,
+      for (final provider in runtime.providers)
+        if (provider.id != cacheId) provider.id,
+    ]);
+    await _showProvider(tester, showList: true);
+    final orderedIds = [for (final provider in runtime.providers) provider.id];
+    final first = find.byKey(ValueKey(orderedIds[0]));
+    final second = find.byKey(ValueKey(orderedIds[1]));
+    final firstHandle = find.descendant(
+      of: first,
+      matching: find.byIcon(Icons.drag_handle),
+    );
+    final distance =
+        tester.getCenter(second).dy - tester.getBottomLeft(first).dy + 8;
+    final gesture = await tester.startGesture(tester.getCenter(firstHandle));
+    await tester.pump();
+    await gesture.moveBy(Offset(0, distance));
+    await tester.pump(const Duration(milliseconds: 250));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final expected = [orderedIds[1], orderedIds[0], ...orderedIds.skip(2)];
+    expect(runtime.providers.map((provider) => provider.id), expected);
+    expect(
+      runtime.preferences.providers.map((provider) => provider.id),
+      expected,
+    );
+  });
 }
 
 Future<void> _back(WidgetTester tester, {bool systemBack = false}) async {
@@ -574,16 +702,23 @@ Future<void> _choose<T>(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _showProvider(WidgetTester tester, {String? providerId}) async {
+Future<void> _showProvider(
+  WidgetTester tester, {
+  String? providerId,
+  bool showList = false,
+}) async {
+  const listLocation = SettingsTranslationProviders.location;
   final router = GoRouter(
-    initialLocation: '/rooms/settings/translation/provider',
+    initialLocation: showList ? listLocation : '$listLocation/edit',
     routes: [
       GoRoute(
-        path: '/rooms/settings/translation',
-        builder: (_, _) => const Scaffold(body: Text('Saved')),
+        path: listLocation,
+        builder: (_, _) => showList
+            ? const SettingsTranslationProviders()
+            : const Scaffold(body: Text('Saved')),
         routes: [
           GoRoute(
-            path: 'provider',
+            path: 'edit',
             builder: (_, _) =>
                 SettingsTranslationProvider(providerId: providerId),
           ),

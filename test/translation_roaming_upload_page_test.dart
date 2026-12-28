@@ -143,7 +143,7 @@ void main() {
         tester.element(find.byType(TranslationRoamingUploadPage)),
       );
       expect(
-        find.text(l10n.translationRoamingUploadUnavailable),
+        find.text(l10n.translationCacheProviderUploadUnavailable),
         findsOneWidget,
       );
       fixture.runtime.unavailable = false;
@@ -192,7 +192,10 @@ Future<void> _show(WidgetTester tester, TranslationRuntime runtime) =>
         locale: const Locale('en'),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
-        home: TranslationRoamingUploadPage(runtime: runtime),
+        home: TranslationRoamingUploadPage(
+          providerId: _uploadProviderId,
+          runtime: runtime,
+        ),
       ),
     );
 
@@ -200,6 +203,8 @@ Finder _uploadButton(L10n l10n) => find.ancestor(
   of: find.text(l10n.translationRoamingUploadLocal),
   matching: find.byWidgetPredicate((widget) => widget is FilledButton),
 );
+
+const _uploadProviderId = 'upload-test-cache';
 
 class _UploadRuntime extends TranslationRuntime {
   final TranslationRoamingUploadSession Function() createSession;
@@ -209,7 +214,10 @@ class _UploadRuntime extends TranslationRuntime {
   _UploadRuntime(this.createSession) : super.forTesting();
 
   @override
-  Future<TranslationRoamingUploadSession> createRoamingUploadSession() async {
+  Future<TranslationRoamingUploadSession> createRoamingUploadSession({
+    required String providerId,
+  }) async {
+    expect(providerId, _uploadProviderId);
     if (unavailable) {
       throw const TranslationRoamingException(
         TranslationRoamingError.configuration,

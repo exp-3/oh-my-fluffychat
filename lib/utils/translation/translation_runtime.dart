@@ -34,10 +34,37 @@ typedef TranslationRoamingServiceFactory =
 
 typedef _RoamingResult = ({
   int revision,
-  int roamingRevision,
   TranslationCacheKey owner,
   int order,
   TranslationResultState result,
+});
+
+typedef _TranslationRequest = ({
+  TranslationProviderPurpose purpose,
+  String roomId,
+  String source,
+  String sourceLanguage,
+  String targetLanguage,
+  int revision,
+  bool Function() isValid,
+  String? translationNote,
+});
+
+typedef _TranslationCompleted = ({
+  _TranslationRequest request,
+  String translation,
+  String? providerId,
+  bool fromCache,
+});
+
+typedef _TranslationProviderHandler = ({
+  Future<String?> Function(_TranslationRequest) request,
+  Future<void> Function(_TranslationCompleted)? onCompleted,
+});
+
+typedef _ProviderTranslation = ({
+  TranslationProviderConfig provider,
+  String text,
 });
 
 enum RoomTranslationLockReason {
@@ -80,19 +107,14 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   TranslationApiClient? _apiClient;
   TranslationBatcher? _batcher;
   TranslationBatcher? _inputBatcher;
-  TranslationRoamingPreferences? _roamingPreferences;
-  TranslationRoamingConfig _roamingConfig = const TranslationRoamingConfig();
-  TranslationRoamingService? _roamingService;
-  Future<TranslationRoamingService?>? _roamingLoading;
-  late TranslationRoamingServiceFactory _roamingFactory;
+  TranslationRoamingServiceFactory? _roamingFactory;
+  final _roamingServices = <String, TranslationRoamingService>{};
+  final _roamingLoads = <String, Future<TranslationRoamingService?>>{};
+  final _providerHandlers = <String, _TranslationProviderHandler>{};
   void Function(VoidCallback)? _afterRoamingFrame;
-  Future<void> _roamingSaveTail = Future.value();
   late Future<void> _skipUnnecessaryTranslationSaveTail = Future.value();
   Future<void> _inputLanguageSaveTail = Future.value();
-  Future<void> _batchSettingsSaveTail = Future.value();
-  int _roamingRevision = 0;
-  int _roamingPendingMutations = 0;
-  bool _roamingMutationInProgress = false;
+  int _roamingGeneration = 0;
   bool _disposed = false;
   final Map<String, ValueNotifier<TranslationResultState>> _states = {};
   final Map<String, _TranslationWaiting> _waiting = {};
@@ -132,7 +154,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   final Set<TranslationRoamingUploadSession> _roamingUploads = {};
   List<Client> _clients = const [];
   List<TranslationProviderConfig> _providers = const [];
-  TranslationProviderConfig? _activeProvider;
+  final _unsafeProviderCredentials = <String>{};
   bool _initialized = false;
   bool _enabled = false;
   bool _privacyAccepted = false;
@@ -142,7 +164,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   TranslationBilingualColor _bilingualColor =
       TranslationBilingualColor.tertiary;
   TranslationBilingualStyle _bilingualStyle = TranslationBilingualStyle.divider;
-  TranslationBatchSettings _batchSettings = TranslationBatchSettings.defaults;
   String _sourceLanguage = 'auto';
   String _targetLanguage = systemTranslationLanguageCode;
   String _systemTargetLanguage = 'en';
@@ -168,7 +189,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   TranslationDisplayMode get displayMode => _displayMode;
   TranslationBilingualColor get bilingualColor => _bilingualColor;
   TranslationBilingualStyle get bilingualStyle => _bilingualStyle;
-  TranslationBatchSettings get batchSettings => _batchSettings;
   String get sourceLanguage => _sourceLanguage;
   String get targetLanguage => _targetLanguage;
   InputTranslationMode get inputMode => _inputMode;
@@ -189,7 +209,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   int get revision => _revision;
   List<TranslationProviderConfig> get providers =>
       List.unmodifiable(_providers);
-  TranslationProviderConfig? get activeProvider => _activeProvider;
   TranslationCache get cache =>
       _cache ?? (throw StateError('Translation runtime is not initialized'));
   TranslationCache? get messageMetadataCache => _cache;
@@ -199,20 +218,20 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> waitForInputLanguageSaves() => _inputLanguageSaveTail;
 
-  Future<void> waitForBatchSettingsSaves() => _batchSettingsSaveTail;
-
-  TranslationRoamingConfig get roamingConfig => _roamingConfig;
-
-  bool get canUploadLocalTranslations =>
-      _initialized &&
-      !_disposed &&
-      _enabled &&
-      !_roamingMutationInProgress &&
-      _safetyOperations == 0 &&
-      _roamingConfig.enabled &&
-      !_roamingConfig.readOnly &&
-      _roamingConfig.isValid &&
-      _roamingConfig.supportedOnPlatform;
+  bool canUploadLocalTranslationsTo(String providerId) {
+    final config = _findProvider(providerId)?.cacheConfig;
+    return _initialized &&
+        !_disposed &&
+        _enabled &&
+        !_providerMutationInProgress &&
+        _safetyOperations == 0 &&
+        !_unsafeProviderCredentials.contains(providerId) &&
+        config != null &&
+        config.enabled &&
+        !config.readOnly &&
+        config.isValid &&
+        config.supportedOnPlatform;
+  }
 
   Room? roamingUploadRoom(String userId, String roomId) {
     for (final client in _clients) {
@@ -223,24 +242,26 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     return null;
   }
 
-  Future<TranslationRoamingUploadSession> createRoamingUploadSession() async {
-    await _roamingSaveTail;
-    final snapshotRevision = _roamingRevision;
-    final settings = await readRoamingSettings();
-    if (!canUploadLocalTranslations ||
-        snapshotRevision != _roamingRevision ||
-        !settings.secrets.isValidFor(settings.config)) {
+  Future<TranslationRoamingUploadSession> createRoamingUploadSession({
+    required String providerId,
+  }) async {
+    final config = _findProvider(providerId)?.cacheConfig;
+    if (config == null || !canUploadLocalTranslationsTo(providerId)) {
       throw const TranslationRoamingException(
         TranslationRoamingError.configuration,
       );
     }
-    final roamingRevision = _roamingRevision;
     final runtimeRevision = _revision;
-    final clients = List<Client>.of(_clients);
     bool isCurrent() =>
-        canUploadLocalTranslations &&
-        roamingRevision == _roamingRevision &&
+        canUploadLocalTranslationsTo(providerId) &&
         runtimeRevision == _revision;
+    final secrets = await readCacheSecrets(providerId);
+    if (!isCurrent() || !secrets.isValidFor(config)) {
+      throw const TranslationRoamingException(
+        TranslationRoamingError.configuration,
+      );
+    }
+    final clients = List<Client>.of(_clients);
     bool canAccess(TranslationCacheExportReference reference) => clients.any(
       (client) =>
           _clients.contains(client) &&
@@ -269,7 +290,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         }
         return source;
       },
-      service: _roamingFactory(settings.config, settings.secrets),
+      service: _createRoamingService(config, secrets, providerId: providerId),
       lifecycle: this,
       isCurrent: isCurrent,
       canAccess: canAccess,
@@ -279,83 +300,8 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     return session;
   }
 
-  Future<TranslationRoamingSecrets> readRoamingSecrets() =>
-      _roamingPreferences!.readSecrets();
-
-  Future<({TranslationRoamingConfig config, TranslationRoamingSecrets secrets})>
-  readRoamingSettings() {
-    if (_disposed) {
-      return Future.error(StateError('Translation runtime has been disposed'));
-    }
-    final operation = _roamingSaveTail.then((_) async {
-      if (_disposed) throw StateError('Translation runtime has been disposed');
-      final secrets = await _roamingPreferences!.readSecrets();
-      if (_disposed) throw StateError('Translation runtime has been disposed');
-      return (config: _roamingConfig, secrets: secrets);
-    });
-    // Later writes must wait until both parts of the snapshot have been read.
-    _roamingSaveTail = operation.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
-    return operation;
-  }
-
-  Future<void> saveRoaming(
-    TranslationRoamingConfig config,
-    TranslationRoamingSecrets secrets, {
-    bool Function()? isCurrent,
-  }) => _mutateRoaming(() async {
-    if (isCurrent != null && !isCurrent()) return;
-    if (config.enabled &&
-        (!config.isValid ||
-            !config.supportedOnPlatform ||
-            !secrets.isValidFor(config))) {
-      throw ArgumentError('Invalid translation roaming configuration');
-    }
-    try {
-      await _roamingPreferences!.save(config, secrets);
-      if (!_disposed) _roamingConfig = config;
-    } catch (_) {
-      // A partially saved configuration must never reuse an old connection.
-      if (!_disposed) {
-        _roamingConfig = _roamingConfig.copyWith(enabled: false);
-      }
-      rethrow;
-    }
-  });
-
-  Future<void> setRoamingEnabled(bool enabled) => _mutateRoaming(() async {
-    try {
-      final config = await _roamingPreferences!.saveEnabled(enabled);
-      if (!_disposed) _roamingConfig = config;
-    } catch (_) {
-      if (!_disposed) {
-        _roamingConfig = _roamingConfig.copyWith(enabled: false);
-      }
-      rethrow;
-    }
-  });
-
-  Future<void> _mutateRoaming(Future<void> Function() mutation) {
-    if (_disposed) return Future.value();
-    _roamingPendingMutations++;
-    _roamingMutationInProgress = true;
-    _resetRoaming();
-    final operation = _roamingSaveTail.then((_) async {
-      try {
-        if (!_disposed) await mutation();
-      } finally {
-        _roamingPendingMutations--;
-        _roamingMutationInProgress = _roamingPendingMutations != 0;
-        if (!_disposed && !_roamingMutationInProgress) notifyListeners();
-      }
-    });
-    _roamingSaveTail = operation.catchError((Object _) {});
-    // Publish the queue entry before notifying potentially reentrant listeners.
-    _bumpRevision(clearPending: true, clearStates: false);
-    return operation;
-  }
+  Future<TranslationRoamingSecrets> readCacheSecrets(String providerId) =>
+      preferences.readCacheSecrets(providerId);
 
   Future<void> testRoaming(
     TranslationRoamingConfig config,
@@ -366,7 +312,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         !secrets.isValidFor(config)) {
       throw ArgumentError('Invalid translation roaming configuration');
     }
-    final service = _roamingFactory(config, secrets);
+    final service = _createRoamingService(config, secrets);
     try {
       await service.testConnection();
     } finally {
@@ -374,41 +320,74 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  TranslationRoamingService _createRoamingService(
+    TranslationRoamingConfig config,
+    TranslationRoamingSecrets secrets, {
+    String? providerId,
+  }) =>
+      _roamingFactory?.call(config, secrets) ??
+      TranslationRoamingService(
+        config: config,
+        secrets: secrets,
+        readState: providerId == null
+            ? null
+            : preferences.cacheReadState(providerId),
+      );
+
   void _resetRoaming() {
-    _roamingRevision++;
-    _roamingLoading = null;
-    _roamingService?.dispose();
-    _roamingService = null;
+    _roamingGeneration++;
+    _roamingLoads.clear();
+    for (final service in _roamingServices.values) {
+      service.dispose();
+    }
+    _roamingServices.clear();
   }
 
-  Future<TranslationRoamingService?> _getRoaming() {
+  Future<TranslationRoamingService?> _getRoaming(
+    TranslationProviderConfig provider,
+  ) {
+    final config = provider.cacheConfig;
     if (_disposed ||
         !_enabled ||
-        _roamingMutationInProgress ||
-        !_roamingConfig.enabled ||
-        !_roamingConfig.isValid ||
-        !_roamingConfig.supportedOnPlatform) {
+        _providerMutationInProgress ||
+        !provider.enabled ||
+        !_providerHandlers.containsKey(provider.id) ||
+        config == null ||
+        !config.isValid ||
+        !config.supportedOnPlatform) {
       return Future.value();
     }
-    final existing = _roamingService;
+    final existing = _roamingServices[provider.id];
     if (existing != null) return Future.value(existing);
-    return _roamingLoading ??= _loadRoaming(_roamingRevision);
+    return _roamingLoads.putIfAbsent(
+      provider.id,
+      () => _loadRoaming(provider.id, config, _roamingGeneration),
+    );
   }
 
-  Future<TranslationRoamingService?> _loadRoaming(int revision) async {
+  Future<TranslationRoamingService?> _loadRoaming(
+    String providerId,
+    TranslationRoamingConfig config,
+    int generation,
+  ) async {
     try {
-      final secrets = await readRoamingSecrets();
+      final secrets = await readCacheSecrets(providerId);
       if (_disposed ||
           !_enabled ||
-          revision != _roamingRevision ||
-          !secrets.isValidFor(_roamingConfig)) {
+          _providerMutationInProgress ||
+          generation != _roamingGeneration ||
+          !secrets.isValidFor(config)) {
         return null;
       }
-      return _roamingService = _roamingFactory(_roamingConfig, secrets);
+      return _roamingServices[providerId] = _createRoamingService(
+        config,
+        secrets,
+        providerId: providerId,
+      );
     } catch (_) {
       return null;
     } finally {
-      if (revision == _roamingRevision) _roamingLoading = null;
+      if (generation == _roamingGeneration) _roamingLoads.remove(providerId);
     }
   }
 
@@ -423,21 +402,12 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   }) async {
     if (_initialized) return;
     final preferences = _preferences = TranslationPreferences(store, secrets);
-    final roamingPreferences = _roamingPreferences =
-        TranslationRoamingPreferences(store, secrets);
-    _roamingConfig = roamingPreferences.config;
-    _roamingFactory =
-        roamingFactory ??
-        ((config, roamingSecrets) => TranslationRoamingService(
-          config: config,
-          secrets: roamingSecrets,
-          readState: roamingPreferences.readState,
-        ));
+    _roamingFactory = roamingFactory;
     _afterRoamingFrame = afterRoamingFrame;
     _cache = cache ?? TranslationCache(secrets);
     _apiClient = apiClient ?? TranslationApiClient();
+    await preferences.migrateProviders();
     _providers = preferences.providers;
-    _activeProvider = _findProvider(preferences.selectedProviderId);
     _scope = preferences.scope;
     _skipUnnecessaryTranslation = preferences.skipUnnecessaryTranslation;
     _preferRoomLanguageForSource = preferences.preferRoomLanguageForSource;
@@ -446,9 +416,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     _displayMode = preferences.displayMode;
     _bilingualColor = preferences.bilingualColor;
     _bilingualStyle = preferences.bilingualStyle;
-    _batchSettings = preferences.batchSettings.isValid
-        ? preferences.batchSettings
-        : TranslationBatchSettings.defaults;
     final savedSourceLanguage = preferences.sourceLanguage;
     _sourceLanguage =
         savedSourceLanguage == 'auto' ||
@@ -492,14 +459,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       (_) => _recheckExternalCache(),
     );
     WidgetsBinding.instance.addObserver(this);
-    _batcher = TranslationBatcher(
-      sender: _sendBatch,
-      settings: () => _batchSettings,
-    );
-    _inputBatcher = TranslationBatcher(
-      sender: _sendBatch,
-      settings: () => _batchSettings,
-    );
+    _batcher = _createBatcher(TranslationProviderPurpose.message);
+    _inputBatcher = _createBatcher(TranslationProviderPurpose.input);
+    _refreshProviderHandlers();
     _initialized = true;
   }
 
@@ -870,94 +832,171 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> saveBatchSettings(
-    TranslationBatchSettings value, {
-    bool Function()? isCurrent,
-  }) {
-    if (!value.isValid) {
-      return Future.error(ArgumentError.value(value, 'value'));
-    }
-    final operation = _batchSettingsSaveTail.then((_) async {
-      if (isCurrent != null && !isCurrent()) return;
-      await preferences.saveBatchSettings(value);
-      _batchSettings = value;
-      _batcher?.settingsChanged();
-      _inputBatcher?.settingsChanged();
-      notifyListeners();
-    });
-    _batchSettingsSaveTail = operation.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
-    return operation;
-  }
-
   Future<void> saveProvider(
     TranslationProviderConfig provider, {
     String? apiKey,
+    TranslationRoamingSecrets? cacheSecrets,
+    bool applyBatchSettingsToOthers = false,
   }) async {
-    if (!provider.isValid) throw ArgumentError.value(provider, 'provider');
-    final providers = [..._providers];
-    final index = providers.indexWhere((item) => item.id == provider.id);
-    switch (index) {
-      case -1:
-        providers.add(provider);
-      default:
-        providers[index] = provider;
+    if (!provider.isValid ||
+        (provider.isCache ? apiKey != null : cacheSecrets != null)) {
+      throw ArgumentError('Invalid translation provider configuration');
     }
-    final becomesActive =
-        _activeProvider == null || _activeProvider?.id == provider.id;
-    _beginProviderMutation();
-    _providers = providers;
-    if (becomesActive) _activeProvider = provider;
-    try {
-      await preferences.saveProviders(providers);
-      if (becomesActive) await preferences.selectProvider(provider.id);
-      if (apiKey != null && apiKey.trim().isNotEmpty) {
-        await preferences.writeApiKey(provider.id, apiKey.trim());
-      }
-    } finally {
-      _endProviderMutation();
-    }
+    final previous = _findProvider(provider.id);
+    final config = provider.cacheConfig;
+    final switchedApiType =
+        previous != null && previous.apiType != provider.apiType;
+    final batchSettings = applyBatchSettingsToOthers && !provider.isCache
+        ? provider.batchSettings
+        : null;
+    final updated = [
+      for (final existing in _providers)
+        existing.id == provider.id
+            ? provider
+            : batchSettings == null || existing.isCache
+            ? existing
+            : existing.copyWith(batchSettings: batchSettings),
+      if (previous == null) provider,
+    ];
+    final key = apiKey?.trim();
+    await _saveProviders(
+      updated,
+      legacyBatchSettings: batchSettings,
+      changeCredentials: (rollback) async {
+        if (config != null) {
+          if (config.enabled && config.supportedOnPlatform) {
+            final credentials =
+                cacheSecrets ??
+                (switchedApiType
+                    ? const TranslationRoamingSecrets()
+                    : await readCacheSecrets(provider.id));
+            if (!config.isValid || !credentials.isValidFor(config)) {
+              throw ArgumentError('Invalid translation cache configuration');
+            }
+          }
+          if (cacheSecrets != null ||
+              (previous?.isCache == true && switchedApiType)) {
+            await _changeCacheCredentials(provider.id, cacheSecrets, rollback);
+          }
+          if (previous != null && !previous.isCache) {
+            await _changeProviderKey(provider.id, null, rollback);
+          }
+          return;
+        }
+        if (key != null && key.isNotEmpty) {
+          await _changeProviderKey(provider.id, key, rollback);
+        }
+        if (previous?.isCache == true) {
+          await _changeCacheCredentials(provider.id, null, rollback);
+        }
+      },
+      changedCacheId: provider.isCache || previous?.isCache == true
+          ? provider.id
+          : null,
+      credentialProviderId: provider.id,
+    );
   }
 
   Future<void> deleteProvider(String providerId) async {
+    final provider = _findProvider(providerId);
+    if (provider == null) return;
+    await _saveProviders(
+      _providers.where((provider) => provider.id != providerId).toList(),
+      changeCredentials: (rollback) => provider.isCache
+          ? _changeCacheCredentials(providerId, null, rollback)
+          : _changeProviderKey(providerId, null, rollback),
+      changedCacheId: provider.isCache ? provider.id : null,
+      credentialProviderId: providerId,
+    );
+  }
+
+  Future<void> reorderProviders(List<String> providerIds) async {
+    final byId = {for (final provider in _providers) provider.id: provider};
+    if (providerIds.length != byId.length ||
+        providerIds.toSet().length != byId.length ||
+        !byId.keys.toSet().containsAll(providerIds)) {
+      throw ArgumentError('Provider order does not match saved providers');
+    }
+    await _saveProviders([for (final id in providerIds) byId[id]!]);
+  }
+
+  Future<void> _saveProviders(
+    List<TranslationProviderConfig> updated, {
+    TranslationBatchSettings? legacyBatchSettings,
+    Future<void> Function(List<Future<void> Function()>)? changeCredentials,
+    String? changedCacheId,
+    String? credentialProviderId,
+  }) async {
+    final ordered = [
+      for (final (index, provider) in updated.indexed)
+        provider.copyWith(priority: index),
+    ];
     _beginProviderMutation();
-    final providers = _providers
-        .where((provider) => provider.id != providerId)
-        .toList(growable: false);
-    _providers = providers;
+    final rollback = <Future<void> Function()>[];
     try {
-      await preferences.deleteApiKey(providerId);
-      await preferences.saveProviders(providers);
-      if (_activeProvider?.id == providerId) {
-        TranslationProviderConfig? replacement;
-        for (final candidate in providers) {
-          final key = await preferences.readApiKey(candidate.id);
-          if (key != null && key.trim().isNotEmpty) {
-            replacement = candidate;
-            break;
-          }
-        }
-        _activeProvider = replacement ?? providers.firstOrNull;
-        await preferences.selectProvider(_activeProvider?.id);
+      if (changedCacheId != null) {
+        await preferences.cacheReadState(changedCacheId).reset();
       }
+      await changeCredentials?.call(rollback);
+      await preferences.saveProviders(
+        ordered,
+        legacyBatchSettings: legacyBatchSettings,
+      );
+      _providers = ordered;
+      if (credentialProviderId != null && rollback.isNotEmpty) {
+        _unsafeProviderCredentials.remove(credentialProviderId);
+      }
+    } catch (_) {
+      for (final restore in rollback.reversed) {
+        try {
+          await restore();
+        } catch (error) {
+          if (credentialProviderId != null) {
+            _unsafeProviderCredentials.add(credentialProviderId);
+          }
+          Logs().e(
+            '[Translation] Provider credentials restore failed: ${error.runtimeType}',
+          );
+        }
+      }
+      rethrow;
     } finally {
+      if (!_disposed) _refreshProviderHandlers();
       _endProviderMutation();
     }
   }
 
-  Future<bool> selectProvider(String providerId) async {
-    final provider = _findProvider(providerId);
-    if (provider == null) return false;
-    _beginProviderMutation();
-    _activeProvider = provider;
-    try {
-      await preferences.selectProvider(providerId);
-    } finally {
-      _endProviderMutation();
+  Future<void> _setProviderApiKey(String providerId, String? value) =>
+      value == null
+      ? preferences.deleteApiKey(providerId)
+      : preferences.writeApiKey(providerId, value);
+
+  Future<void> _changeProviderKey(
+    String id,
+    String? value,
+    List<Future<void> Function()> rollback,
+  ) async {
+    final previous = await preferences.readApiKey(id);
+    rollback.add(() => _setProviderApiKey(id, previous));
+    await _setProviderApiKey(id, value);
+  }
+
+  Future<void> _changeCacheCredentials(
+    String id,
+    TranslationRoamingSecrets? value,
+    List<Future<void> Function()> rollback,
+  ) async {
+    final previous = await preferences.readCacheCredentials(id);
+    rollback.add(
+      () => previous == null
+          ? preferences.deleteCacheSecrets(id)
+          : preferences.writeCacheCredentials(id, previous),
+    );
+    if (value == null) {
+      await preferences.deleteCacheSecrets(id);
+      return;
     }
-    return true;
+    await preferences.writeCacheSecrets(id, value);
   }
 
   Future<String?> _readProviderApiKey(
@@ -978,7 +1017,14 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     TranslationProviderConfig provider,
     String apiKey,
   ) async {
+    if (provider.isCache) {
+      throw ArgumentError('A model provider is required');
+    }
     final enteredApiKey = apiKey.trim();
+    if (enteredApiKey.isEmpty &&
+        _unsafeProviderCredentials.contains(provider.id)) {
+      throw TranslationProviderUnavailable();
+    }
     final resolvedApiKey = enteredApiKey.isNotEmpty
         ? enteredApiKey
         : await _readProviderApiKey(provider.id);
@@ -1058,9 +1104,13 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   bool canTranslateInput(Room room) {
-    if (!_enabled ||
+    if (_disposed ||
+        !_enabled ||
         _providerMutationInProgress ||
-        _activeProvider?.isValid != true ||
+        !_providers.any(
+          (provider) =>
+              _canUseProvider(provider, TranslationProviderPurpose.input),
+        ) ||
         _inputMode == InputTranslationMode.disabled) {
       return false;
     }
@@ -1087,47 +1137,37 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   Future<String> translateInputText(Room room, String text) async {
     if (text.trim().isEmpty) throw ArgumentError.value(text, 'text');
     if (!canTranslateInput(room)) {
-      if (_enabled &&
-          !_providerMutationInProgress &&
-          _activeProvider?.isValid != true) {
-        Logs().w('[Translation] No valid provider configured');
-      }
       throw StateError('Input translation is not available in this room');
     }
     if (_skipUnnecessaryTranslation && shouldSkipTranslation(text)) {
       return text;
     }
     final taskRevision = _revision;
-    final provider = _activeProvider!;
     final sourceLanguage = _inputSourceLanguage;
     final targetLanguage = _inputTargetLanguageForRoom(room);
-    bool isValid() => _inputTaskValid(
-      room,
-      taskRevision,
-      provider,
-      sourceLanguage,
-      targetLanguage,
+    bool isValid() =>
+        taskRevision == _revision &&
+        _inputSourceLanguage == sourceLanguage &&
+        _inputTargetLanguageForRoom(room) == targetLanguage &&
+        canTranslateInput(room);
+    final _TranslationRequest request = (
+      purpose: TranslationProviderPurpose.input,
+      roomId: room.id,
+      source: text,
+      sourceLanguage: sourceLanguage,
+      targetLanguage: targetLanguage,
+      revision: taskRevision,
+      isValid: isValid,
+      translationNote: null,
     );
-    final result = await _inputBatcher!.add(
-      TranslationBatchKey(
-        roomId: room.id,
-        providerId: provider.id,
-        protocol: provider.protocol,
-        model: provider.model,
-        reasoningEffort: provider.reasoningEffort,
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-        promptRevision: promptRevision,
-        runtimeRevision: taskRevision,
-      ),
-      TranslationBatchTask(source: text, isValid: isValid),
+    final result = await _requestTranslation(
+      request,
+      mayGenerate: isValid,
+      readCaches: false,
     );
-    if (!isValid()) throw StateError('Input translation task expired');
-    if (result.trim().isEmpty) {
-      Logs().w('[Translation] Input translation returned empty text');
-      throw StateError('Input translation returned empty text');
-    }
-    return result;
+    if (!isValid() || result == null) throw TranslationBatchExpired();
+    _translationCompleted(request, result.text, providerId: result.provider.id);
+    return result.text;
   }
 
   /// Cache display is independent of provider configuration and room auto mode.
@@ -1254,7 +1294,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     final current =
         restored != null &&
             restored.revision == _revision &&
-            restored.roamingRevision == _roamingRevision &&
             restored.order == _requestOrders[contentKey]
         ? restored.result
         : TranslationResultState.idle;
@@ -1463,14 +1502,16 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     final order = (_requestOrders[contentKey] ?? 0) + 1;
     _requestOrders[contentKey] = order;
     if (manual) _manualRequests[contentKey] = order;
-    final operation = _restoreOrTranslate(
-      event,
-      key,
-      cached.ticket!,
-      contentKey,
-      order,
-      manual,
-      force,
+    final operation = Future<String?>.microtask(
+      () => _restoreOrTranslate(
+        event,
+        key,
+        cached.ticket!,
+        contentKey,
+        order,
+        manual,
+        force,
+      ),
     );
     _inFlight[contentKey] = (
       revision: taskRevision,
@@ -1503,59 +1544,117 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     bool force,
   ) async {
     final taskRevision = _revision;
-    final roamingRevision = _roamingRevision;
+    final previous = _states[_stateKey(event)]?.value.translation;
     bool valid() =>
         taskRevision == _revision &&
-        roamingRevision == _roamingRevision &&
         _requestOrders[contentKey] == order &&
-        _displayTaskValid(event, key);
-    if (!force && _roamingConfig.enabled) {
-      final roaming = await _getRoaming();
-      if (!valid()) return null;
-      if (roaming != null) {
-        final restored = await roaming.lookup(
-          source: key.source,
-          targetLanguage: key.targetLanguage,
-        );
-        if (!valid()) return null;
-        if (restored.status == TranslationRoamingLookupStatus.hit &&
-            restored.translation != null) {
-          final result = TranslationResultState.translated(
-            restored.translation!,
-          );
-          _roamingResults[contentKey] = (
-            revision: taskRevision,
-            roamingRevision: roamingRevision,
-            owner: key,
-            order: order,
-            result: result,
-          );
-          _publish(contentKey, result);
-          _saveRoamingAfterFrame(
-            key,
-            ticket,
-            contentKey,
-            _stateKey(event),
-            result,
-            valid,
-          );
-          return restored.translation;
-        }
-      }
+        _displayTaskValid(event, key) &&
+        !_providerMutationInProgress;
+    bool mayGenerate() =>
+        manual ||
+        _manualRequests[contentKey] == order ||
+        shouldAutoTranslate(event);
+    var beganGeneration = false;
+    void startGeneration() {
+      beganGeneration = true;
+      _publish(
+        contentKey,
+        previous == null
+            ? TranslationResultState.loading
+            : TranslationResultState.refreshing(previous),
+      );
     }
-    final requestedManually = manual || _manualRequests[contentKey] == order;
-    if (!valid() || (!requestedManually && !shouldAutoTranslate(event))) {
-      return null;
-    }
-    return _translate(
-      event,
-      key,
-      ticket,
-      contentKey,
-      order,
-      manual: requestedManually,
-      force: force,
+
+    final request = (
+      purpose: TranslationProviderPurpose.message,
+      roomId: key.roomId,
+      source: key.source,
+      sourceLanguage: key.sourceLanguage,
+      targetLanguage: key.targetLanguage,
+      revision: taskRevision,
+      isValid: valid,
+      translationNote: key.messageType == MessageTypes.Emote
+          ? 'Preserve the action semantics.'
+          : null,
     );
+    try {
+      if (!valid()) return null;
+      final skip = _shouldSkipEventTranslation(event, key.source);
+      var writeTicket = ticket;
+      if (force) {
+        startGeneration();
+        writeTicket = await cache.clearForRefresh(key, ticket, isValid: valid);
+        if (!valid()) throw TranslationBatchExpired();
+        _forgetCacheReads(key);
+      }
+      final translated = await _requestTranslation(
+        request,
+        mayGenerate: mayGenerate,
+        readCaches: !force,
+        skipGeneration: skip,
+        onGeneration: force ? null : startGeneration,
+      );
+      if (!valid()) {
+        if (beganGeneration) throw TranslationBatchExpired();
+        return null;
+      }
+      if (translated != null && translated.provider.isCache) {
+        final result = TranslationResultState.translated(translated.text);
+        _roamingResults[contentKey] = (
+          revision: taskRevision,
+          owner: key,
+          order: order,
+          result: result,
+        );
+        _publish(contentKey, result);
+        _saveRoamingAfterFrame(
+          key,
+          writeTicket,
+          contentKey,
+          _stateKey(event),
+          result,
+          valid,
+          onSaved: () => _translationCompleted(
+            request,
+            translated.text,
+            providerId: translated.provider.id,
+            fromCache: true,
+          ),
+        );
+        return translated.text;
+      }
+      if (translated == null) {
+        if (!skip || !mayGenerate()) return null;
+        if (!beganGeneration) startGeneration();
+      }
+      final text = translated?.text ?? key.source;
+      final writeKey = translated == null
+          ? key
+          : _cacheKey(event, key.source, model: translated.provider.model);
+      try {
+        await cache.write(writeKey, text, ticket: writeTicket, isValid: valid);
+      } catch (error) {
+        if (valid() && error is! TranslationCacheWriteInvalidated) {
+          logTranslationCacheFailure('write', error);
+        }
+        rethrow;
+      }
+      if (!valid()) throw TranslationBatchExpired();
+      _forgetCacheReads(writeKey);
+      _publish(contentKey, TranslationResultState.translated(text));
+      _translationCompleted(request, text, providerId: translated?.provider.id);
+      return text;
+    } catch (error) {
+      if (!valid()) {
+        if (beganGeneration) rethrow;
+        return null;
+      }
+      _publish(
+        contentKey,
+        TranslationResultState.failed(error, previous: previous),
+      );
+      rethrow;
+    }
   }
 
   void _saveRoamingAfterFrame(
@@ -1564,13 +1663,23 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     String contentKey,
     String stateKey,
     TranslationResultState result,
-    bool Function() isValid,
-  ) {
+    bool Function() isValid, {
+    VoidCallback? onSaved,
+  }) {
     if (identical(_roamingSaveRequests[stateKey], result)) return;
     _roamingSaveRequests[stateKey] = result;
     void save() {
       if (!isValid()) return;
-      unawaited(_persistRoaming(key, ticket, contentKey, result, isValid));
+      unawaited(
+        _persistRoaming(
+          key,
+          ticket,
+          contentKey,
+          result,
+          isValid,
+          onSaved: onSaved,
+        ),
+      );
     }
 
     final scheduler = _afterRoamingFrame;
@@ -1606,7 +1715,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       restored.result,
       () =>
           restored.revision == _revision &&
-          restored.roamingRevision == _roamingRevision &&
           restored.order == _requestOrders[contentKey] &&
           _displayTaskValid(event, key),
     );
@@ -1617,8 +1725,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     TranslationCacheTicket ticket,
     String contentKey,
     TranslationResultState result,
-    bool Function() isValid,
-  ) async {
+    bool Function() isValid, {
+    VoidCallback? onSaved,
+  }) async {
     try {
       await cache.write(
         key,
@@ -1626,7 +1735,10 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         ticket: ticket,
         isValid: isValid,
       );
-      if (isValid()) _forgetCacheReads(key);
+      if (isValid()) {
+        _forgetCacheReads(key);
+        onSaved?.call();
+      }
     } on TranslationCacheWriteInvalidated {
       // Runtime changes already decide whether visible results should remain.
       // A superseded save must not undo that decision (e.g. auto mode off).
@@ -1662,174 +1774,229 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _uploadRoaming(
-    TranslationCacheKey key,
-    String translation,
-    int roamingRevision,
-    bool Function() isValid,
-  ) async {
-    try {
-      if (!isValid() ||
-          roamingRevision != _roamingRevision ||
-          _roamingConfig.readOnly) {
-        return;
+  void _refreshProviderHandlers() {
+    _providerHandlers.clear();
+    for (final provider in _providers) {
+      if (!provider.enabled ||
+          _unsafeProviderCredentials.contains(provider.id)) {
+        continue;
       }
-      final roaming = await _getRoaming();
-      if (roaming == null ||
-          !isValid() ||
-          roamingRevision != _roamingRevision) {
-        return;
-      }
-      await roaming.upload(
-        source: key.source,
-        targetLanguage: key.targetLanguage,
-        translation: translation,
-        isValid: () => isValid() && roamingRevision == _roamingRevision,
+      _providerHandlers[provider.id] = (
+        request: provider.isCache
+            ? (request) => _requestRoaming(provider, request)
+            : (request) => _requestModel(provider, request),
+        onCompleted: provider.isCache
+            ? (event) => _cacheTranslationCompleted(provider, event)
+            : null,
       );
-    } catch (_) {
-      // Roaming is optional: upload failure cannot fail local translation.
     }
   }
 
-  Future<String> _translate(
-    Event event,
-    TranslationCacheKey key,
-    TranslationCacheTicket ticket,
-    String contentKey,
-    int order, {
-    required bool manual,
-    required bool force,
-  }) async {
-    final taskRevision = _revision;
-    final roamingRevision = _roamingRevision;
-    final provider = _activeProvider;
-    final previous = _states[_stateKey(event)]?.value.translation;
-    bool current() =>
-        taskRevision == _revision &&
-        _requestOrders[contentKey] == order &&
-        _displayTaskValid(event, key) &&
-        (manual || shouldAutoTranslate(event));
-    _publish(
-      contentKey,
-      previous == null
-          ? TranslationResultState.loading
-          : TranslationResultState.refreshing(previous),
+  Future<String?> _requestRoaming(
+    TranslationProviderConfig provider,
+    _TranslationRequest request,
+  ) async {
+    final roaming = await _getRoaming(provider);
+    if (roaming == null || !request.isValid()) return null;
+    final result = await roaming.lookup(
+      source: request.source,
+      targetLanguage: request.targetLanguage,
     );
-    try {
-      var writeTicket = ticket;
-      if (force) {
-        writeTicket = await cache.clearForRefresh(
-          key,
-          ticket,
-          isValid: current,
-        );
-        if (!current()) throw StateError('Translation task expired');
-        _forgetCacheReads(key);
-      }
-      final skip = _shouldSkipEventTranslation(event, key.source);
-      bool valid() =>
-          current() &&
-          (skip ||
-              (!_providerMutationInProgress &&
-                  provider != null &&
-                  _activeProvider != null &&
-                  _sameProviderConfiguration(provider, _activeProvider!)));
-      final result = skip
-          ? key.source
-          : await _requestEventTranslation(key, provider, taskRevision, valid);
-      if (!valid()) throw StateError('Translation task expired');
-      final writeKey = skip
-          ? key
-          : _cacheKey(event, key.source, model: provider!.model);
-      try {
-        await cache.write(
-          writeKey,
-          result,
-          ticket: writeTicket,
-          isValid: valid,
-        );
-      } catch (error) {
-        if (valid() && error is! TranslationCacheWriteInvalidated) {
-          logTranslationCacheFailure('write', error);
-        }
-        rethrow;
-      }
-      if (!valid()) throw StateError('Translation task expired');
-      _forgetCacheReads(writeKey);
-      _publish(contentKey, TranslationResultState.translated(result));
-      unawaited(_uploadRoaming(writeKey, result, roamingRevision, valid));
-      return result;
-    } catch (error) {
-      if (taskRevision == _revision &&
-          _requestOrders[contentKey] == order &&
-          _displayTaskValid(event, key)) {
-        _publish(
-          contentKey,
-          TranslationResultState.failed(error, previous: previous),
-        );
-      }
-      rethrow;
-    }
+    final text = result.translation;
+    return result.status == TranslationRoamingLookupStatus.hit &&
+            text != null &&
+            text.trim().isNotEmpty
+        ? text
+        : null;
   }
 
-  Future<String> _requestEventTranslation(
-    TranslationCacheKey key,
-    TranslationProviderConfig? provider,
-    int taskRevision,
-    bool Function() isValid,
+  Future<String> _requestModel(
+    TranslationProviderConfig provider,
+    _TranslationRequest request,
   ) {
-    if (provider == null || !provider.isValid || !isValid()) {
-      if (!_providerMutationInProgress && provider?.isValid != true) {
-        Logs().w('[Translation] No valid provider configured');
-      }
-      throw StateError('Translation provider unavailable');
-    }
-    return _batcher!.add(
+    final batcher = request.purpose == TranslationProviderPurpose.input
+        ? _inputBatcher!
+        : _batcher!;
+    return batcher.add(
       TranslationBatchKey(
-        roomId: key.roomId,
+        roomId: request.roomId,
         providerId: provider.id,
         protocol: provider.protocol,
         model: provider.model,
         reasoningEffort: provider.reasoningEffort,
-        sourceLanguage: key.sourceLanguage,
-        targetLanguage: key.targetLanguage,
+        sourceLanguage: request.sourceLanguage,
+        targetLanguage: request.targetLanguage,
         promptRevision: promptRevision,
-        runtimeRevision: taskRevision,
+        runtimeRevision: request.revision,
       ),
       TranslationBatchTask(
-        source: key.source,
-        isValid: isValid,
-        translationNote: key.messageType == MessageTypes.Emote
-            ? 'Preserve the action semantics.'
-            : null,
+        source: request.source,
+        isValid: request.isValid,
+        translationNote: request.translationNote,
       ),
     );
   }
 
+  Future<_ProviderTranslation?> _requestTranslation(
+    _TranslationRequest request, {
+    required bool Function() mayGenerate,
+    required bool readCaches,
+    bool skipGeneration = false,
+    VoidCallback? onGeneration,
+  }) async {
+    Object? lastError;
+    StackTrace? lastStack;
+    final providers = _providers;
+    final attempted = <String>{};
+    var beganGeneration = false;
+    while (request.isValid()) {
+      final provider = providers.where((candidate) {
+        if (attempted.contains(candidate.id) ||
+            !_canUseProvider(candidate, request.purpose)) {
+          return false;
+        }
+        return candidate.isCache
+            ? readCaches
+            : !skipGeneration && mayGenerate();
+      }).firstOrNull;
+      if (provider == null) break;
+      attempted.add(provider.id);
+      if (!provider.isCache && !beganGeneration) {
+        beganGeneration = true;
+        onGeneration?.call();
+      }
+      if (!request.isValid()) throw TranslationBatchExpired();
+      try {
+        final result = await _providerHandlers[provider.id]!.request(request);
+        if (!request.isValid()) throw TranslationBatchExpired();
+        if (result != null) return (provider: provider, text: result);
+      } catch (error, stackTrace) {
+        if (!request.isValid()) throw TranslationBatchExpired();
+        if (provider.isCache) {
+          Logs().w('[Translation] Cache lookup failed: ${error.runtimeType}');
+          continue;
+        }
+        if (error is! TranslationProviderUnavailable &&
+            !isTranslationProviderRequestFailure(error)) {
+          rethrow;
+        }
+        if (lastError == null || error is! TranslationProviderUnavailable) {
+          lastError = error;
+          lastStack = stackTrace;
+        }
+      }
+    }
+    if (!request.isValid()) throw TranslationBatchExpired();
+    if (skipGeneration || !mayGenerate()) return null;
+    if (lastError != null) Error.throwWithStackTrace(lastError, lastStack!);
+    Logs().w(
+      '[Translation] No enabled model provider for ${request.purpose.name} translation',
+    );
+    throw StateError('Translation provider unavailable');
+  }
+
+  void _translationCompleted(
+    _TranslationRequest request,
+    String translation, {
+    required String? providerId,
+    bool fromCache = false,
+  }) {
+    if (!request.isValid()) return;
+    final event = (
+      request: request,
+      translation: translation,
+      providerId: providerId,
+      fromCache: fromCache,
+    );
+    for (final handler in _providerHandlers.values) {
+      final callback = handler.onCompleted;
+      if (callback == null) continue;
+      unawaited(
+        Future<void>.microtask(() async {
+          if (!request.isValid()) return;
+          await callback(event);
+        }).catchError((Object error) {
+          if (request.isValid()) {
+            Logs().w(
+              '[Translation] Completion callback failed: ${error.runtimeType}',
+            );
+          }
+        }),
+      );
+    }
+  }
+
+  Future<void> _cacheTranslationCompleted(
+    TranslationProviderConfig provider,
+    _TranslationCompleted event,
+  ) async {
+    final request = event.request;
+    final config = provider.cacheConfig!;
+    if (!provider.supportsPurpose(request.purpose) ||
+        provider.id == event.providerId ||
+        config.readOnly ||
+        !request.isValid()) {
+      return;
+    }
+    final roaming = await _getRoaming(provider);
+    if (roaming == null || !request.isValid()) return;
+    if (event.fromCache) {
+      await roaming.uploadIfAbsent(
+        source: request.source,
+        targetLanguage: request.targetLanguage,
+        translation: event.translation,
+        ttlSeconds: () => config.ttlSeconds,
+        isValid: request.isValid,
+      );
+      return;
+    }
+    await roaming.upload(
+      source: request.source,
+      targetLanguage: request.targetLanguage,
+      translation: event.translation,
+      isValid: request.isValid,
+    );
+  }
+
+  TranslationBatcher _createBatcher(TranslationProviderPurpose purpose) =>
+      TranslationBatcher(
+        sender: (key, messages, isStillValid) =>
+            _sendBatch(purpose, key, messages, isStillValid),
+        settings: (key) =>
+            _findProvider(key.providerId)?.batchSettings ??
+            TranslationBatchSettings.defaults,
+        maxRetries: (key) =>
+            _findProvider(key.providerId)?.maxRetries ??
+            TranslationProviderConfig.defaultMaxRetries,
+      );
+
   Future<Map<String, String>> _sendBatch(
+    TranslationProviderPurpose purpose,
     TranslationBatchKey key,
     Map<String, TranslationRequestMessage> messages,
     bool Function() isStillValid,
   ) async {
     _ensureBatchValid(key, isStillValid);
-    final provider = _activeProvider;
-    if (provider == null || !_providerMatchesBatch(provider, key)) {
-      throw StateError('Translation provider changed');
+    final provider = _findProvider(key.providerId);
+    if (provider == null ||
+        provider.isCache ||
+        !_canUseProvider(provider, purpose)) {
+      throw TranslationBatchExpired();
     }
-    final apiKey = await _readProviderApiKey(
-      provider.id,
-      isStillValid: isStillValid,
-    );
+    final String? apiKey;
+    try {
+      apiKey = await _readProviderApiKey(
+        provider.id,
+        isStillValid: isStillValid,
+      );
+    } catch (_) {
+      _ensureBatchValid(key, isStillValid);
+      throw TranslationProviderUnavailable();
+    }
     _ensureBatchValid(key, isStillValid);
     if (apiKey == null || apiKey.trim().isEmpty) {
-      if (isStillValid()) Logs().w('[Translation] Provider API key missing');
-      throw StateError('Translation provider has no API key');
-    }
-    final currentProvider = _activeProvider;
-    if (currentProvider == null ||
-        !_sameProviderConfiguration(provider, currentProvider) ||
-        !_providerMatchesBatch(currentProvider, key)) {
-      throw StateError('Translation provider changed');
+      Logs().w('[Translation] Provider API key missing');
+      throw TranslationProviderUnavailable();
     }
     return _apiClient!.translate(
       provider: provider,
@@ -2180,20 +2347,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  bool _inputTaskValid(
-    Room room,
-    int taskRevision,
-    TranslationProviderConfig provider,
-    String sourceLanguage,
-    String targetLanguage,
-  ) =>
-      taskRevision == _revision &&
-      _inputSourceLanguage == sourceLanguage &&
-      _inputTargetLanguageForRoom(room) == targetLanguage &&
-      _activeProvider != null &&
-      _sameProviderConfiguration(provider, _activeProvider!) &&
-      canTranslateInput(room);
-
   String? _originalId(Event event) =>
       event.relationshipType == RelationshipTypes.edit
       ? event.relationshipEventId
@@ -2246,25 +2399,29 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         : _inputTargetLanguage;
   }
 
-  TranslationProviderConfig? _findProvider(String? id) {
-    if (_providers.isEmpty) return null;
-    if (id == null) return _providers.first;
-    for (final provider in _providers) {
-      if (provider.id == id) return provider;
-    }
-    return _providers.first;
-  }
+  TranslationProviderConfig? _findProvider(String id) =>
+      _providers.where((provider) => provider.id == id).firstOrNull;
+
+  bool _canUseProvider(
+    TranslationProviderConfig provider,
+    TranslationProviderPurpose purpose,
+  ) =>
+      _providerHandlers.containsKey(provider.id) &&
+      provider.supportsPurpose(purpose);
 
   void _beginProviderMutation() {
+    if (_disposed) throw StateError('Translation runtime has been disposed');
     if (_providerMutationInProgress) {
       throw StateError('Another translation provider update is in progress');
     }
     _providerMutationInProgress = true;
+    _resetRoaming();
     _bumpRevision(clearPending: true, clearStates: false);
   }
 
   void _endProviderMutation() {
     _providerMutationInProgress = false;
+    if (_disposed) return;
     _bumpRevision(clearPending: true, clearStates: false);
   }
 
@@ -2272,33 +2429,14 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     TranslationBatchKey key,
     bool Function() isStillValid,
   ) {
-    if (!_enabled ||
+    if (_disposed ||
+        !_enabled ||
         _providerMutationInProgress ||
         key.runtimeRevision != _revision ||
         !isStillValid()) {
       throw TranslationBatchExpired();
     }
   }
-
-  static bool _providerMatchesBatch(
-    TranslationProviderConfig provider,
-    TranslationBatchKey key,
-  ) =>
-      provider.isValid &&
-      provider.id == key.providerId &&
-      provider.protocol == key.protocol &&
-      provider.model == key.model &&
-      provider.reasoningEffort == key.reasoningEffort;
-
-  static bool _sameProviderConfiguration(
-    TranslationProviderConfig first,
-    TranslationProviderConfig second,
-  ) =>
-      first.id == second.id &&
-      first.requestEndpoint == second.requestEndpoint &&
-      first.protocol == second.protocol &&
-      first.model == second.model &&
-      first.reasoningEffort == second.reasoningEffort;
 
   Future<List<Event>> _localHistory(Room room) => _localHistories.putIfAbsent(
     jsonEncode([room.client.userID, room.id]),
@@ -2407,6 +2545,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
       session.cancel();
     }
     _roamingUploads.clear();
+    _providerHandlers.clear();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_cacheSubscription?.cancel());
     _batcher?.dispose();

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -9,6 +10,8 @@ import 'package:matrix/matrix.dart' show Logs;
 
 import 'translation_diagnostics.dart';
 import 'translation_models.dart';
+
+part 'translation_api_stream.dart';
 
 class TranslationProtocolException implements TranslationDiagnosticException {
   final String message;
@@ -56,7 +59,7 @@ class TranslationApiClient {
     required String sourceLanguage,
     required String targetLanguage,
   }) async {
-    if (!provider.isValid) {
+    if (provider.isCache || !provider.isValid) {
       Logs().w('[Translation] Invalid provider configuration');
       throw ArgumentError.value(provider, 'provider');
     }
@@ -152,30 +155,83 @@ class TranslationApiClient {
         },
       },
     };
-    final requestEndpoint = provider.requestEndpoint;
+    final timeout = _TranslationResponseTimeout(
+      Duration(seconds: provider.responseTimeoutSeconds),
+    );
     final http.Response response;
+    int? streamStatus;
     try {
-      response = await client.post(
-        requestEndpoint,
-        headers: {
-          'authorization': 'Bearer $normalizedApiKey',
-          'x-api-key': normalizedApiKey,
-          if (provider.protocol == TranslationProtocol.anthropicMessages)
-            'anthropic-version': '2026-10-21',
-          if (_isWeb &&
-              provider.protocol == TranslationProtocol.anthropicMessages)
-            'anthropic-dangerous-direct-browser-access': 'true',
-          'content-type': 'application/json',
-        },
-        body: jsonEncode(body),
+      final request =
+          http.AbortableRequest(
+              'POST',
+              provider.requestEndpoint,
+              abortTrigger: timeout.abortTrigger,
+            )
+            ..headers.addAll({
+              'authorization': 'Bearer $normalizedApiKey',
+              'x-api-key': normalizedApiKey,
+              if (provider.protocol == TranslationProtocol.anthropicMessages)
+                'anthropic-version': '2026-10-21',
+              if (_isWeb &&
+                  provider.protocol == TranslationProtocol.anthropicMessages)
+                'anthropic-dangerous-direct-browser-access': 'true',
+              'content-type': 'application/json',
+              if (provider.streamResponses) 'accept': 'text/event-stream',
+            })
+            ..body = jsonEncode({
+              if (provider.streamResponses) 'stream': true,
+              ...body,
+            });
+      if (provider.streamResponses) timeout.reset();
+      final incoming = await timeout.waitFor(client.send(request));
+      final contentType = incoming.headers['content-type'];
+      final isSse =
+          contentType?.split(';').first.trim().toLowerCase() ==
+          'text/event-stream';
+      if (!isSse) timeout.pause();
+      if (isSse && !provider.streamResponses) timeout.reset();
+      final stream = timeout.track(incoming.stream);
+      final succeeded = incoming.statusCode >= 200 && incoming.statusCode < 300;
+      if (isSse && succeeded) {
+        streamStatus = incoming.statusCode;
+        final text = await timeout.waitFor(
+          _readTranslationSse(stream, provider.protocol),
+        );
+        return parseTranslations(text, messages.keys.toSet());
+      }
+      response = await timeout.waitFor(
+        http.Response.fromStream(
+          http.StreamedResponse(
+            stream,
+            incoming.statusCode,
+            request: incoming.request,
+            contentLength: incoming.contentLength,
+            headers: incoming.headers,
+            isRedirect: incoming.isRedirect,
+            persistentConnection: incoming.persistentConnection,
+            reasonPhrase: incoming.reasonPhrase,
+          ),
+        ),
       );
     } catch (error) {
       final details = translationErrorDetails(error, secrets: secrets);
+      if (streamStatus != null && error is FormatException) {
+        logFailure('HTTP $streamStatus\n$details');
+        throw const TranslationProtocolException(
+          'Invalid translation stream encoding or JSON',
+        );
+      }
+      if (streamStatus != null && error is TranslationProtocolException) {
+        logFailure('HTTP $streamStatus\n$details');
+        rethrow;
+      }
       logFailure(details);
       throw TranslationHttpException(
         'Translation provider request failed',
         diagnosticDetails: details,
       );
+    } finally {
+      timeout.close();
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final details = translationHttpResponseDetails(
@@ -329,12 +385,18 @@ class TranslationApiClient {
         throw const TranslationProtocolException('Invalid translation item');
       }
       final id = item['id']! as String;
+      final text = item['text']! as String;
+      if (text.trim().isEmpty) {
+        throw const TranslationProtocolException(
+          'Translation response contains empty text',
+        );
+      }
       if (!expectedIds.contains(id) || result.containsKey(id)) {
         throw const TranslationProtocolException(
           'Duplicate or unexpected translation ID',
         );
       }
-      result[id] = item['text']! as String;
+      result[id] = text;
     }
     if (result.length != expectedIds.length ||
         !result.keys.toSet().containsAll(expectedIds)) {

@@ -1273,12 +1273,15 @@ class ChatController extends State<ChatPageWithRoom>
         .toList(growable: false);
     if (!runtime.enabled || events.isEmpty) return;
     if (!runtime.privacyAccepted) {
+      final l10n = L10n.of(context);
       final result = await showOkCancelAlertDialog(
         context: context,
-        title: L10n.of(context).translation,
-        message: L10n.of(context).translationPrivacyNotice,
-        okLabel: L10n.of(context).ok,
-        cancelLabel: L10n.of(context).cancel,
+        title: l10n.translation,
+        message:
+            '${l10n.translationPrivacyNotice}\n'
+            '${l10n.translationFallbackPrivacyNotice}',
+        okLabel: l10n.ok,
+        cancelLabel: l10n.cancel,
       );
       if (result != OkCancelResult.ok) return;
       await runtime.acceptPrivacyNotice();

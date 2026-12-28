@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart' show Deflate;
 import 'package:crypto/crypto.dart' show sha512;
+import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
 import 'package:fluffychat/utils/translation/translation_roaming.dart';
 import 'package:fluffychat/utils/translation/translation_roaming_store_rest.dart';
@@ -389,41 +390,37 @@ void main() {
     expect(preferences.removals, 1);
   });
 
-  test('only successful settings writes reset the hidden latch', () async {
-    SharedPreferences.setMockInitialValues({_getExDisabledKey: true});
+  test('setting up a second cache does not reset the first latch', () async {
+    SharedPreferences.setMockInitialValues({
+      _getExDisabledKey: true,
+      TranslationRoamingPreferences.configKey: jsonEncode(_config.toJson()),
+    });
     final store = await SharedPreferences.getInstance();
     final secrets = _MemorySecrets();
-    final preferences = TranslationRoamingPreferences(store, secrets);
-    expect(preferences.readState.getExDisabled, isTrue);
-    secrets.failAccess = true;
-    await expectLater(
-      preferences.save(_config, _secrets),
-      throwsA(isA<TranslationRoamingException>()),
+    final preferences = TranslationPreferences(store, secrets);
+    await preferences.migrateProviders();
+    final original = preferences.providers.single;
+    final originalState = preferences.cacheReadState(original.id);
+    expect(originalState.getExDisabled, isTrue);
+
+    final second = TranslationProviderConfig.cache(
+      id: 'second',
+      name: 'Second cache',
+      cacheConfig: _config.copyWith(readOnly: true),
+      priority: 1,
     );
-    expect(preferences.readState.getExDisabled, isTrue);
-    expect(store.getBool(_getExDisabledKey), isTrue);
-    secrets.failAccess = false;
-    await preferences.save(_config.copyWith(readOnly: true), _secrets);
-    expect(preferences.readState.getExDisabled, isFalse);
-    expect(store.containsKey(_getExDisabledKey), isFalse);
-    expect(preferences.config.readOnly, isTrue);
-    final generation = preferences.readState.generation;
+    await preferences.saveProviders([original, second]);
+    final secondState = preferences.cacheReadState(second.id);
+    expect(secondState.getExDisabled, isFalse);
+    final generation = secondState.generation;
     for (var i = 0; i < 10; i++) {
-      await preferences.readState.recordFallback(generation);
+      await secondState.recordFallback(generation);
     }
+    expect(secondState.getExDisabled, isTrue);
+    await secondState.reset();
+    expect(secondState.getExDisabled, isFalse);
+    expect(originalState.getExDisabled, isTrue);
     expect(store.getBool(_getExDisabledKey), isTrue);
-    await preferences.save(preferences.config, _secrets);
-    expect(preferences.readState.getExDisabled, isFalse);
-    for (var i = 0; i < 10; i++) {
-      await preferences.readState.recordFallback(
-        preferences.readState.generation,
-      );
-    }
-    secrets.failAccess = true;
-    await preferences.saveEnabled(false);
-    expect(preferences.readState.getExDisabled, isFalse);
-    expect(store.containsKey(_getExDisabledKey), isFalse);
-    expect(preferences.config.readOnly, isTrue);
   });
 
   test('disposed fallbacks cannot trip the shared latch', () async {
@@ -1208,12 +1205,12 @@ void main() {
   });
 
   test(
-    'the enabled flag preserves configuration and never accesses secrets',
+    'editing a cache enabled flag leaves its credentials in secure storage',
     () async {
       SharedPreferences.setMockInitialValues({});
       final store = await SharedPreferences.getInstance();
       final secrets = _MemorySecrets();
-      final preferences = TranslationRoamingPreferences(store, secrets);
+      final preferences = TranslationPreferences(store, secrets);
       final config = _config.copyWith(
         enabled: true,
         tls: false,
@@ -1222,85 +1219,70 @@ void main() {
         keyPrefix: 'configured-prefix',
         retentionDays: 12,
       );
-      await preferences.save(config, _secrets);
+      final provider = TranslationProviderConfig.cache(
+        id: 'cache',
+        name: 'Cache',
+        cacheConfig: config,
+      );
+      await preferences.writeCacheSecrets(provider.id, _secrets);
+      await preferences.saveProviders([provider]);
       final savedSecrets = Map<String, String>.of(secrets.values);
       final reads = secrets.reads;
       secrets.failAccess = true;
 
-      await preferences.saveEnabled(false);
+      await preferences.saveProviders([provider.copyWith(enabled: false)]);
       expect(
-        preferences.config.toJson(),
+        preferences.providers.single.cacheConfig!.toJson(),
         config.copyWith(enabled: false).toJson(),
       );
-      await preferences.saveEnabled(true);
-      expect(preferences.config.toJson(), config.toJson());
+      await preferences.saveProviders([provider]);
+      expect(
+        preferences.providers.single.cacheConfig!.toJson(),
+        config.toJson(),
+      );
       expect(secrets.values, savedSecrets);
       expect(secrets.reads, reads);
-
-      await store.setString(
-        TranslationRoamingPreferences.configKey,
-        jsonEncode(
-          config
-              .copyWith(endpoint: 'https://user:password@example.test')
-              .toJson(),
-        ),
-      );
-      await expectLater(
-        preferences.saveEnabled(false),
-        throwsA(isA<TranslationRoamingException>()),
-      );
     },
   );
 
-  test(
-    'preferences keep credentials out of ordinary storage and read lazily',
-    () async {
-      SharedPreferences.setMockInitialValues({});
-      final store = await SharedPreferences.getInstance();
-      final secrets = _MemorySecrets();
-      final preferences = TranslationRoamingPreferences(store, secrets);
-      expect(preferences.config.enabled, isFalse);
-      expect(preferences.config.keyPrefix, 'fluffy:trans');
-      expect(TranslationRoamingConfig.fromJson({}).keyPrefix, 'fluffy:trans');
-      for (final prefix in ['fluffychat:translation', 'custom-prefix']) {
-        await store.setString(
-          TranslationRoamingPreferences.configKey,
-          jsonEncode(_config.copyWith(keyPrefix: prefix).toJson()),
-        );
-        expect(preferences.config.keyPrefix, prefix);
-      }
-      expect(secrets.reads, 0);
-      await preferences.save(_config, _secrets);
-      final encoded = store.getString(TranslationRoamingPreferences.configKey)!;
-      expect(encoded, isNot(contains(_psk)));
-      expect(encoded, isNot(contains(_secrets.redisPassword)));
-      expect(encoded, isNot(contains(_secrets.restToken)));
-      expect((await preferences.readSecrets()).preSharedKey, _psk);
-      expect(
-        _secrets.copyWith(redisPassword: _psk).isValidFor(_config),
-        isFalse,
-      );
-      await preferences.save(
-        const TranslationRoamingConfig(),
-        const TranslationRoamingSecrets(),
-      );
-      expect(preferences.config.enabled, isFalse);
-      await expectLater(
-        preferences.save(
-          const TranslationRoamingConfig(
-            endpoint:
-                'https://user:password@redis.example.invalid?token=secret',
+  test('cache provider reads metadata and credentials independently', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final secrets = _MemorySecrets();
+    final preferences = TranslationPreferences(store, secrets);
+    expect(preferences.providers, isEmpty);
+    expect(TranslationRoamingConfig.fromJson({}).keyPrefix, 'fluffy:trans');
+    for (final prefix in ['fluffychat:translation', 'custom-prefix']) {
+      await preferences.saveProviders([
+        TranslationProviderConfig.cache(
+          id: 'cache',
+          name: 'Cache',
+          cacheConfig: _config.copyWith(keyPrefix: prefix),
+        ),
+      ]);
+      expect(preferences.providers.single.cacheConfig!.keyPrefix, prefix);
+    }
+    expect(secrets.reads, 0);
+    await preferences.writeCacheSecrets('cache', _secrets);
+    expect((await preferences.readCacheSecrets('cache')).preSharedKey, _psk);
+    expect(store.getKeys(), {'chat.fluffy.translation.providers'});
+    expect(secrets.reads, 1);
+    expect(_secrets.copyWith(redisPassword: _psk).isValidFor(_config), isFalse);
+    await expectLater(
+      preferences.saveProviders([
+        const TranslationProviderConfig.cache(
+          id: 'unsafe',
+          name: 'Unsafe cache',
+          cacheConfig: TranslationRoamingConfig(
+            endpoint: 'https://user:password@example.test',
           ),
-          const TranslationRoamingSecrets(),
+          enabled: false,
         ),
-        throwsA(isA<TranslationRoamingException>()),
-      );
-      expect(
-        store.getString(TranslationRoamingPreferences.configKey),
-        isNot(contains('password')),
-      );
-    },
-  );
+      ]),
+      throwsArgumentError,
+    );
+    expect(preferences.providers.single.id, 'cache');
+  });
 }
 
 String _encode(List<int> bytes) => base64UrlEncode(bytes).replaceAll('=', '');

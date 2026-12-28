@@ -5,11 +5,15 @@
 import 'dart:convert';
 
 import 'package:fluffychat/utils/legacy_migration.dart';
+import 'package:fluffychat/utils/legacy_migration_lock.dart';
 import 'package:fluffychat/utils/secure_storage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:matrix/matrix.dart' show Logs;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'translation_models.dart';
+import 'translation_roaming_models.dart';
+import 'translation_roaming_preferences.dart';
 
 abstract interface class TranslationSecretStore {
   Future<String?> read(String key);
@@ -42,6 +46,10 @@ class SecureTranslationSecretStore implements TranslationSecretStore {
 }
 
 class TranslationPreferences {
+  static const legacyRoamingProviderId = 'legacy-roaming';
+  static const _legacyRoamingMigrated =
+      'chat.fluffy.translation.roaming.provider_migrated';
+
   static const _enabledKey = 'chat.fluffy.translation.enabled';
   static const _skipUnnecessaryTranslationKey =
       'chat.fluffy.translation.skip_unnecessary';
@@ -77,9 +85,12 @@ class TranslationPreferences {
       'chat.fluffy.translation.batch.max_characters';
   static const _retryKey = 'chat.fluffy.translation.batch.structure_retries';
   static const _apiKeyPrefix = 'chat.fluffy.translation.provider_api_key.';
+  static const _cacheCredentialsPrefix =
+      'chat.fluffy.translation.provider_cache_secrets.';
 
   final SharedPreferences store;
   final TranslationSecretStore secrets;
+  final _cacheReadStates = <String, TranslationRoamingReadState>{};
 
   TranslationPreferences(this.store, this.secrets);
 
@@ -216,24 +227,208 @@ class TranslationPreferences {
     InputTranslationSendMode.shortOriginalLongTranslated,
   );
   bool get privacyAccepted => store.getBool(_privacyAcceptedKey) ?? false;
-  String? get selectedProviderId => store.getString(_selectedProviderKey);
-  List<TranslationProviderConfig> get providers =>
-      TranslationProviderConfig.decodeList(store.getString(_providersKey));
 
-  TranslationBatchSettings get batchSettings => TranslationBatchSettings(
-    mergeWindowMs:
-        store.getInt(_mergeWindowKey) ??
-        TranslationBatchSettings.defaults.mergeWindowMs,
-    maxMessages:
-        store.getInt(_maxMessagesKey) ??
-        TranslationBatchSettings.defaults.maxMessages,
-    maxCharacters:
-        store.getInt(_maxCharactersKey) ??
-        TranslationBatchSettings.defaults.maxCharacters,
-    malformedResponseRetries:
-        store.getInt(_retryKey) ??
-        TranslationBatchSettings.defaults.malformedResponseRetries,
-  );
+  List<TranslationProviderConfig> get providers {
+    final decoded = TranslationProviderConfig.decodeList(_storedProviders);
+    final ordered = decoded.indexed.toList()
+      ..sort((a, b) {
+        final priority = a.$2.priority.compareTo(b.$2.priority);
+        return priority != 0 ? priority : a.$1.compareTo(b.$1);
+      });
+    return ordered.map((entry) => entry.$2).toList(growable: false);
+  }
+
+  TranslationBatchSettings get legacyBatchSettings =>
+      TranslationBatchSettings.fromJson({
+        'merge_ms': store.get(_mergeWindowKey),
+        'max_messages': store.get(_maxMessagesKey),
+        'max_characters': store.get(_maxCharactersKey),
+      });
+
+  Future<void> migrateProviders() async {
+    if (!store.containsKey(_retryKey) &&
+        !_providerRows.any(_isLegacyProvider) &&
+        !_hasLegacyRoaming) {
+      return;
+    }
+    await coordinateLegacyMigration(() async {
+      await store.reload();
+      await _migrateLegacyProviders();
+      if (_hasLegacyRoaming) {
+        try {
+          await _migrateLegacyRoaming();
+        } catch (error) {
+          Logs().w(
+            '[Translation] Unable to migrate legacy cache provider: '
+            '${error.runtimeType}',
+          );
+        }
+      }
+      if (store.containsKey(_retryKey)) {
+        try {
+          await _saveProviderSettings({_retryKey: null});
+        } catch (error) {
+          Logs().w(
+            '[Translation] Unable to remove legacy retry setting',
+            error,
+          );
+        }
+      }
+    });
+  }
+
+  Future<void> _migrateLegacyProviders() async {
+    final legacyRows = <(Map<String, Object?>, TranslationProviderConfig)>[];
+    final currentRows = <Object?>[];
+    var firstLegacyPriority = 0;
+    for (final row in _providerRows) {
+      final provider = TranslationProviderConfig.tryFromJson(row);
+      if (row is Map<String, Object?> &&
+          !row.containsKey('priority') &&
+          provider != null &&
+          !provider.isCache) {
+        legacyRows.add((row, provider));
+        continue;
+      }
+      currentRows.add(row);
+      if (provider != null && provider.priority >= firstLegacyPriority) {
+        firstLegacyPriority = provider.priority + 1;
+      }
+    }
+    if (legacyRows.isEmpty) return;
+
+    final selectedId = store.get(_selectedProviderKey);
+    final selected = legacyRows.indexWhere((row) => row.$2.id == selectedId);
+    if (selected > 0) legacyRows.insert(0, legacyRows.removeAt(selected));
+    final batchSettings = legacyBatchSettings;
+    final updated = [
+      ...currentRows,
+      for (final (index, row) in legacyRows.indexed)
+        {
+          ...row.$1,
+          ...row.$2
+              .copyWith(
+                batchSettings: batchSettings,
+                maxRetries: TranslationProviderConfig.defaultMaxRetries,
+                priority: firstLegacyPriority + index,
+                purpose: TranslationProviderPurpose.all,
+                enabled: firstLegacyPriority == 0 && index == 0,
+                streamResponses:
+                    TranslationProviderConfig.defaultStreamResponses,
+                responseTimeoutSeconds:
+                    TranslationProviderConfig.defaultResponseTimeoutSeconds,
+              )
+              .toJson(),
+        },
+    ];
+    await _saveProviderSettings({_providersKey: jsonEncode(updated)});
+  }
+
+  String? get _storedProviders => switch (store.get(_providersKey)) {
+    final String value => value,
+    _ => null,
+  };
+
+  List<Object?> get _providerRows => _tryReadProviderRows() ?? const [];
+
+  List<Object?>? _tryReadProviderRows() {
+    final stored = _storedProviders;
+    if (stored == null) {
+      return store.containsKey(_providersKey) ? null : const [];
+    }
+    try {
+      final rows = jsonDecode(stored);
+      return rows is List<Object?> ? rows : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static bool _isLegacyProvider(Object? row) =>
+      row is Map<String, Object?> &&
+      !row.containsKey('priority') &&
+      TranslationProviderConfig.tryFromJson(row)?.isCache == false;
+
+  bool get _hasLegacyRoaming =>
+      store.containsKey(TranslationRoamingPreferences.configKey) &&
+      store.get(_legacyRoamingMigrated) != true;
+
+  Future<void> _migrateLegacyRoaming() async {
+    final old = TranslationRoamingPreferences.readLegacyConfig(store);
+    if (old == null || !old.hasSafeEndpoint) return;
+
+    final rows = _tryReadProviderRows();
+    if (rows == null) return;
+    if (rows.any(_isMigratedCacheRow)) {
+      await _saveProviderSettings({_legacyRoamingMigrated: true});
+      return;
+    }
+
+    final credentials = await secrets.read(
+      TranslationRoamingPreferences.secretsKey,
+    );
+    final provider = TranslationProviderConfig.cache(
+      id: legacyRoamingProviderId,
+      name: switch (old.type) {
+        TranslationRoamingType.redis => 'Redis',
+        TranslationRoamingType.upstash => 'Upstash',
+      },
+      cacheConfig: old,
+      enabled: old.enabled,
+    );
+    final orderedRows = rows.indexed.toList()
+      ..sort((a, b) {
+        final priority = _storedPriority(a.$2).compareTo(_storedPriority(b.$2));
+        return priority != 0 ? priority : a.$1.compareTo(b.$1);
+      });
+    final updated = [
+      provider.toJson(),
+      for (final (index, entry) in orderedRows.indexed)
+        switch (entry.$2) {
+          final Map<String, Object?> row
+              when TranslationProviderConfig.tryFromJson(row) != null =>
+            {...row, 'priority': index + 1},
+          final row => row,
+        },
+    ];
+    final disabledKey = TranslationRoamingReadState.disabledKeyForProvider(
+      legacyRoamingProviderId,
+    );
+    final previousCredentials = credentials == null
+        ? null
+        : await readCacheCredentials(legacyRoamingProviderId);
+    var credentialsChanged = false;
+    try {
+      if (credentials != null && credentials != previousCredentials) {
+        credentialsChanged = true;
+        await writeCacheCredentials(legacyRoamingProviderId, credentials);
+      }
+      await _saveProviderSettings({
+        if (store.get(TranslationRoamingReadState.legacyDisabledKey) == true)
+          disabledKey: true,
+        _providersKey: jsonEncode(updated),
+        _legacyRoamingMigrated: true,
+      });
+    } catch (_) {
+      if (credentialsChanged && !_providerRows.any(_isMigratedCacheRow)) {
+        await (previousCredentials == null
+            ? deleteCacheSecrets(legacyRoamingProviderId)
+            : writeCacheCredentials(
+                legacyRoamingProviderId,
+                previousCredentials,
+              ));
+      }
+      rethrow;
+    }
+  }
+
+  static bool _isMigratedCacheRow(Object? row) =>
+      row is Map<String, Object?> && row['id'] == legacyRoamingProviderId;
+
+  static int _storedPriority(Object? row) => switch (row) {
+    {'priority': final int priority} when priority >= 0 => priority,
+    _ => 0,
+  };
 
   bool? roomTranslationOverride(String userId, String roomId) =>
       store.getBool(_roomKey(userId, roomId));
@@ -282,11 +477,65 @@ class TranslationPreferences {
       store.setString(_inputSendModeKey, value.name);
   Future<void> acceptPrivacyNotice() =>
       store.setBool(_privacyAcceptedKey, true);
-  Future<void> selectProvider(String? id) => id == null
-      ? store.remove(_selectedProviderKey)
-      : store.setString(_selectedProviderKey, id);
-  Future<void> saveProviders(List<TranslationProviderConfig> value) => store
-      .setString(_providersKey, TranslationProviderConfig.encodeList(value));
+  Future<void> saveProviders(
+    List<TranslationProviderConfig> value, {
+    TranslationBatchSettings? legacyBatchSettings,
+  }) async {
+    if (value.any((provider) => !provider.isValid)) {
+      throw ArgumentError('Invalid translation provider settings');
+    }
+    if (legacyBatchSettings != null && !legacyBatchSettings.isValid) {
+      throw ArgumentError.value(legacyBatchSettings, 'legacyBatchSettings');
+    }
+    await _saveProviderSettings({
+      if (legacyBatchSettings != null) ...{
+        _mergeWindowKey: legacyBatchSettings.mergeWindowMs,
+        _maxMessagesKey: legacyBatchSettings.maxMessages,
+        _maxCharactersKey: legacyBatchSettings.maxCharacters,
+      },
+      _providersKey: TranslationProviderConfig.encodeList(value),
+    });
+  }
+
+  Future<void> _saveProviderSettings(Map<String, Object?> updates) async {
+    final previous = <String, Object?>{};
+    try {
+      for (final entry in updates.entries) {
+        final value = store.get(entry.key);
+        if (value == entry.value) continue;
+        previous[entry.key] = value;
+        await _writeProviderSetting(entry.key, entry.value);
+      }
+    } catch (error, stackTrace) {
+      var restored = true;
+      for (final entry in previous.entries.toList().reversed) {
+        try {
+          await _writeProviderSetting(entry.key, entry.value);
+        } catch (_) {
+          restored = false;
+        }
+      }
+      if (!restored) {
+        await store.reload();
+        throw StateError('Unable to restore translation provider settings');
+      }
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
+
+  Future<void> _writeProviderSetting(String key, Object? value) async {
+    final saved = await switch (value) {
+      null => store.remove(key),
+      final String value => store.setString(key, value),
+      final int value => store.setInt(key, value),
+      final bool value => store.setBool(key, value),
+      final double value => store.setDouble(key, value),
+      final List<String> value => store.setStringList(key, value),
+      _ => throw ArgumentError.value(value, 'value'),
+    };
+    if (!saved) throw StateError('Unable to save translation setting $key');
+  }
+
   Future<void> setRoomSelected(String userId, String roomId, bool value) =>
       store.setBool(_roomKey(userId, roomId), value);
 
@@ -303,22 +552,50 @@ class TranslationPreferences {
       ? store.remove(_roomLanguageKey(userId, roomId))
       : store.setString(_roomLanguageKey(userId, roomId), value.trim());
 
-  Future<void> saveBatchSettings(TranslationBatchSettings value) async {
-    if (!value.isValid) throw ArgumentError.value(value, 'value');
-    await Future.wait([
-      store.setInt(_mergeWindowKey, value.mergeWindowMs),
-      store.setInt(_maxMessagesKey, value.maxMessages),
-      store.setInt(_maxCharactersKey, value.maxCharacters),
-      store.setInt(_retryKey, value.malformedResponseRetries),
-    ]);
-  }
-
   Future<String?> readApiKey(String providerId) =>
       secrets.read('$_apiKeyPrefix$providerId');
   Future<void> writeApiKey(String providerId, String value) =>
       secrets.write('$_apiKeyPrefix$providerId', value);
   Future<void> deleteApiKey(String providerId) =>
       secrets.delete('$_apiKeyPrefix$providerId');
+
+  Future<String?> readCacheCredentials(String providerId) =>
+      secrets.read('$_cacheCredentialsPrefix$providerId');
+
+  Future<void> writeCacheCredentials(String providerId, String value) =>
+      secrets.write('$_cacheCredentialsPrefix$providerId', value);
+
+  Future<TranslationRoamingSecrets> readCacheSecrets(String providerId) async {
+    try {
+      return TranslationRoamingPreferences.decodeSecrets(
+        await readCacheCredentials(providerId),
+      );
+    } catch (_) {
+      throw const TranslationRoamingException(
+        TranslationRoamingError.configuration,
+      );
+    }
+  }
+
+  Future<void> writeCacheSecrets(
+    String providerId,
+    TranslationRoamingSecrets value,
+  ) => writeCacheCredentials(
+    providerId,
+    TranslationRoamingPreferences.encodeSecrets(value),
+  );
+
+  Future<void> deleteCacheSecrets(String providerId) =>
+      secrets.delete('$_cacheCredentialsPrefix$providerId');
+
+  TranslationRoamingReadState cacheReadState(String providerId) =>
+      _cacheReadStates.putIfAbsent(
+        providerId,
+        () => TranslationRoamingReadState(
+          store,
+          TranslationRoamingReadState.disabledKeyForProvider(providerId),
+        ),
+      );
 
   static T _enumValue<T extends Enum>(
     List<T> values,

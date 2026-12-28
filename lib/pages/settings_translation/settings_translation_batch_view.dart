@@ -3,11 +3,106 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/widgets/layouts/settings_spacing.dart';
+import 'package:fluffychat/widgets/settings_checkbox_list_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'settings_translation_details.dart';
-import 'translation_settings_layout.dart';
+typedef TranslationBatchDraft = ({
+  TranslationBatchSettings settings,
+  bool applyToOthers,
+});
+
+class SettingsTranslationBatch extends StatefulWidget {
+  final TranslationBatchSettings settings;
+  final bool applyToOthers;
+
+  const SettingsTranslationBatch({
+    super.key,
+    required this.settings,
+    required this.applyToOthers,
+  });
+
+  @override
+  State<SettingsTranslationBatch> createState() =>
+      SettingsTranslationBatchController();
+}
+
+class SettingsTranslationBatchController
+    extends State<SettingsTranslationBatch> {
+  late final TextEditingController mergeWindow;
+  late final TextEditingController maxMessages;
+  late final TextEditingController maxCharacters;
+  late bool applyToOthers;
+
+  @override
+  void initState() {
+    super.initState();
+    final settings = widget.settings;
+    mergeWindow = TextEditingController(
+      text: settings.mergeWindowMs.toString(),
+    );
+    maxMessages = TextEditingController(text: settings.maxMessages.toString());
+    maxCharacters = TextEditingController(
+      text: settings.maxCharacters.toString(),
+    );
+    applyToOthers = widget.applyToOthers;
+  }
+
+  @override
+  void dispose() {
+    mergeWindow.dispose();
+    maxMessages.dispose();
+    maxCharacters.dispose();
+    super.dispose();
+  }
+
+  TranslationBatchSettings get _settings => TranslationBatchSettings(
+    mergeWindowMs: _parseNumber(mergeWindow),
+    maxMessages: _parseNumber(maxMessages),
+    maxCharacters: _parseNumber(maxCharacters),
+  );
+
+  static int _parseNumber(TextEditingController field) =>
+      int.tryParse(field.text.trim()) ?? -1;
+
+  bool get canApply => _settings.isValid;
+
+  bool numberValid(TextEditingController field, int min, int max) {
+    final value = _parseNumber(field);
+    return value >= min && value <= max;
+  }
+
+  void settingsChanged() => setState(() {});
+
+  void changeNumber(
+    TextEditingController field,
+    int delta, {
+    required int min,
+    required int max,
+  }) {
+    final parsed = int.tryParse(field.text.trim()) ?? min;
+    field.text = (parsed + delta).clamp(min, max).toString();
+    settingsChanged();
+  }
+
+  void changeApplyToOthers(bool? value) =>
+      setState(() => applyToOthers = value ?? false);
+
+  void cancel() => Navigator.of(context).pop();
+
+  void apply() {
+    final settings = _settings;
+    if (!settings.isValid) return;
+    Navigator.of(context).pop<TranslationBatchDraft>((
+      settings: settings,
+      applyToOthers: applyToOthers,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingsTranslationBatchView(this);
+}
 
 class SettingsTranslationBatchView extends StatelessWidget {
   final SettingsTranslationBatchController controller;
@@ -17,151 +112,126 @@ class SettingsTranslationBatchView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
-    return AnimatedBuilder(
-      animation: controller.runtime,
-      builder: (context, _) => TranslationSettingsScaffold(
-        title: l10n.batchTranslation,
-        onBack: controller.back,
-        children: switch ((controller.runtime.enabled, controller.loading)) {
-          (false, _) => [
-            ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: Text(l10n.translationDisabledGlobally),
-            ),
-          ],
-          (true, true) => [
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: SettingsSpacing.inset),
-              child: LinearProgressIndicator(),
-            ),
-          ],
-          (true, false) => [
-            TranslationSettingsLayout(
-              children: [
-                _NumberSetting(
-                  controller: controller.mergeWindow,
-                  valid: controller.numberValid(
-                    controller.mergeWindow,
-                    0,
-                    2000,
-                  ),
-                  label: l10n.translationMergeWait,
-                  min: 0,
-                  max: 2000,
-                  suffix: 'ms',
-                  onChanged: controller.settingsChanged,
-                  onStep: (delta) => controller.changeNumber(
-                    controller.mergeWindow,
-                    delta,
-                    min: 0,
-                    max: 2000,
-                  ),
-                ),
-                _NumberSetting(
-                  controller: controller.maxMessages,
-                  valid: controller.numberValid(controller.maxMessages, 1, 50),
-                  label: l10n.translationMaxMessages,
-                  min: 1,
-                  max: 50,
-                  onChanged: controller.settingsChanged,
-                  onStep: (delta) => controller.changeNumber(
-                    controller.maxMessages,
-                    delta,
-                    min: 1,
-                    max: 50,
-                  ),
-                ),
-                _NumberSetting(
-                  controller: controller.maxCharacters,
-                  valid: controller.numberValid(
-                    controller.maxCharacters,
-                    100,
-                    20000,
-                  ),
-                  label: l10n.translationMaxCharacters,
-                  min: 100,
-                  max: 20000,
-                  step: 100,
-                  onChanged: controller.settingsChanged,
-                  onStep: (delta) => controller.changeNumber(
-                    controller.maxCharacters,
-                    delta,
-                    min: 100,
-                    max: 20000,
-                  ),
-                ),
-                _NumberSetting(
-                  controller: controller.retries,
-                  valid: controller.numberValid(controller.retries, 0, 3),
-                  label: l10n.translationStructureRetries,
-                  min: 0,
-                  max: 3,
-                  onChanged: controller.settingsChanged,
-                  onStep: (delta) => controller.changeNumber(
-                    controller.retries,
-                    delta,
-                    min: 0,
-                    max: 3,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        },
+    return AlertDialog(
+      title: Text(l10n.batchTranslation),
+      scrollable: true,
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(
+        SettingsSpacing.inset,
+        SettingsSpacing.field,
+        SettingsSpacing.inset,
+        SettingsSpacing.related,
       ),
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: SettingsSpacing.field,
+          children: [
+            _NumberSetting(
+              controller: controller.mergeWindow,
+              label: l10n.translationMergeWait,
+              min: TranslationBatchSettings.minMergeWindowMs,
+              max: TranslationBatchSettings.maxMergeWindowMs,
+              suffix: 'ms',
+              settingsController: controller,
+            ),
+            _NumberSetting(
+              controller: controller.maxMessages,
+              label: l10n.translationMaxMessages,
+              min: TranslationBatchSettings.minMessages,
+              max: TranslationBatchSettings.maxMessagesPerBatch,
+              settingsController: controller,
+            ),
+            _NumberSetting(
+              controller: controller.maxCharacters,
+              label: l10n.translationMaxCharacters,
+              min: TranslationBatchSettings.minCharacters,
+              max: TranslationBatchSettings.maxCharactersPerBatch,
+              step: 100,
+              settingsController: controller,
+            ),
+            SettingsCheckboxListTile(
+              value: controller.applyToOthers,
+              title: Text(l10n.translationApplyBatchToOthers),
+              onChanged: controller.changeApplyToOthers,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: controller.cancel, child: Text(l10n.cancel)),
+        FilledButton(
+          onPressed: controller.canApply ? controller.apply : null,
+          child: Text(l10n.ok),
+        ),
+      ],
     );
   }
 }
 
 class _NumberSetting extends StatelessWidget {
   final TextEditingController controller;
+  final SettingsTranslationBatchController settingsController;
   final String label;
   final int min;
-  final bool valid;
   final int max;
   final int step;
   final String? suffix;
-  final VoidCallback onChanged;
-  final ValueChanged<int> onStep;
 
   const _NumberSetting({
     required this.controller,
+    required this.settingsController,
     required this.label,
     required this.min,
-    required this.valid,
     required this.max,
     this.step = 1,
     this.suffix,
-    required this.onChanged,
-    required this.onStep,
   });
 
   @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller,
-    keyboardType: TextInputType.number,
-    decoration: InputDecoration(
-      labelText: label,
-      helperText: '$min-$max',
-      suffixText: suffix,
-      errorText: valid ? null : L10n.of(context).invalidInput,
-      suffixIconConstraints: const BoxConstraints(minWidth: 96, minHeight: 48),
-      suffixIcon: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.remove),
-            tooltip: L10n.of(context).decrease,
-            onPressed: () => onStep(-step),
-          ),
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: L10n.of(context).increase,
-            onPressed: () => onStep(step),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    return TextField(
+      controller: controller,
+      keyboardType: TextInputType.number,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: '$min–$max',
+        suffixText: suffix,
+        errorText: settingsController.numberValid(controller, min, max)
+            ? null
+            : l10n.invalidInput,
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 96,
+          minHeight: 48,
+        ),
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.remove),
+              tooltip: l10n.decrease,
+              onPressed: () => settingsController.changeNumber(
+                controller,
+                -step,
+                min: min,
+                max: max,
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.add),
+              tooltip: l10n.increase,
+              onPressed: () => settingsController.changeNumber(
+                controller,
+                step,
+                min: min,
+                max: max,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-    onChanged: (_) => onChanged(),
-  );
+      onChanged: (_) => settingsController.settingsChanged(),
+    );
+  }
 }

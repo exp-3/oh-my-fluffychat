@@ -6,7 +6,6 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/translation/translation_languages.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
-import 'package:fluffychat/utils/translation/translation_roaming_models.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/layouts/settings_spacing.dart';
 import 'package:fluffychat/widgets/settings_checkbox_list_tile.dart';
@@ -52,7 +51,10 @@ class SettingsTranslationView extends StatelessWidget {
                 SwitchListTile.adaptive(
                   secondary: const Icon(Icons.translate_outlined),
                   title: Text(l10n.enableTranslation),
-                  subtitle: Text(l10n.translationPrivacyNotice),
+                  subtitle: Text(
+                    '${l10n.translationPrivacyNotice} '
+                    '${l10n.translationFallbackPrivacyNotice}',
+                  ),
                   value: enabled,
                   onChanged: controller.toggleEnabled,
                 ),
@@ -67,33 +69,11 @@ class SettingsTranslationView extends StatelessWidget {
                         : controller.changeSkipUnnecessaryTranslation,
                   ),
                 const SizedBox(height: SettingsSpacing.section),
-                _SectionTitle(l10n.translationProviders),
-                for (final provider in runtime.providers)
-                  ListTile(
-                    onTap: () => controller.selectProvider(provider.id),
-                    leading: Icon(
-                      runtime.activeProvider?.id == provider.id
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                    ),
-                    title: Text(provider.name),
-                    subtitle: Text(provider.model),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.edit_outlined),
-                      tooltip: l10n.edit,
-                      onPressed: () => controller.openProvider(provider.id),
-                    ),
-                  ),
-                if (runtime.providers.isEmpty)
-                  ListTile(
-                    leading: const Icon(Icons.info_outline),
-                    title: Text(l10n.noTranslationProviders),
-                  ),
                 ListTile(
-                  leading: const Icon(Icons.add),
-                  title: Text(l10n.addTranslationProvider),
+                  leading: const Icon(Icons.dns_outlined),
+                  title: Text(l10n.translationProviders),
                   trailing: const Icon(Icons.chevron_right_outlined),
-                  onTap: controller.openProvider,
+                  onTap: controller.openProviders,
                 ),
                 if (enabled) ...[
                   Divider(
@@ -373,47 +353,9 @@ class SettingsTranslationView extends StatelessWidget {
                         trailing: const Icon(Icons.chevron_right_outlined),
                         onTap: controller.openInput,
                       ),
-                      ListTile(
-                        leading: const Icon(Icons.layers_outlined),
-                        title: Text(l10n.batchTranslation),
-                        subtitle: Text(
-                          '${l10n.translationMaxMessages}: '
-                          '${runtime.batchSettings.maxMessages}\n'
-                          '${l10n.translationMaxCharacters}: '
-                          '${runtime.batchSettings.maxCharacters}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: const Icon(Icons.chevron_right_outlined),
-                        onTap: controller.openBatch,
-                      ),
                     ],
                   ),
                 ],
-                Divider(
-                  height: SettingsSpacing.section,
-                  color: theme.dividerColor,
-                ),
-                ListTile(
-                  leading: Icon(
-                    runtime.roamingConfig.enabled
-                        ? Icons.cloud_sync_outlined
-                        : Icons.cloud_off_outlined,
-                  ),
-                  title: Text(l10n.translationRoaming),
-                  subtitle: Text(
-                    !runtime.roamingConfig.enabled
-                        ? l10n.roomTranslationAlwaysOff
-                        : switch (runtime.roamingConfig.type) {
-                            TranslationRoamingType.redis =>
-                              l10n.translationRoamingNative,
-                            TranslationRoamingType.upstash =>
-                              l10n.translationRoamingUpstash,
-                          },
-                  ),
-                  trailing: const Icon(Icons.chevron_right_outlined),
-                  onTap: controller.openRoaming,
-                ),
                 Divider(
                   height: SettingsSpacing.section,
                   color: theme.dividerColor,
@@ -437,7 +379,10 @@ class SettingsTranslationView extends StatelessWidget {
                 ),
                 ListTile(
                   leading: const Icon(Icons.info_outline),
-                  title: Text(l10n.translationPrivacyDetails),
+                  title: Text(
+                    '${l10n.translationPrivacyDetails}\n'
+                    '${l10n.translationFallbackPrivacyNotice}',
+                  ),
                 ),
                 const SizedBox(height: SettingsSpacing.inset),
               ],

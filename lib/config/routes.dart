@@ -34,8 +34,11 @@ import 'package:fluffychat/pages/settings_security/settings_security.dart';
 import 'package:fluffychat/pages/settings_style/settings_style.dart';
 import 'package:fluffychat/pages/settings_translation/settings_translation.dart';
 import 'package:fluffychat/pages/settings_translation/settings_translation_details.dart';
+import 'package:fluffychat/pages/settings_translation/settings_translation_providers.dart';
 import 'package:fluffychat/pages/settings_translation/translation_roaming_upload_page.dart';
 import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
+import 'package:fluffychat/utils/translation/translation_preferences.dart';
+import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:fluffychat/widgets/config_viewer.dart';
 import 'package:fluffychat/widgets/layouts/empty_page.dart';
 import 'package:fluffychat/widgets/layouts/two_column_layout.dart';
@@ -47,6 +50,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 abstract class AppRoutes {
+  static String _legacyTranslationRoamingLocation({bool upload = false}) {
+    const migratedId = TranslationPreferences.legacyRoamingProviderId;
+    final migrated = TranslationRuntime.instance.providers.any(
+      (provider) => provider.id == migratedId && provider.isCache,
+    );
+    return migrated
+        ? SettingsTranslationProviders.providerLocation(
+            migratedId,
+            upload: upload,
+          )
+        : SettingsTranslationProviders.location;
+  }
+
   static FutureOr<String?> loggedInRedirect(
     BuildContext context,
     GoRouterState state,
@@ -273,40 +289,79 @@ abstract class AppRoutes {
                         ),
                         GoRoute(
                           path: 'batch',
-                          pageBuilder: (context, state) => defaultPageBuilder(
-                            context,
-                            state,
-                            const SettingsTranslationBatch(),
-                          ),
+                          redirect: (_, _) =>
+                              SettingsTranslationProviders.location,
                         ),
                         GoRoute(
                           path: 'roaming',
-                          pageBuilder: (context, state) => defaultPageBuilder(
-                            context,
-                            state,
-                            const SettingsTranslationRoaming(),
-                          ),
+                          redirect: (_, state) =>
+                              _legacyTranslationRoamingLocation(
+                                upload: state.uri.pathSegments.last == 'upload',
+                              ),
                           routes: [
                             GoRoute(
                               path: 'upload',
-                              pageBuilder: (context, state) =>
-                                  defaultPageBuilder(
-                                    context,
-                                    state,
-                                    const TranslationRoamingUploadPage(),
+                              redirect: (_, _) =>
+                                  _legacyTranslationRoamingLocation(
+                                    upload: true,
                                   ),
                             ),
                           ],
                         ),
                         GoRoute(
                           path: 'provider',
+                          redirect: (_, state) => state.uri
+                              .replace(
+                                path:
+                                    '${SettingsTranslationProviders.location}/edit',
+                              )
+                              .toString(),
+                        ),
+                        GoRoute(
+                          path: 'providers',
                           pageBuilder: (context, state) => defaultPageBuilder(
                             context,
                             state,
-                            SettingsTranslationProvider(
-                              providerId: state.uri.queryParameters['id'],
-                            ),
+                            const SettingsTranslationProviders(),
                           ),
+                          routes: [
+                            GoRoute(
+                              path: 'edit',
+                              pageBuilder: (context, state) =>
+                                  defaultPageBuilder(
+                                    context,
+                                    state,
+                                    SettingsTranslationProvider(
+                                      key: ValueKey(
+                                        state.uri.queryParameters['id'],
+                                      ),
+                                      providerId:
+                                          state.uri.queryParameters['id'],
+                                    ),
+                                  ),
+                              routes: [
+                                GoRoute(
+                                  path: 'upload',
+                                  redirect: (_, state) =>
+                                      state.uri.queryParameters['id'] == null
+                                      ? SettingsTranslationProviders.location
+                                      : null,
+                                  pageBuilder: (context, state) =>
+                                      defaultPageBuilder(
+                                        context,
+                                        state,
+                                        TranslationRoamingUploadPage(
+                                          key: ValueKey(
+                                            state.uri.queryParameters['id'],
+                                          ),
+                                          providerId:
+                                              state.uri.queryParameters['id']!,
+                                        ),
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ],
                       redirect: loggedOutRedirect,

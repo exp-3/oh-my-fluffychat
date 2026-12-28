@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/utils/translation/translation_models.dart';
+import 'package:fluffychat/utils/translation/translation_roaming_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -12,7 +13,6 @@ void main() {
         mergeWindowMs: 0,
         maxMessages: 1,
         maxCharacters: 100,
-        malformedResponseRetries: 0,
       ).isValid,
       isTrue,
     );
@@ -21,7 +21,6 @@ void main() {
         mergeWindowMs: 2000,
         maxMessages: 50,
         maxCharacters: 20000,
-        malformedResponseRetries: 3,
       ).isValid,
       isTrue,
     );
@@ -35,6 +34,17 @@ void main() {
       endpoint: Uri.parse('https://example.test/v1/responses'),
       protocol: TranslationProtocol.responses,
       model: 'example-model',
+      batchSettings: const TranslationBatchSettings(
+        mergeWindowMs: 500,
+        maxMessages: 10,
+        maxCharacters: 1200,
+      ),
+      maxRetries: 0,
+      priority: 2,
+      purpose: TranslationProviderPurpose.input,
+      enabled: false,
+      streamResponses: false,
+      responseTimeoutSeconds: 100,
     );
     final decoded = TranslationProviderConfig.decodeList(
       TranslationProviderConfig.encodeList([provider]),
@@ -43,7 +53,67 @@ void main() {
     expect(decoded.protocol, TranslationProtocol.responses);
     expect(decoded.useFullEndpoint, isTrue);
     expect(decoded.reasoningEffort, TranslationReasoningEffort.unspecified);
+    expect(decoded.batchSettings, provider.batchSettings);
+    expect(decoded.maxRetries, 0);
+    expect(decoded.priority, 2);
+    expect(decoded.purpose, TranslationProviderPurpose.input);
+    expect(decoded.enabled, isFalse);
+    expect(decoded.streamResponses, isFalse);
+    expect(decoded.responseTimeoutSeconds, 100);
     expect(decoded.toJson().containsKey('apiKey'), isFalse);
+  });
+
+  test('provider API capability is independent of configured purpose', () {
+    final provider = TranslationProviderConfig(
+      id: 'model',
+      name: 'Model',
+      endpoint: Uri.parse('https://example.test/v1/responses'),
+      protocol: TranslationProtocol.responses,
+      model: 'example-model',
+      purpose: TranslationProviderPurpose.input,
+    );
+
+    expect(provider.apiType.protocol, TranslationProtocol.responses);
+    expect(provider.supportedPurposes, {
+      TranslationProviderPurpose.message,
+      TranslationProviderPurpose.input,
+    });
+    expect(
+      provider.supportsPurpose(TranslationProviderPurpose.message),
+      isFalse,
+    );
+    expect(provider.supportsPurpose(TranslationProviderPurpose.input), isTrue);
+  });
+
+  test('cached provider rows use only cache metadata and message purpose', () {
+    const provider = TranslationProviderConfig.cache(
+      id: 'cache',
+      name: 'Cache',
+      cacheConfig: TranslationRoamingConfig(
+        type: TranslationRoamingType.upstash,
+        endpoint: 'https://example.test',
+        readOnly: true,
+      ),
+      priority: 3,
+    );
+    final json = provider.toJson();
+    expect(json['api_type'], 'upstashCache');
+    expect(json.containsKey('protocol'), isFalse);
+    expect(json.containsKey('batch_settings'), isFalse);
+    expect(json['cache_config'], isNot(contains('enabled')));
+    expect(json['cache_config'], isNot(contains('type')));
+
+    final decoded = TranslationProviderConfig.fromJson(json).copyWith(
+      purpose: TranslationProviderPurpose.input,
+      enabled: false,
+      priority: 1,
+    );
+    expect(decoded.cacheConfig!.enabled, isFalse);
+    expect(decoded.cacheConfig!.readOnly, isTrue);
+    expect(decoded.priority, 1);
+    expect(decoded.apiType.cacheType, TranslationRoamingType.upstash);
+    expect(decoded.supportsPurpose(TranslationProviderPurpose.message), isTrue);
+    expect(decoded.supportsPurpose(TranslationProviderPurpose.input), isFalse);
   });
 
   test('reasoning metadata round trips for every protocol', () {

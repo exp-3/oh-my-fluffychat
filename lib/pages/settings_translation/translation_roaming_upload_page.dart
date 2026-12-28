@@ -11,13 +11,19 @@ import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'settings_translation_providers.dart';
 import 'translation_roaming_upload_view.dart';
 import 'translation_test_feedback.dart';
 
 class TranslationRoamingUploadPage extends StatefulWidget {
+  final String providerId;
   final TranslationRuntime? runtime;
 
-  const TranslationRoamingUploadPage({super.key, this.runtime});
+  const TranslationRoamingUploadPage({
+    super.key,
+    required this.providerId,
+    this.runtime,
+  });
 
   @override
   State<TranslationRoamingUploadPage> createState() =>
@@ -55,7 +61,9 @@ class TranslationRoamingUploadController
       _search.clear();
     });
     try {
-      final session = await _runtime.createRoamingUploadSession();
+      final session = await _runtime.createRoamingUploadSession(
+        providerId: widget.providerId,
+      );
       if (!mounted || generation != _generation) {
         session.dispose();
         return;
@@ -112,7 +120,9 @@ class TranslationRoamingUploadController
       context.pop();
       return;
     }
-    context.go('/rooms/settings/translation/roaming');
+    context.go(
+      SettingsTranslationProviders.providerLocation(widget.providerId),
+    );
   }
 
   @override
@@ -135,6 +145,10 @@ class TranslationRoamingUploadController
   }
 
   TranslationRoamingUploadSession? get session => _session;
+  String? get providerName => _runtime.providers
+      .where((provider) => provider.id == widget.providerId)
+      .firstOrNull
+      ?.name;
   TextEditingController get search => _search;
   bool get unavailable => _unavailable;
   bool get scanning =>

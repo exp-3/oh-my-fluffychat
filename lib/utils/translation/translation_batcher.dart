@@ -86,14 +86,33 @@ class TranslationBatchExpired extends StateError {
   TranslationBatchExpired() : super('Translation runtime changed');
 }
 
+class TranslationProviderUnavailable extends StateError {
+  TranslationProviderUnavailable()
+    : super('Translation provider has no usable API key');
+}
+
+bool isTranslationProviderRequestFailure(Object error) =>
+    error is TranslationProtocolException ||
+    error is FormatException ||
+    error is TranslationHttpException ||
+    error is TimeoutException;
+
 class TranslationBatcher {
   final TranslationBatchSender sender;
-  final TranslationBatchSettings Function() settings;
+  final TranslationBatchSettings Function(TranslationBatchKey) settings;
+  final int Function(TranslationBatchKey) maxRetries;
   final Map<TranslationBatchKey, List<TranslationBatchTask>> _pending = {};
   final Map<TranslationBatchKey, Timer> _timers = {};
   bool _disposed = false;
 
-  TranslationBatcher({required this.sender, required this.settings});
+  TranslationBatcher({
+    required this.sender,
+    required this.settings,
+    this.maxRetries = _defaultMaxRetries,
+  });
+
+  static int _defaultMaxRetries(TranslationBatchKey _) =>
+      TranslationProviderConfig.defaultMaxRetries;
 
   Future<String> add(TranslationBatchKey key, TranslationBatchTask task) {
     if (_disposed) {
@@ -104,15 +123,8 @@ class TranslationBatcher {
     return task.completer.future;
   }
 
-  void settingsChanged() {
-    for (final key in _pending.keys.toList()) {
-      _timers.remove(key)?.cancel();
-      _schedule(key);
-    }
-  }
-
-  void cancelPending([Object? error]) {
-    final reason = error ?? StateError('Translation runtime changed');
+  void cancelPending() {
+    final reason = TranslationBatchExpired();
     for (final task in _pending.values.expand((tasks) => tasks)) {
       if (!task.completer.isCompleted) task.completer.completeError(reason);
     }
@@ -125,12 +137,12 @@ class TranslationBatcher {
 
   void dispose() {
     _disposed = true;
-    cancelPending(StateError('Translation batcher is disposed'));
+    cancelPending();
   }
 
   void _schedule(TranslationBatchKey key) {
     if (_timers.containsKey(key)) return;
-    final delay = settings().mergeWindowMs;
+    final delay = settings(key).mergeWindowMs;
     if (delay == 0) {
       scheduleMicrotask(() => _flush(key));
       return;
@@ -142,16 +154,12 @@ class TranslationBatcher {
     _timers.remove(key)?.cancel();
     final tasks = _pending.remove(key);
     if (tasks == null || tasks.isEmpty) return;
-    final valid = tasks.where((task) => task.isValid()).toList();
-    for (final task in tasks.where((task) => !task.isValid())) {
-      if (!task.completer.isCompleted) {
-        task.completer.completeError(StateError('Translation task expired'));
-      }
-    }
-    final current = settings();
-    final batches = _partition(valid, current);
+    final valid = _removeExpired(tasks);
+    if (valid.isEmpty) return;
+    final batches = _partition(valid, settings(key));
+    final retries = maxRetries(key);
     for (final batch in batches) {
-      await _sendWithFallback(key, batch, current.malformedResponseRetries);
+      await _sendWithRetries(key, batch, retries);
     }
   }
 
@@ -183,98 +191,84 @@ class TranslationBatcher {
     return result;
   }
 
-  Future<void> _sendWithFallback(
+  Future<void> _sendWithRetries(
     TranslationBatchKey key,
     List<TranslationBatchTask> tasks,
     int retries,
   ) async {
-    try {
-      Map<String, String>? result;
-      for (var attempt = 0; attempt <= retries; attempt++) {
-        try {
-          if (!tasks.every((task) => task.isValid())) {
-            throw TranslationBatchExpired();
-          }
-          final taskIds = tasks.map((task) => task.requestId).toList();
-          if (taskIds.toSet().length != taskIds.length) {
-            throw const TranslationProtocolException(
-              'Duplicate translation request ID',
-            );
-          }
-          result = await sender(key, {
-            for (final task in tasks)
-              task.requestId: TranslationRequestMessage(
-                text: task.source,
-                translationNote: task.translationNote,
-              ),
-          }, () => tasks.every((task) => task.isValid()));
-          final expectedIds = tasks.map((task) => task.requestId).toSet();
-          if (result.length != expectedIds.length ||
-              expectedIds.length != tasks.length ||
-              result.keys.toSet().length != expectedIds.length ||
-              !result.keys.toSet().containsAll(expectedIds)) {
-            throw const TranslationProtocolException(
-              'Translation IDs are incomplete or contain extra items',
-            );
-          }
-          break;
-        } on TranslationProtocolException {
-          if (attempt == retries) rethrow;
-        } on FormatException {
-          if (attempt == retries) rethrow;
-        }
+    var remaining = _removeExpired(tasks);
+    while (remaining.isNotEmpty) {
+      final messages = {
+        for (final task in remaining)
+          task.requestId: TranslationRequestMessage(
+            text: task.source,
+            translationNote: task.translationNote,
+          ),
+      };
+      if (messages.length != remaining.length) {
+        _completeError(
+          remaining,
+          StateError('Duplicate translation request ID'),
+        );
+        return;
       }
-      if (result == null) throw StateError('Translation returned no result');
-      for (final task in tasks) {
-        if (task.completer.isCompleted) continue;
-        if (!task.isValid()) {
-          task.completer.completeError(StateError('Translation task expired'));
+      try {
+        final result = await sender(
+          key,
+          messages,
+          () => remaining.every((task) => task.isValid()),
+        );
+        if (result.length != messages.length ||
+            !result.keys.toSet().containsAll(messages.keys)) {
+          throw const TranslationProtocolException(
+            'Translation IDs are incomplete or contain extra items',
+          );
+        }
+        if (result.values.any((value) => value.trim().isEmpty)) {
+          throw const TranslationProtocolException('Empty translation text');
+        }
+        for (final task in _removeExpired(remaining)) {
+          task.completer.complete(result[task.requestId]!);
+        }
+        return;
+      } catch (error, stackTrace) {
+        final count = remaining.length;
+        remaining = _removeExpired(remaining);
+        if (error is TranslationBatchExpired && remaining.length < count) {
           continue;
         }
-        final value = result[task.requestId];
-        if (value == null) {
-          throw const TranslationProtocolException('Missing result ID');
+        if (isTranslationProviderRequestFailure(error) && retries > 0) {
+          retries--;
+          continue;
         }
-        task.completer.complete(value);
-      }
-    } on TranslationBatchExpired catch (error) {
-      final remaining = tasks.where((task) => task.isValid()).toList();
-      if (remaining.length == tasks.length) {
-        _completeError(tasks, error);
+        _completeError(remaining, error, stackTrace);
         return;
-      }
-      _completeError(tasks.where((task) => !task.isValid()).toList(), error);
-      if (remaining.isNotEmpty) {
-        await _sendWithFallback(key, remaining, retries);
-      }
-    } on TranslationProtocolException catch (error) {
-      if (tasks.length > 1) {
-        for (final task in tasks) {
-          await _sendWithFallback(key, [task], 0);
-        }
-        return;
-      }
-      _completeError(tasks, error);
-    } on FormatException catch (error) {
-      if (tasks.length > 1) {
-        for (final task in tasks) {
-          await _sendWithFallback(key, [task], 0);
-        }
-        return;
-      }
-      _completeError(tasks, error);
-    } catch (error, stackTrace) {
-      for (final task in tasks) {
-        if (!task.completer.isCompleted) {
-          task.completer.completeError(error, stackTrace);
-        }
       }
     }
   }
 
-  static void _completeError(List<TranslationBatchTask> tasks, Object error) {
+  static List<TranslationBatchTask> _removeExpired(
+    List<TranslationBatchTask> tasks,
+  ) {
+    final valid = <TranslationBatchTask>[];
     for (final task in tasks) {
-      if (!task.completer.isCompleted) task.completer.completeError(error);
+      if (task.completer.isCompleted) continue;
+      if (task.isValid()) {
+        valid.add(task);
+        continue;
+      }
+      task.completer.completeError(TranslationBatchExpired());
+    }
+    return valid;
+  }
+
+  static void _completeError(
+    List<TranslationBatchTask> tasks,
+    Object error, [
+    StackTrace? stackTrace,
+  ]) {
+    for (final task in tasks) {
+      task.completer.completeError(error, stackTrace);
     }
   }
 }

@@ -62,6 +62,16 @@ void main() {
     );
   });
 
+  test('strict response matching rejects whitespace-only translations', () {
+    expect(
+      () => TranslationApiClient.parseTranslations(
+        r'{"translations":[{"id":"a","text":" \t "}]}',
+        {'a'},
+      ),
+      throwsA(isA<TranslationProtocolException>()),
+    );
+  });
+
   for (final protocol in TranslationProtocol.values) {
     for (final effort in const [
       TranslationReasoningEffort.unspecified,
@@ -111,6 +121,8 @@ void main() {
         expect(request.headers['content-type'], 'application/json');
         final body = jsonDecode(request.body) as Map<String, Object?>;
         expect(body['model'], 'example-model');
+        expect(body['stream'], isTrue);
+        expect(request.headers['accept'], 'text/event-stream');
         final hasEffort = effort != TranslationReasoningEffort.unspecified;
         if (!hasEffort) {
           final headers = request.headers;
@@ -773,7 +785,7 @@ void main() {
       runtimeRevision: 1,
     );
     final batcher = TranslationBatcher(
-      settings: () => const TranslationBatchSettings(mergeWindowMs: 0),
+      settings: (_) => const TranslationBatchSettings(mergeWindowMs: 0),
       sender: (_, messages, _) =>
           _translate(api, protocol: key.protocol, messages: messages),
     );
@@ -798,6 +810,246 @@ void main() {
     expect(warnings.join(), contains('Invalid provider response'));
     expect(warnings.join(), contains('Invalid translation JSON'));
     expect(warnings.join(), isNot(contains('private')));
+  });
+
+  for (final protocol in TranslationProtocol.values) {
+    test('${protocol.name} translates a streamed response', () async {
+      final response = _sseSuccess(protocol, text: '你好 🌏');
+      final api = TranslationApiClient(
+        MockClient.streaming(
+          (_, _) async => _streamedResponse(
+            Stream.fromIterable(utf8.encode(response).map((byte) => [byte])),
+            sse: true,
+          ),
+        ),
+      );
+
+      expect(await _translate(api, protocol: protocol), {'opaque-id': '你好 🌏'});
+    });
+  }
+
+  test('a non-streaming request can receive SSE', () async {
+    final api = TranslationApiClient(
+      MockClient.streaming((request, body) async {
+        expect(request.headers, isNot(contains('accept')));
+        final json =
+            jsonDecode(await utf8.decoder.bind(body).join())
+                as Map<String, Object?>;
+        expect(json, isNot(contains('stream')));
+        return _streamedResponse(
+          Stream.value(utf8.encode(_sseSuccess(TranslationProtocol.responses))),
+          sse: true,
+        );
+      }),
+    );
+
+    expect(
+      await _translate(
+        api,
+        protocol: TranslationProtocol.responses,
+        streamResponses: false,
+      ),
+      {'opaque-id': 'waves'},
+    );
+  });
+
+  test('provider stream errors do not log raw event data', () async {
+    final logs = TranslationTestLogs();
+    final api = TranslationApiClient.withSystemPrompt(
+      readSystemPrompt: () => TranslationApiClient.defaultSystemPrompt,
+      readLogOutputOnError: () => true,
+      client: MockClient.streaming(
+        (_, _) async => _streamedResponse(
+          Stream.value(
+            utf8.encode(
+              'event: error\r\n'
+              'data: {"error":{"message":"private test-key"}}\r\n\r\n',
+            ),
+          ),
+          sse: true,
+        ),
+      ),
+    );
+
+    await expectLater(
+      _translate(api, protocol: TranslationProtocol.responses),
+      throwsA(isA<TranslationProtocolException>()),
+    );
+    expect(logs.warnings.single, contains('streaming error'));
+    expect(logs.warnings.single, isNot(contains('private')));
+    expect(logs.warnings.single, isNot(contains('test-key')));
+  });
+
+  test(
+    'an interrupted SSE response does not return a partial translation',
+    () async {
+      final output = jsonEncode(_translations);
+      final chunk = _sseData({
+        'choices': [
+          {
+            'index': 0,
+            'delta': {'content': output},
+          },
+        ],
+      });
+      final api = TranslationApiClient(
+        MockClient.streaming(
+          (_, _) async =>
+              _streamedResponse(Stream.value(utf8.encode(chunk)), sse: true),
+        ),
+      );
+
+      await expectLater(
+        _translate(api, protocol: TranslationProtocol.chatCompletions),
+        throwsA(isA<TranslationProtocolException>()),
+      );
+    },
+  );
+
+  test('streaming requests time out before response headers', () async {
+    final clock = _ResponseTimeoutClock();
+    final headers = Completer<http.StreamedResponse>();
+    late Future<void> abortTrigger;
+    final api = TranslationApiClient(
+      MockClient.streaming((request, _) {
+        abortTrigger = (request as http.AbortableRequest).abortTrigger!;
+        return headers.future;
+      }),
+    );
+    final result = clock.translate(api);
+    final failure = expectLater(
+      result.timeout(_streamTestDeadline),
+      throwsA(
+        isA<TranslationHttpException>().having(
+          (error) => error.diagnosticDetails,
+          'diagnostic details',
+          contains('Operation timed out'),
+        ),
+      ),
+    );
+
+    expect(clock.current?.isActive, isTrue);
+    clock.elapse(_streamResponseTimeout);
+    await failure;
+    await abortTrigger.timeout(_streamTestDeadline);
+    headers.complete(_streamedResponse(const Stream.empty()));
+  });
+
+  for (final sse in [false, true]) {
+    test('${sse ? 'SSE' : 'JSON'} response chunks reset the timeout', () async {
+      final clock = _ResponseTimeoutClock();
+      final bodyListening = Completer<void>();
+      final stream = StreamController<List<int>>(
+        onListen: bodyListening.complete,
+      );
+      final api = TranslationApiClient(
+        MockClient.streaming(
+          (_, _) async => _streamedResponse(stream.stream, sse: sse),
+        ),
+      );
+      final result = clock.translate(api);
+      await bodyListening.future.timeout(_streamTestDeadline);
+
+      expect(clock.current?.isActive, sse);
+      if (!sse) clock.elapse(const Duration(seconds: 2));
+      final heartbeat = utf8.encode(sse ? ': keep-alive\n\n' : '\n');
+      for (var index = 0; index < 2; index++) {
+        final previous = clock.current;
+        final next = clock.nextTimer;
+        stream.add(heartbeat);
+        await next.timeout(_streamTestDeadline);
+        expect(previous?.isActive ?? false, isFalse);
+        expect(clock.current?.isActive, isTrue);
+        clock.elapse(const Duration(milliseconds: 750));
+        expect(clock.current?.isActive, isTrue);
+      }
+      stream.add(
+        sse
+            ? utf8.encode(_sseSuccess(TranslationProtocol.responses))
+            : _successResponse(TranslationProtocol.responses).bodyBytes,
+      );
+      await Future.wait([
+        expectLater(
+          result.timeout(_streamTestDeadline),
+          completion({'opaque-id': 'waves'}),
+        ),
+        stream.close().timeout(_streamTestDeadline),
+      ]);
+      expect(clock.current?.isActive, isFalse);
+    });
+  }
+
+  test('JSON can wait for response headers with SSE disabled', () async {
+    final clock = _ResponseTimeoutClock();
+    final headers = Completer<http.StreamedResponse>();
+    final api = TranslationApiClient(
+      MockClient.streaming((_, _) => headers.future),
+    );
+    final result = clock.translate(api, streamResponses: false);
+    final check = expectLater(
+      result.timeout(_streamTestDeadline),
+      completion({'opaque-id': 'waves'}),
+    );
+
+    expect(clock.current, isNull);
+    clock.elapse(const Duration(seconds: 2));
+    headers.complete(
+      _streamedResponse(
+        Stream.value(_successResponse(TranslationProtocol.responses).bodyBytes),
+      ),
+    );
+    await check;
+    expect(clock.current?.isActive, isFalse);
+  });
+
+  test('SSE response headers do not reset the timeout', () async {
+    final clock = _ResponseTimeoutClock();
+    final headers = Completer<http.StreamedResponse>();
+    final bodyListening = Completer<void>();
+    final body = StreamController<List<int>>(onListen: bodyListening.complete);
+    final api = TranslationApiClient(
+      MockClient.streaming((_, _) => headers.future),
+    );
+    final result = clock.translate(api);
+    final check = expectLater(
+      result.timeout(_streamTestDeadline),
+      throwsA(isA<TranslationHttpException>()),
+    );
+
+    final first = clock.current;
+    expect(first?.isActive, isTrue);
+    clock.elapse(const Duration(milliseconds: 750));
+    headers.complete(_streamedResponse(body.stream, sse: true));
+    await bodyListening.future.timeout(_streamTestDeadline);
+    expect(clock.current, same(first));
+    clock.elapse(const Duration(milliseconds: 250));
+    await check;
+    await body.close().timeout(_streamTestDeadline);
+  });
+
+  test('JSON body stalls time out after the first response chunk', () async {
+    final clock = _ResponseTimeoutClock();
+    final bodyListening = Completer<void>();
+    final stream = StreamController<List<int>>(
+      onListen: bodyListening.complete,
+    );
+    final api = TranslationApiClient(
+      MockClient.streaming((_, _) async => _streamedResponse(stream.stream)),
+    );
+    final result = clock.translate(api);
+    final check = expectLater(
+      result.timeout(_streamTestDeadline),
+      throwsA(isA<TranslationHttpException>()),
+    );
+
+    await bodyListening.future.timeout(_streamTestDeadline);
+    expect(clock.current?.isActive, isFalse);
+    final next = clock.nextTimer;
+    stream.add(utf8.encode('\n'));
+    await next.timeout(_streamTestDeadline);
+    clock.elapse(_streamResponseTimeout);
+    await check;
+    await stream.close().timeout(_streamTestDeadline);
   });
 
   test('short messages preserve status and credential filtering', () {
@@ -842,6 +1094,144 @@ const _translations = {
     {'id': 'opaque-id', 'text': 'waves'},
   ],
 };
+
+const _streamResponseTimeout = Duration(seconds: 1);
+const _streamTestDeadline = Duration(seconds: 3);
+
+// Advance the request timer while the response stream uses real microtasks.
+class _ResponseTimeoutClock {
+  Duration _now = Duration.zero;
+  _ResponseTimer? current;
+  Completer<void>? _next;
+
+  Future<void> get nextTimer => (_next ??= Completer<void>()).future;
+
+  Future<Map<String, String>> translate(
+    TranslationApiClient api, {
+    bool streamResponses = true,
+  }) => runZoned(
+    () => _translate(
+      api,
+      protocol: TranslationProtocol.responses,
+      streamResponses: streamResponses,
+      responseTimeoutSeconds: _streamResponseTimeout.inSeconds,
+    ),
+    zoneSpecification: ZoneSpecification(
+      createTimer: (_, parent, zone, duration, callback) {
+        if (duration != _streamResponseTimeout) {
+          return parent.createTimer(zone, duration, callback);
+        }
+        final timer = current = _ResponseTimer(_now + duration, callback);
+        _next?.complete();
+        _next = null;
+        return timer;
+      },
+    ),
+  );
+
+  void elapse(Duration duration) {
+    _now += duration;
+    final timer = current;
+    if (timer != null && timer.isActive && timer.deadline <= _now) {
+      timer.fire();
+    }
+  }
+}
+
+class _ResponseTimer implements Timer {
+  final Duration deadline;
+  final void Function() _callback;
+
+  @override
+  bool isActive = true;
+
+  @override
+  int tick = 0;
+
+  _ResponseTimer(this.deadline, this._callback);
+
+  void fire() {
+    isActive = false;
+    tick = 1;
+    _callback();
+  }
+
+  @override
+  void cancel() => isActive = false;
+}
+
+http.StreamedResponse _streamedResponse(
+  Stream<List<int>> stream, {
+  bool sse = false,
+}) => http.StreamedResponse(
+  stream,
+  200,
+  headers: {
+    'content-type': sse
+        ? 'Text/Event-Stream; charset=utf-8'
+        : 'application/json',
+  },
+);
+
+String _sseData(Map<String, Object?> event) =>
+    'data: ${jsonEncode(event)}\r\n\r\n';
+
+String _sseSuccess(TranslationProtocol protocol, {String text = 'waves'}) {
+  final output = jsonEncode({
+    'translations': [
+      {'id': 'opaque-id', 'text': text},
+    ],
+  });
+  final middle = output.indexOf('"text"');
+  return switch (protocol) {
+    TranslationProtocol.chatCompletions =>
+      _sseData({
+            'choices': [
+              {
+                'index': 0,
+                'delta': {'content': output.substring(0, middle)},
+              },
+            ],
+          }) +
+          _sseData({
+            'choices': [
+              {
+                'index': 0,
+                'delta': {'content': output.substring(middle)},
+                'finish_reason': 'stop',
+              },
+            ],
+          }),
+    TranslationProtocol.responses =>
+      'event: response.completed\r\n'
+          'data: {"type":"response.completed",\r\n'
+          'data: "response":{"output_text":${jsonEncode(output)}}}\r\n\r\n',
+    TranslationProtocol.anthropicMessages =>
+      _sseData({
+            'type': 'content_block_start',
+            'index': 0,
+            'content_block': {'type': 'thinking', 'thinking': 'ignored'},
+          }) +
+          _sseData({
+            'type': 'content_block_start',
+            'index': 1,
+            'content_block': {
+              'type': 'text',
+              'text': output.substring(0, middle),
+            },
+          }) +
+          _sseData({
+            'type': 'content_block_delta',
+            'index': 1,
+            'delta': {'type': 'text_delta', 'text': output.substring(middle)},
+          }) +
+          _sseData({
+            'type': 'message_delta',
+            'delta': {'stop_reason': 'end_turn'},
+          }) +
+          _sseData({'type': 'message_stop'}),
+  };
+}
 
 http.Response _successResponse(
   TranslationProtocol protocol, {
@@ -905,6 +1295,9 @@ Future<Map<String, String>> _translate(
   TranslationApiClient apiClient, {
   required TranslationProtocol protocol,
   TranslationReasoningEffort effort = TranslationReasoningEffort.unspecified,
+  bool streamResponses = true,
+  int responseTimeoutSeconds =
+      TranslationProviderConfig.defaultResponseTimeoutSeconds,
   Map<String, TranslationRequestMessage> messages = const {
     'opaque-id': TranslationRequestMessage(text: 'waves'),
   },
@@ -917,6 +1310,8 @@ Future<Map<String, String>> _translate(
     protocol: protocol,
     model: 'example-model',
     reasoningEffort: effort,
+    streamResponses: streamResponses,
+    responseTimeoutSeconds: responseTimeoutSeconds,
   ),
   apiKey: ' test-key ',
   messages: messages,

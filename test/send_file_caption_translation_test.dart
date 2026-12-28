@@ -37,6 +37,7 @@ void main() {
       endpoint: Uri.parse('https://translation.example.invalid/v1/responses'),
       protocol: TranslationProtocol.responses,
       model: 'test-model',
+      batchSettings: const TranslationBatchSettings(mergeWindowMs: 0),
     );
     SharedPreferences.setMockInitialValues({
       'chat.fluffy.translation.enabled': true,
@@ -44,8 +45,6 @@ void main() {
       'chat.fluffy.translation.providers': TranslationProviderConfig.encodeList(
         [provider],
       ),
-      'chat.fluffy.translation.selected_provider': provider.id,
-      'chat.fluffy.translation.batch.merge_ms': 0,
     });
     await AppSettings.init(loadWebConfigFile: false);
     final secrets = _CaptionSecrets()
@@ -166,7 +165,12 @@ void main() {
         await _showPreview(tester, room, caption: 'Original caption');
         await _send(tester);
 
-        expect(api.requests, hasLength(1));
+        expect(
+          api.requests,
+          hasLength(
+            emptyResponse ? 1 + TranslationProviderConfig.defaultMaxRetries : 1,
+          ),
+        );
         expect(room.calls, isEmpty);
         expect(find.byType(SendFileDialog), findsOneWidget);
         expect(_captionField(tester).controller!.text, 'Original caption');

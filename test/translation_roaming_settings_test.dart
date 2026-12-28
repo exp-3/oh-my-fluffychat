@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/pages/settings_translation/translation_roaming_settings.dart';
+import 'package:fluffychat/pages/settings_translation/settings_translation.dart';
+import 'package:fluffychat/pages/settings_translation/settings_translation_providers.dart';
 import 'package:fluffychat/pages/settings_translation/translation_settings_layout.dart';
 import 'package:fluffychat/utils/translation/translation_cache.dart';
+import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
 import 'package:fluffychat/utils/translation/translation_roaming.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
@@ -40,7 +41,9 @@ void main() {
       final readOnly = tester.getRect(find.byType(CheckboxListTile));
       final checkbox = tester.getRect(find.byType(Checkbox));
       final label = tester.getRect(find.text(l10n.translationRoamingReadOnly));
-      final divider = tester.getRect(find.byType(Divider));
+      final divider = tester.getRect(
+        find.byKey(const Key('cache_provider_actions_divider')),
+      );
       final test = tester.getRect(_filledButton(l10n.test));
       final upload = tester.getRect(
         _outlinedButton(l10n.translationRoamingUploadLocal),
@@ -77,7 +80,9 @@ void main() {
           direction: direction,
         );
         final l10n = _l10n(tester);
-        final divider = tester.getRect(find.byType(Divider));
+        final divider = tester.getRect(
+          find.byKey(const Key('cache_provider_actions_divider')),
+        );
         final test = tester.getRect(_filledButton(l10n.test));
         final upload = tester.getRect(
           _outlinedButton(l10n.translationRoamingUploadLocal),
@@ -140,15 +145,23 @@ void main() {
     final l10n = _l10n(tester);
 
     expect(find.byType(TextField), findsWidgets);
-    for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
-      expect(field.enabled, isFalse);
-    }
+    expect(
+      tester.widget<TextField>(_field(l10n.translationRoamingHost)).enabled,
+      isTrue,
+    );
+    expect(
+      tester.widget<FilledButton>(_filledButton(l10n.test)).onPressed,
+      isNull,
+    );
     expect(find.byIcon(Icons.science_outlined), findsOneWidget);
     expect(find.byIcon(Icons.cloud_upload_outlined), findsOneWidget);
-    expect(find.byType(Divider), findsOneWidget);
+    expect(
+      find.byKey(const Key('cache_provider_actions_divider')),
+      findsOneWidget,
+    );
     expect(
       tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).onChanged,
-      isNull,
+      isNotNull,
     );
     expect(find.text(l10n.invalidInput), findsNothing);
     expect(fixture.secrets.roamingWrites, 0);
@@ -168,19 +181,19 @@ void main() {
 
     await _toggle(tester);
     await _enter(tester, l10n.translationRoamingHost, 'redis.example.invalid');
-    expect(fixture.runtime.roamingConfig.enabled, isFalse);
-    expect(fixture.runtime.roamingConfig.host, isEmpty);
+    expect(fixture.config.enabled, isFalse);
+    expect(fixture.config.host, isEmpty);
     expect(fixture.secrets.roamingWrites, 0);
     expect(find.text(l10n.invalidInput), findsNothing);
 
     await tester.tap(find.widgetWithText(FilledButton, l10n.save));
     await tester.pumpAndSettle();
     expect(find.text('Translation settings'), findsOneWidget);
-    expect(fixture.runtime.roamingConfig.enabled, isTrue);
-    expect(fixture.runtime.roamingConfig.host, 'redis.example.invalid');
+    expect(fixture.config.enabled, isTrue);
+    expect(fixture.config.host, 'redis.example.invalid');
     expect(fixture.secrets.roamingWrites, 1);
     expect(
-      (await fixture.runtime.readRoamingSecrets()).preSharedKey,
+      (await fixture.runtime.readCacheSecrets(_providerId)).preSharedKey,
       isNotEmpty,
     );
   });
@@ -194,7 +207,7 @@ void main() {
     final upload = _outlinedButton(l10n.translationRoamingUploadLocal);
 
     await _toggleReadOnly(tester);
-    expect(fixture.runtime.roamingConfig.readOnly, isFalse);
+    expect(fixture.config.readOnly, isFalse);
     expect(tester.widget<OutlinedButton>(upload).onPressed, isNull);
     await tester.ensureVisible(upload);
     await tester.tap(upload);
@@ -208,8 +221,8 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, l10n.save));
     await tester.pumpAndSettle();
-    expect(fixture.runtime.roamingConfig.readOnly, isTrue);
-    expect(fixture.runtime.canUploadLocalTranslations, isFalse);
+    expect(fixture.config.readOnly, isTrue);
+    expect(fixture.runtime.canUploadLocalTranslationsTo(_providerId), isFalse);
     expect(find.text('Translation settings'), findsOneWidget);
 
     await _showRoaming(tester, fixture.runtime);
@@ -244,8 +257,8 @@ void main() {
     await tester.tap(find.byKey(const Key('translation_unsaved_discard')));
     await tester.pumpAndSettle();
     expect(find.text('Translation settings'), findsOneWidget);
-    expect(fixture.runtime.roamingConfig.readOnly, isFalse);
-    expect(fixture.runtime.canUploadLocalTranslations, isTrue);
+    expect(fixture.config.readOnly, isFalse);
+    expect(fixture.runtime.canUploadLocalTranslationsTo(_providerId), isTrue);
     expect(fixture.secrets.roamingWrites, 0);
   });
 
@@ -292,7 +305,7 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(find.text(l10n.translationUnsavedChanges), findsNothing);
-    expect(find.byType(TranslationRoamingSettings), findsOneWidget);
+    expect(find.byType(SettingsTranslationProvider), findsOneWidget);
     expect(
       _text(tester, l10n.translationRoamingHost),
       'unsaved.example.invalid',
@@ -304,15 +317,15 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text(l10n.translationUnsavedChanges), findsNothing);
-    expect(find.byType(TranslationRoamingSettings), findsOneWidget);
+    expect(find.byType(SettingsTranslationProvider), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('translation_unsaved_discard')));
     await tester.pumpAndSettle();
     expect(find.text('Translation settings'), findsOneWidget);
-    expect(fixture.runtime.roamingConfig.enabled, isFalse);
-    expect(fixture.runtime.roamingConfig.host, isEmpty);
+    expect(fixture.config.enabled, isFalse);
+    expect(fixture.config.host, isEmpty);
     expect(fixture.secrets.roamingWrites, 0);
   });
 
@@ -330,8 +343,8 @@ void main() {
     await tester.tap(find.byKey(const Key('translation_unsaved_save')));
     await tester.pumpAndSettle();
     expect(find.text('Translation settings'), findsOneWidget);
-    expect(fixture.runtime.roamingConfig.host, 'saved.example.invalid');
-    expect(fixture.runtime.roamingConfig.enabled, isTrue);
+    expect(fixture.config.host, 'saved.example.invalid');
+    expect(fixture.config.enabled, isTrue);
   });
 
   testWidgets('restoring values and switch avoids an exit prompt', (
@@ -366,12 +379,11 @@ void main() {
       await _enter(tester, l10n.translationRoamingPreSharedKey, '');
       expect(find.text(l10n.invalidInput), findsNothing);
       await _toggle(tester);
-      expect(fixture.runtime.roamingConfig.enabled, isTrue);
-      for (final field in tester.widgetList<TextField>(
-        find.byType(TextField),
-      )) {
-        expect(field.enabled, isFalse);
-      }
+      expect(fixture.config.enabled, isTrue);
+      expect(
+        tester.widget<TextField>(_field(l10n.translationRoamingHost)).enabled,
+        isTrue,
+      );
       expect(
         tester.widget<FilledButton>(_filledButton(l10n.test)).onPressed,
         isNull,
@@ -379,7 +391,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(FilledButton, l10n.save));
       await tester.pumpAndSettle();
-      final config = fixture.runtime.roamingConfig;
+      final config = fixture.config;
       expect(config.enabled, isFalse);
       expect(config.host, isEmpty);
       expect(config.keyPrefix, isEmpty);
@@ -387,7 +399,7 @@ void main() {
       expect(config.database, 0);
       expect(config.retentionDays, 30);
       expect(
-        (await fixture.runtime.readRoamingSecrets()).preSharedKey,
+        (await fixture.runtime.readCacheSecrets(_providerId)).preSharedKey,
         isEmpty,
       );
       expect(find.text('Translation settings'), findsOneWidget);
@@ -407,11 +419,11 @@ void main() {
     await tester.tap(find.byKey(const Key('translation_unsaved_save')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(TranslationRoamingSettings), findsOneWidget);
+    expect(find.byType(SettingsTranslationProvider), findsOneWidget);
     expect(find.text(l10n.invalidInput), findsWidgets);
     expect(_text(tester, l10n.translationRoamingPort), isEmpty);
     expect(fixture.secrets.roamingWrites, 0);
-    expect(fixture.runtime.roamingConfig.enabled, isFalse);
+    expect(fixture.config.enabled, isFalse);
   });
 
   testWidgets('failed save keeps changes available for another exit decision', (
@@ -431,7 +443,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('translation_unsaved_save')));
     await tester.pumpAndSettle();
-    expect(find.byType(TranslationRoamingSettings), findsOneWidget);
+    expect(find.byType(SettingsTranslationProvider), findsOneWidget);
     expect(
       _text(tester, l10n.translationRoamingHost),
       'unsaved.example.invalid',
@@ -471,7 +483,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(l10n.translationSaveBeforeUse), findsOneWidget);
       expect(find.text('Upload page'), findsNothing);
-      expect(fixture.runtime.roamingConfig.host, 'redis.example.invalid');
+      expect(fixture.config.host, 'redis.example.invalid');
     },
   );
 
@@ -513,8 +525,8 @@ void main() {
     expect(find.byIcon(Icons.science_outlined), findsNothing);
     expect(runtime.testedConfig!.host, 'draft.example.invalid');
     expect(runtime.testedConfig!.readOnly, isTrue);
-    expect(runtime.roamingConfig.enabled, isFalse);
-    expect(runtime.roamingConfig.readOnly, isFalse);
+    expect(fixture.config.enabled, isFalse);
+    expect(fixture.config.readOnly, isFalse);
     expect(fixture.secrets.roamingWrites, 0);
     expect(
       find.descendant(
@@ -531,6 +543,50 @@ void main() {
     expect(fixture.secrets.roamingWrites, 0);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'cache API changes keep message purpose and save its credentials',
+    (tester) async {
+      final fixture = await _Fixture.create(configured: true);
+      await _showRoaming(tester, fixture.runtime);
+      final l10n = _l10n(tester);
+      final purpose = find.byType(DropdownButton<TranslationProviderPurpose>);
+      final selection = tester
+          .widget<DropdownButton<TranslationProviderPurpose>>(purpose);
+      expect(selection.value, TranslationProviderPurpose.message);
+      expect(selection.onChanged, isNull);
+
+      final apiType = find.byType(
+        DropdownButtonFormField<TranslationProviderApiType>,
+      );
+      await tester.ensureVisible(apiType);
+      await tester.tap(apiType);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.translationUpstashCache).last);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.translationRoamingHost), findsNothing);
+      expect(find.text(l10n.batchTranslation), findsNothing);
+      await _enter(
+        tester,
+        l10n.translationEndpoint,
+        'https://cache.example.invalid',
+      );
+      final save = find.widgetWithText(FilledButton, l10n.save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.invalidInput), findsWidgets);
+      expect(fixture.config.type, TranslationRoamingType.redis);
+      await _enter(tester, l10n.translationRoamingToken, 'new-rest-token');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(fixture.config.type, TranslationRoamingType.upstash);
+      expect(fixture.config.endpoint, 'https://cache.example.invalid');
+      expect(
+        (await fixture.runtime.readCacheSecrets(_providerId)).restToken,
+        'new-rest-token',
+      );
+    },
+  );
 }
 
 Future<void> _showRoaming(
@@ -541,17 +597,17 @@ Future<void> _showRoaming(
   double textScale = 1,
 }) async {
   final router = GoRouter(
-    initialLocation: '/rooms/settings/translation/roaming',
+    initialLocation: SettingsTranslationProviders.providerLocation(_providerId),
     routes: [
       GoRoute(
-        path: '/rooms/settings/translation',
+        path: SettingsTranslationProviders.location,
         builder: (_, _) => const Scaffold(body: Text('Translation settings')),
         routes: [
           GoRoute(
-            path: 'roaming',
-            builder: (_, _) => AnimatedBuilder(
-              animation: runtime,
-              builder: (_, _) => TranslationRoamingSettings(runtime: runtime),
+            path: 'edit',
+            builder: (_, state) => SettingsTranslationProvider(
+              runtime: runtime,
+              providerId: state.uri.queryParameters['id'],
             ),
             routes: [
               GoRoute(
@@ -589,7 +645,7 @@ Future<void> _showRoaming(
 }
 
 L10n _l10n(WidgetTester tester) =>
-    L10n.of(tester.element(find.byType(TranslationRoamingSettings)));
+    L10n.of(tester.element(find.byType(SettingsTranslationProvider)));
 
 Finder _field(String label) => find.byWidgetPredicate(
   (widget) => widget is TextField && widget.decoration?.labelText == label,
@@ -639,30 +695,35 @@ class _Fixture {
 
   const _Fixture(this.runtime, this.secrets);
 
+  TranslationRoamingConfig get config => runtime.providers
+      .singleWhere((provider) => provider.id == _providerId)
+      .cacheConfig!;
+
   static Future<_Fixture> create({
     bool configured = false,
     bool savedKey = true,
     TranslationRuntime? runtime,
   }) async {
-    const config = TranslationRoamingConfig(
-      enabled: true,
-      host: 'redis.example.invalid',
+    final config = TranslationRoamingConfig(
+      enabled: configured,
+      host: configured ? 'redis.example.invalid' : '',
     );
     SharedPreferences.setMockInitialValues({
+      'chat.fluffy.translation.providers':
+          TranslationProviderConfig.encodeList([
+            TranslationProviderConfig.cache(
+              id: _providerId,
+              name: 'Cache provider',
+              enabled: configured,
+              cacheConfig: config,
+            ),
+          ]),
       if (configured) ...{
-        TranslationRoamingPreferences.configKey: jsonEncode(config.toJson()),
         'chat.fluffy.translation.enabled': true,
         'chat.fluffy.translation.privacy_accepted': true,
       },
     });
     final secrets = _RoamingSecrets();
-    if (configured && savedKey) {
-      secrets.values[TranslationRoamingPreferences.secretsKey] = jsonEncode({
-        'redisPassword': '',
-        'restToken': '',
-        'preSharedKey': TranslationRoamingCrypto.generatePreSharedKey(),
-      });
-    }
     final activeRuntime = runtime ?? TranslationRuntime.forTesting();
     addTearDown(activeRuntime.dispose);
     await activeRuntime.initialize(
@@ -670,6 +731,15 @@ class _Fixture {
       secrets: secrets,
       cache: TranslationCache(secrets, MemoryTranslationBackend()),
     );
+    if (configured && savedKey) {
+      await activeRuntime.preferences.writeCacheSecrets(
+        _providerId,
+        TranslationRoamingSecrets(
+          preSharedKey: TranslationRoamingCrypto.generatePreSharedKey(),
+        ),
+      );
+      secrets.roamingWrites = 0;
+    }
     return _Fixture(activeRuntime, secrets);
   }
 }
@@ -684,7 +754,7 @@ class _RoamingSecrets implements TranslationSecretStore {
 
   @override
   Future<void> write(String key, String value) async {
-    if (key == TranslationRoamingPreferences.secretsKey) {
+    if (key == 'chat.fluffy.translation.provider_cache_secrets.$_providerId') {
       if (failRoamingWrites) throw StateError('Secret store unavailable');
       roamingWrites++;
     }
@@ -694,6 +764,8 @@ class _RoamingSecrets implements TranslationSecretStore {
   @override
   Future<void> delete(String key) async => values.remove(key);
 }
+
+const _providerId = 'test-cache-provider';
 
 class _TestingRuntime extends TranslationRuntime {
   final completed = Completer<void>();
