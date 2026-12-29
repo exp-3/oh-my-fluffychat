@@ -55,6 +55,8 @@
     "translationFallbackPrivacyNotice": "達到供應商的重試次數上限後，同一文字可能會傳送給下一家已啟用且用途相符的供應商。完成的訊息譯文可能會儲存到已啟用且可寫入的外部快取。",
     "translationProviderIncomplete": "請輸入有效的供應商名稱、URL、模型與 API 金鑰，並檢查重試及逾時設定。",
     "translationProviders": "翻譯供應商",
+    "enabledTranslationProviders": "使用中的供應商",
+    "disabledTranslationProviders": "已停用的供應商",
     "translationProviderEnabled": "供應商已啟用",
     "translationEnableProvider": "啟用供應商",
     "translationProviderDisabled": "供應商已停用",

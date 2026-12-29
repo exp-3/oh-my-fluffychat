@@ -56,7 +56,7 @@ void main() {
 
       final providers = preferences.providers;
       expect(providers.map((provider) => provider.id), order);
-      expect(providers.map((provider) => provider.priority), [0, 1, 2]);
+      expect(providers.map((provider) => provider.priority), [0, null, null]);
       expect(providers.map((provider) => provider.enabled), [
         true,
         false,
@@ -90,33 +90,108 @@ void main() {
   }
 
   test(
-    'provider ordering uses priority and persisted order for ties',
+    'migration clears disabled priorities and preserves saved order and fields',
     () async {
-      SharedPreferences.setMockInitialValues({
-        _providers: jsonEncode([
-          {..._legacyProvider('first'), 'priority': 2, 'enabled': false},
-          {..._legacyProvider('second'), 'priority': 1},
-          {..._legacyProvider('third'), 'priority': 2},
-        ]),
-        _selectedProvider: 'third',
-      });
-      final store = await SharedPreferences.getInstance();
+      final firstDisabled = {
+        ..._legacyProvider('first-disabled'),
+        'priority': 8,
+        'enabled': false,
+        'future_setting': {'value': true},
+      };
+      final secondDisabled = {
+        ..._legacyProvider('second-disabled'),
+        'priority': 0,
+        'enabled': false,
+      };
+      final firstTied = {..._legacyProvider('first-tied'), 'priority': 4};
+      final firstEnabled = {..._legacyProvider('first-enabled'), 'priority': 1};
+      final secondTied = {..._legacyProvider('second-tied'), 'priority': 4};
+      const malformed = {'id': 'bad', 'priority': 7, 'enabled': false};
+      final saved = jsonEncode([
+        firstDisabled,
+        firstTied,
+        firstEnabled,
+        malformed,
+        secondDisabled,
+        secondTied,
+      ]);
+      final store = _TestPreferences({_providers: saved});
       final preferences = TranslationPreferences(
         store,
         const SecureTranslationSecretStore(),
       );
-      final saved = store.getString(_providers);
+
+      expect(preferences.providers.map((provider) => provider.id), [
+        'first-enabled',
+        'first-tied',
+        'second-tied',
+        'first-disabled',
+        'second-disabled',
+      ]);
+      expect(store.get(_providers), saved);
 
       await preferences.migrateProviders();
 
-      expect(store.getString(_providers), saved);
-      expect(preferences.providers.map((provider) => provider.id), [
-        'second',
-        'first',
-        'third',
+      final migrated = store.get(_providers) as String;
+      expect(jsonDecode(migrated), [
+        {...firstDisabled, 'priority': null},
+        firstTied,
+        firstEnabled,
+        malformed,
+        {...secondDisabled, 'priority': null},
+        secondTied,
       ]);
+      await preferences.migrateProviders();
+      expect(store.get(_providers), migrated);
     },
   );
+
+  test('a failed disabled priority cleanup can be retried', () async {
+    final row = {
+      ..._legacyProvider('disabled'),
+      'priority': 4,
+      'enabled': false,
+    };
+    final saved = jsonEncode([row]);
+    final store = _TestPreferences({_providers: saved})
+      ..failNextWriteOf = _providers;
+    final preferences = TranslationPreferences(store, _TestSecrets({}));
+
+    await preferences.migrateProviders();
+
+    expect(store.get(_providers), saved);
+    expect(preferences.providers.single.priority, isNull);
+
+    await preferences.migrateProviders();
+
+    expect(jsonDecode(store.get(_providers) as String), [
+      {...row, 'priority': null},
+    ]);
+  });
+
+  test('a current disabled provider keeps legacy providers disabled', () async {
+    final store = _TestPreferences({
+      _providers: jsonEncode([
+        {..._legacyProvider('current'), 'priority': null, 'enabled': false},
+        _legacyProvider('legacy'),
+      ]),
+      _selectedProvider: 'legacy',
+    });
+    final preferences = TranslationPreferences(store, _TestSecrets({}));
+
+    await preferences.migrateProviders();
+
+    final providers = preferences.providers;
+    expect(providers.map((provider) => provider.id), ['current', 'legacy']);
+    expect(
+      providers.map((provider) => provider.enabled),
+      everyElement(isFalse),
+    );
+    expect(
+      providers.map((provider) => provider.priority),
+      everyElement(isNull),
+    );
+  });
 
   test(
     'migration preserves malformed providers and removes obsolete retries',
@@ -213,7 +288,11 @@ void main() {
         });
         final rawConfig = jsonEncode(config.toJson());
         final store = _TestPreferences({
-          _providers: TranslationProviderConfig.encodeList([later, earlier]),
+          _providers: jsonEncode([
+            {..._legacyProvider('disabled'), 'priority': 3, 'enabled': false},
+            later.toJson(),
+            earlier.toJson(),
+          ]),
           TranslationRoamingPreferences.configKey: rawConfig,
           TranslationRoamingReadState.legacyDisabledKey: true,
         });
@@ -230,12 +309,25 @@ void main() {
         const cacheId = TranslationPreferences.legacyRoamingProviderId;
         final providers = preferences.providers;
         expect(providers.map((provider) => provider.id), [
-          cacheId,
+          if (config.enabled) cacheId,
           'earlier',
           'later',
+          'disabled',
+          if (!config.enabled) cacheId,
         ]);
-        expect(providers.map((provider) => provider.priority), [0, 1, 2]);
-        final cache = providers.first;
+        expect(providers.map((provider) => provider.priority), [
+          0,
+          1,
+          if (config.enabled) 2,
+          null,
+          if (!config.enabled) null,
+        ]);
+        final cache = providers.singleWhere(
+          (provider) => provider.id == cacheId,
+        );
+        final otherProviders = providers.where(
+          (provider) => provider.id != cacheId,
+        );
         expect(
           cache.cacheConfig!.toJson(includeInactiveConnection: false),
           config.toJson(includeInactiveConnection: false),
@@ -266,10 +358,13 @@ void main() {
         );
 
         final edited = cache.copyWith(enabled: !cache.enabled);
-        await preferences.saveProviders([edited, ...providers.skip(1)]);
+        await preferences.saveProviders([edited, ...otherProviders]);
         await preferences.writeAuthentication(cacheId, 'updated-credential');
         await TranslationPreferences(store, secrets).migrateProviders();
-        expect(preferences.providers.first.enabled, edited.enabled);
+        final reloaded = preferences.providers.singleWhere(
+          (provider) => provider.id == cacheId,
+        );
+        expect(reloaded.enabled, edited.enabled);
         expect(
           await preferences.readAuthentication(cacheId),
           'updated-credential',
@@ -278,11 +373,12 @@ void main() {
 
         await preferences.deleteAuthentication(cacheId);
         await preferences.setCachePreSharedKey(cacheId, null);
-        await preferences.saveProviders(providers.skip(1).toList());
+        await preferences.saveProviders(otherProviders.toList());
         await TranslationPreferences(store, secrets).migrateProviders();
         expect(preferences.providers.map((provider) => provider.id), [
           'earlier',
           'later',
+          'disabled',
         ]);
         expect(await preferences.readAuthentication(cacheId), isNull);
         expect(await preferences.readCachePreSharedKey(cacheId), isNull);

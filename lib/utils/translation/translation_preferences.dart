@@ -231,12 +231,16 @@ class TranslationPreferences {
 
   List<TranslationProviderConfig> get providers {
     final decoded = TranslationProviderConfig.decodeList(_storedProviders);
-    final ordered = decoded.indexed.toList()
+    final enabled = decoded.indexed.where((entry) => entry.$2.enabled).toList()
       ..sort((a, b) {
-        final priority = a.$2.priority.compareTo(b.$2.priority);
+        final priority = a.$2.priority!.compareTo(b.$2.priority!);
         return priority != 0 ? priority : a.$1.compareTo(b.$1);
       });
-    return ordered.map((entry) => entry.$2).toList(growable: false);
+    return [
+      for (final (_, provider) in enabled) provider,
+      for (final provider in decoded)
+        if (!provider.enabled) provider,
+    ];
   }
 
   TranslationBatchSettings get legacyBatchSettings =>
@@ -247,9 +251,11 @@ class TranslationPreferences {
       });
 
   Future<void> migrateProviders() async {
+    final rows = _providerRows;
     if (!store.containsKey(_retryKey) &&
-        !_providerRows.any(_isLegacyProvider) &&
-        !_hasLegacyRoaming) {
+        !rows.any(_isLegacyProvider) &&
+        !_hasLegacyRoaming &&
+        !rows.any(_hasDisabledProviderPriority)) {
       return;
     }
     await coordinateLegacyMigration(() async {
@@ -264,6 +270,14 @@ class TranslationPreferences {
             '${error.runtimeType}',
           );
         }
+      }
+      try {
+        await _clearDisabledProviderPriorities();
+      } catch (error) {
+        Logs().w(
+          '[Translation] Unable to clear disabled provider priorities: '
+          '${error.runtimeType}',
+        );
       }
       if (store.containsKey(_retryKey)) {
         try {
@@ -281,7 +295,7 @@ class TranslationPreferences {
   Future<void> _migrateLegacyProviders() async {
     final legacyRows = <(Map<String, Object?>, TranslationProviderConfig)>[];
     final currentRows = <Object?>[];
-    var firstLegacyPriority = 0;
+    var hasCurrentProvider = false;
     for (final row in _providerRows) {
       final provider = TranslationProviderConfig.tryFromJson(row);
       if (row is Map<String, Object?> &&
@@ -292,9 +306,7 @@ class TranslationPreferences {
         continue;
       }
       currentRows.add(row);
-      if (provider != null && provider.priority >= firstLegacyPriority) {
-        firstLegacyPriority = provider.priority + 1;
-      }
+      hasCurrentProvider = hasCurrentProvider || provider != null;
     }
     if (legacyRows.isEmpty) return;
 
@@ -311,9 +323,8 @@ class TranslationPreferences {
               .copyWith(
                 batchSettings: batchSettings,
                 maxRetries: TranslationProviderConfig.defaultMaxRetries,
-                priority: firstLegacyPriority + index,
                 purpose: TranslationProviderPurpose.all,
-                enabled: firstLegacyPriority == 0 && index == 0,
+                enabled: !hasCurrentProvider && index == 0,
                 streamResponses:
                     TranslationProviderConfig.defaultStreamResponses,
                 responseTimeoutSeconds:
@@ -350,6 +361,27 @@ class TranslationPreferences {
       !row.containsKey('priority') &&
       TranslationProviderConfig.tryFromJson(row)?.isCache == false;
 
+  static bool _hasDisabledProviderPriority(Object? row) =>
+      row is Map<String, Object?> &&
+      row['enabled'] == false &&
+      row['priority'] != null &&
+      TranslationProviderConfig.tryFromJson(row) != null;
+
+  Future<void> _clearDisabledProviderPriorities() async {
+    final rows = _providerRows;
+    if (!rows.any(_hasDisabledProviderPriority)) return;
+    final updated = [
+      for (final row in rows)
+        switch (row) {
+          final Map<String, Object?> row
+              when _hasDisabledProviderPriority(row) =>
+            {...row, 'priority': null},
+          final row => row,
+        },
+    ];
+    await _saveProviderSettings({_providersKey: jsonEncode(updated)});
+  }
+
   bool get _hasLegacyRoaming =>
       store.containsKey(TranslationRoamingPreferences.configKey) &&
       store.get(_legacyRoamingMigrated) != true;
@@ -385,15 +417,20 @@ class TranslationPreferences {
         final priority = _storedPriority(a.$2).compareTo(_storedPriority(b.$2));
         return priority != 0 ? priority : a.$1.compareTo(b.$1);
       });
+    var nextPriority = provider.enabled ? 1 : 0;
     final updated = [
-      provider.toJson(),
-      for (final (index, entry) in orderedRows.indexed)
-        switch (entry.$2) {
+      if (provider.enabled) provider.toJson(),
+      for (final (_, entry) in orderedRows)
+        switch (entry) {
           final Map<String, Object?> row
               when TranslationProviderConfig.tryFromJson(row) != null =>
-            {...row, 'priority': index + 1},
+            {
+              ...row,
+              'priority': row['enabled'] == false ? null : nextPriority++,
+            },
           final row => row,
         },
+      if (!provider.enabled) provider.toJson(),
     ];
     final disabledKey = TranslationRoamingReadState.disabledKeyForProvider(
       legacyRoamingProviderId,
@@ -448,6 +485,7 @@ class TranslationPreferences {
       row is Map<String, Object?> && row['id'] == legacyRoamingProviderId;
 
   static int _storedPriority(Object? row) => switch (row) {
+    {'enabled': false} => 0,
     {'priority': final int priority} when priority >= 0 => priority,
     _ => 0,
   };

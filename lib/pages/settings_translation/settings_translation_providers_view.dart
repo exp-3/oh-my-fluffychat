@@ -34,6 +34,8 @@ class SettingsTranslationProvidersView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
+    final theme = Theme.of(context);
+    const listPadding = EdgeInsets.symmetric(vertical: SettingsSpacing.inset);
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: controller.back),
@@ -52,12 +54,11 @@ class SettingsTranslationProvidersView extends StatelessWidget {
         child: ListenableBuilder(
           listenable: controller.runtime,
           builder: (context, _) {
-            final providers = controller.providers;
-            if (providers.isEmpty) {
+            final enabledProviders = controller.enabledProviders;
+            final disabledProviders = controller.disabledProviders;
+            if (enabledProviders.isEmpty && disabledProviders.isEmpty) {
               return ListView(
-                padding: const EdgeInsets.symmetric(
-                  vertical: SettingsSpacing.inset,
-                ),
+                padding: listPadding,
                 children: [
                   ListTile(
                     leading: const Icon(Icons.info_outline),
@@ -66,68 +67,139 @@ class SettingsTranslationProvidersView extends StatelessWidget {
                 ],
               );
             }
+            final canReorder = enabledProviders.length > 1;
             return ReorderableListView.builder(
-              padding: const EdgeInsets.symmetric(
-                vertical: SettingsSpacing.inset,
-              ),
+              padding: listPadding,
               buildDefaultDragHandles: false,
               onReorderItem: controller.reorder,
-              header: providers.length < 2
+              header: enabledProviders.isEmpty
                   ? null
-                  : Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        SettingsSpacing.inset,
-                        0,
-                        SettingsSpacing.inset,
-                        SettingsSpacing.related,
-                      ),
-                      child: Text(l10n.translationProviderOrderHint),
-                    ),
-              itemCount: providers.length,
-              itemBuilder: (context, index) {
-                final provider = providers[index];
-                final cacheConfig = provider.cacheConfig;
-                final status = provider.enabled
-                    ? l10n.translationProviderEnabled
-                    : l10n.translationProviderDisabled;
-                final purpose = translationPurposeLabel(provider.purpose, l10n);
-                final details = [
-                  if (cacheConfig != null)
-                    translationApiTypeLabel(provider.apiType, l10n)
-                  else
-                    provider.model,
-                  purpose,
-                  if (cacheConfig?.supportedOnPlatform == false)
-                    l10n.translationProviderUnavailable
-                  else
-                    status,
-                ];
-                return ListTile(
-                  key: ValueKey(provider.id),
-                  title: Text(provider.name),
-                  subtitle: Text(details.join(' · ')),
-                  onTap: controller.saving
-                      ? null
-                      : () => controller.openProvider(provider.id),
-                  trailing: providers.length < 2
-                      ? null
-                      : ReorderableDragStartListener(
-                          index: index,
-                          enabled: !controller.saving,
-                          child: Tooltip(
-                            message: l10n.translationProviderReorder,
-                            child: const SizedBox.square(
-                              dimension: 48,
-                              child: Icon(Icons.drag_handle),
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (canReorder)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              SettingsSpacing.inset,
+                              0,
+                              SettingsSpacing.inset,
+                              SettingsSpacing.section,
+                            ),
+                            child: Text(
+                              l10n.translationProviderOrderHint,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ),
+                        _ProviderSectionTitle(l10n.enabledTranslationProviders),
+                      ],
+                    ),
+              itemCount: enabledProviders.length,
+              itemBuilder: (context, index) {
+                final provider = enabledProviders[index];
+                return _ProviderTile(
+                  key: ValueKey(provider.id),
+                  controller: controller,
+                  provider: provider,
+                  dragIndex: canReorder ? index : null,
                 );
               },
+              footer: disabledProviders.isEmpty
+                  ? null
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (enabledProviders.isNotEmpty)
+                          Divider(
+                            height: SettingsSpacing.section,
+                            color: theme.dividerColor,
+                          ),
+                        _ProviderSectionTitle(
+                          l10n.disabledTranslationProviders,
+                        ),
+                        for (final provider in disabledProviders)
+                          _ProviderTile(
+                            key: ValueKey(provider.id),
+                            controller: controller,
+                            provider: provider,
+                          ),
+                      ],
+                    ),
             );
           },
         ),
       ),
     );
   }
+}
+
+class _ProviderTile extends StatelessWidget {
+  final SettingsTranslationProvidersController controller;
+  final TranslationProviderConfig provider;
+  final int? dragIndex;
+
+  const _ProviderTile({
+    super.key,
+    required this.controller,
+    required this.provider,
+    this.dragIndex,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final index = dragIndex;
+    final details = [
+      provider.isCache
+          ? translationApiTypeLabel(provider.apiType, l10n)
+          : provider.model,
+      translationPurposeLabel(provider.purpose, l10n),
+      if (provider.cacheConfig?.supportedOnPlatform == false)
+        l10n.translationProviderUnavailable,
+    ].join(' · ');
+    final status = provider.enabled
+        ? l10n.translationProviderEnabled
+        : l10n.translationProviderDisabled;
+    return ListTile(
+      title: Text(provider.name),
+      subtitle: Text(details, semanticsLabel: '$details · $status'),
+      onTap: controller.saving
+          ? null
+          : () => controller.openProvider(provider.id),
+      trailing: index == null
+          ? null
+          : ReorderableDragStartListener(
+              index: index,
+              enabled: !controller.saving,
+              child: Tooltip(
+                message: l10n.translationProviderReorder,
+                child: const SizedBox.square(
+                  dimension: 48,
+                  child: Icon(Icons.drag_handle),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _ProviderSectionTitle extends StatelessWidget {
+  final String text;
+
+  const _ProviderSectionTitle(this.text);
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: ListTile(
+      title: Text(
+        text,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.secondary,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    ),
+  );
 }

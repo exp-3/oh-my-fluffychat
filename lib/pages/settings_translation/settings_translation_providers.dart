@@ -28,11 +28,14 @@ class SettingsTranslationProviders extends StatefulWidget {
 class SettingsTranslationProvidersController
     extends State<SettingsTranslationProviders> {
   final runtime = TranslationRuntime.instance;
-  List<TranslationProviderConfig>? _pendingOrder;
+  List<TranslationProviderConfig>? _pendingEnabledOrder;
 
-  List<TranslationProviderConfig> get providers =>
-      _pendingOrder ?? runtime.providers;
-  bool get saving => _pendingOrder != null;
+  List<TranslationProviderConfig> get enabledProviders =>
+      _pendingEnabledOrder ??
+      runtime.providers.where((provider) => provider.enabled).toList();
+  List<TranslationProviderConfig> get disabledProviders =>
+      runtime.providers.where((provider) => !provider.enabled).toList();
+  bool get saving => _pendingEnabledOrder != null;
 
   void back() => context.go('/rooms/settings/translation');
 
@@ -41,10 +44,17 @@ class SettingsTranslationProvidersController
 
   Future<void> reorder(int oldIndex, int newIndex) async {
     if (saving || oldIndex == newIndex) return;
+    final providers = enabledProviders;
+    if (oldIndex < 0 ||
+        oldIndex >= providers.length ||
+        newIndex < 0 ||
+        newIndex >= providers.length) {
+      return;
+    }
     final reordered = [...providers];
     final provider = reordered.removeAt(oldIndex);
     reordered.insert(newIndex, provider);
-    setState(() => _pendingOrder = reordered);
+    setState(() => _pendingEnabledOrder = reordered);
     try {
       await runtime.reorderProviders([
         for (final provider in reordered) provider.id,
@@ -55,7 +65,7 @@ class SettingsTranslationProvidersController
         SnackBar(content: Text(L10n.of(context).oopsSomethingWentWrong)),
       );
     } finally {
-      if (mounted) setState(() => _pendingOrder = null);
+      if (mounted) setState(() => _pendingEnabledOrder = null);
     }
   }
 

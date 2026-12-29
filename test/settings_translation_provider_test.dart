@@ -639,26 +639,50 @@ void main() {
     expect(newDraft.responseTimeout.text, '60');
   });
 
-  testWidgets('dragging a cache and model provider saves the new order', (
+  testWidgets('only enabled providers can be dragged to save a new order', (
     tester,
   ) async {
     const cacheId = 'reorder-cache-provider';
-    await runtime.saveProvider(
-      const TranslationProviderConfig.cache(
-        id: cacheId,
-        name: 'Reorder cache',
-        cacheConfig: TranslationRoamingConfig(
-          type: TranslationRoamingType.upstash,
-        ),
-        enabled: false,
-      ),
+    const disabledId = 'reorder-disabled-provider';
+    const cacheConfig = TranslationRoamingConfig(
+      type: TranslationRoamingType.upstash,
+      endpoint: 'https://cache.example.invalid',
     );
-    await runtime.reorderProviders([
-      cacheId,
-      for (final provider in runtime.providers)
-        if (provider.id != cacheId) provider.id,
-    ]);
+    await tester.runAsync(() async {
+      await runtime.saveProvider(
+        const TranslationProviderConfig.cache(
+          id: cacheId,
+          name: 'Reorder cache',
+          cacheConfig: cacheConfig,
+        ),
+        cacheSecrets: const TranslationRoamingSecrets(
+          restToken: 'test-token',
+          preSharedKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        ),
+      );
+      addTearDown(() => runtime.deleteProvider(cacheId));
+      await runtime.saveProvider(
+        const TranslationProviderConfig.cache(
+          id: disabledId,
+          name: 'Disabled cache',
+          cacheConfig: cacheConfig,
+          enabled: false,
+        ),
+      );
+      addTearDown(() => runtime.deleteProvider(disabledId));
+      await runtime.reorderProviders([
+        cacheId,
+        for (final provider in runtime.providers)
+          if (provider.enabled && provider.id != cacheId) provider.id,
+      ]);
+    });
     await _showProvider(tester, showList: true);
+    final l10n = L10n.of(
+      tester.element(find.byType(SettingsTranslationProviders)),
+    );
+    expect(find.text(l10n.translationProviderOrderHint), findsOneWidget);
+    expect(find.text(l10n.enabledTranslationProviders), findsOneWidget);
+
     final orderedIds = [for (final provider in runtime.providers) provider.id];
     final first = find.byKey(ValueKey(orderedIds[0]));
     final second = find.byKey(ValueKey(orderedIds[1]));
@@ -680,6 +704,15 @@ void main() {
       runtime.preferences.providers.map((provider) => provider.id),
       expected,
     );
+
+    final disabled = find.byKey(const ValueKey(disabledId));
+    await tester.scrollUntilVisible(disabled, 200);
+    expect(find.text(l10n.disabledTranslationProviders), findsOneWidget);
+    final tile = tester.widget<ListTile>(
+      find.descendant(of: disabled, matching: find.byType(ListTile)),
+    );
+    expect(tile.trailing, isNull);
+    expect(tile.onTap, isNotNull);
   });
 }
 

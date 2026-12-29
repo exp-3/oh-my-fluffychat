@@ -112,11 +112,75 @@ void main() {
     expect(fixture.store.getInt(_maxMessages), 10);
     expect(fixture.store.getInt(_maxCharacters), 5000);
 
-    await runtime.reorderProviders(['backup', 'original']);
-    final persisted = runtime.preferences.providers;
-    expect(persisted.map((provider) => provider.id), ['backup', 'original']);
-    expect(persisted.map((provider) => provider.priority), [0, 1]);
+    expect(runtime.preferences.providers.last.priority, isNull);
   });
+
+  test(
+    'only enabled providers have a saved order and re-enabling appends',
+    () async {
+      final fixture = await _SettingsFixture.create();
+      final runtime = fixture.runtime;
+      final first = _provider('first');
+      final second = _provider('second');
+      final disabled = _provider('disabled').copyWith(enabled: false);
+      for (final provider in [first, disabled, second]) {
+        await runtime.saveProvider(provider);
+      }
+
+      for (final invalidOrder in [
+        [first.id],
+        [first.id, first.id],
+        [first.id, disabled.id],
+      ]) {
+        await expectLater(
+          runtime.reorderProviders(invalidOrder),
+          throwsArgumentError,
+        );
+      }
+
+      final previous = fixture.store.getString(_providers);
+      final newOrder = [second.id, first.id];
+      final saved = TranslationProviderConfig.encodeList([
+        second,
+        first.copyWith(priority: 1),
+        disabled,
+      ]);
+      final gate = _WriteGate(_providers, saved, fail: true);
+      fixture.store.gate = gate;
+      final failure = expectLater(
+        runtime.reorderProviders(newOrder),
+        throwsStateError,
+      );
+      await gate.started.future;
+      gate.release.complete();
+      await failure;
+
+      expect(fixture.store.getString(_providers), previous);
+      expect(runtime.providers.map((provider) => provider.id), [
+        first.id,
+        second.id,
+        disabled.id,
+      ]);
+
+      await runtime.reorderProviders(newOrder);
+      expect(fixture.store.getString(_providers), saved);
+      await runtime.saveProvider(second.copyWith(enabled: false));
+      expect(
+        runtime.preferences.providers.map(
+          (provider) => (provider.id, provider.priority),
+        ),
+        [(first.id, 0), (disabled.id, null), (second.id, null)],
+      );
+
+      await runtime.saveProvider(second);
+      expect(
+        runtime.preferences.providers.map(
+          (provider) => (provider.id, provider.priority),
+        ),
+        [(first.id, 0), (second.id, 1), (disabled.id, null)],
+      );
+    },
+  );
 
   test('input save failures do not block later saves', () async {
     final fixture = await _SettingsFixture.create();

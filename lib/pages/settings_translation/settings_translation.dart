@@ -397,7 +397,7 @@ class SettingsTranslationProviderController
 
   TranslationProviderConfig? get _draftConfig {
     final cacheType = apiType.cacheType;
-    final priority = existing?.priority ?? runtime.providers.length;
+    final priority = existing?.priority;
     if (cacheType != null) {
       final cacheConfig = cache.config(cacheType, enabled: enabled);
       if (cacheConfig == null) return null;

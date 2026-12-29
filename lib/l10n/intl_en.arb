@@ -114,6 +114,8 @@
     "translationFallbackPrivacyNotice": "If a provider runs out of retries, the same text may be sent to the next enabled provider for that use. Successful message translations may be stored in enabled, writable external caches.",
     "translationProviderIncomplete": "Enter a valid provider name, URL, model, and API key. Check the retry and timeout settings.",
     "translationProviders": "Translation providers",
+    "enabledTranslationProviders": "Enabled providers",
+    "disabledTranslationProviders": "Disabled providers",
     "translationProviderEnabled": "Provider enabled",
     "translationEnableProvider": "Enable provider",
     "translationProviderDisabled": "Provider disabled",

@@ -46,6 +46,8 @@ void main() {
       streamResponses: false,
       responseTimeoutSeconds: 100,
     );
+    expect(provider.priority, isNull);
+    expect(provider.toJson(), containsPair('priority', null));
     final decoded = TranslationProviderConfig.decodeList(
       TranslationProviderConfig.encodeList([provider]),
     ).single;
@@ -55,7 +57,7 @@ void main() {
     expect(decoded.reasoningEffort, TranslationReasoningEffort.unspecified);
     expect(decoded.batchSettings, provider.batchSettings);
     expect(decoded.maxRetries, 0);
-    expect(decoded.priority, 2);
+    expect(decoded.priority, isNull);
     expect(decoded.purpose, TranslationProviderPurpose.input);
     expect(decoded.enabled, isFalse);
     expect(decoded.streamResponses, isFalse);
@@ -98,6 +100,7 @@ void main() {
     );
     final json = provider.toJson();
     expect(json['api_type'], 'upstashCache');
+    expect(json['priority'], 3);
     expect(json.containsKey('protocol'), isFalse);
     expect(json.containsKey('batch_settings'), isFalse);
     expect(json['cache_config'], isNot(contains('enabled')));
@@ -110,7 +113,8 @@ void main() {
     );
     expect(decoded.cacheConfig!.enabled, isFalse);
     expect(decoded.cacheConfig!.readOnly, isTrue);
-    expect(decoded.priority, 1);
+    expect(decoded.priority, isNull);
+    expect(decoded.toJson(), containsPair('priority', null));
     expect(decoded.apiType.cacheType, TranslationRoamingType.upstash);
     expect(decoded.supportsPurpose(TranslationProviderPurpose.message), isTrue);
     expect(decoded.supportsPurpose(TranslationProviderPurpose.input), isFalse);

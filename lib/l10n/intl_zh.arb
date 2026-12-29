@@ -57,6 +57,8 @@
     "translationFallbackPrivacyNotice": "达到供应商的重试次数上限后，同一文本可能会发送给下一家已启用且用途匹配的供应商。完成的消息译文可能会保存到已启用且可写的外部缓存。",
     "translationProviderIncomplete": "请输入有效的供应商名称、URL、模型和 API 密钥，并检查重试及超时设置。",
     "translationProviders": "翻译供应商",
+    "enabledTranslationProviders": "正在使用的供应商",
+    "disabledTranslationProviders": "已停用的供应商",
     "translationProviderEnabled": "供应商已启用",
     "translationEnableProvider": "启用供应商",
     "translationProviderDisabled": "供应商已停用",

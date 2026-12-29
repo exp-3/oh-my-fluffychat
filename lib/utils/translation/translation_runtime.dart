@@ -859,14 +859,16 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     final batchSettings = applyBatchSettingsToOthers && !provider.isCache
         ? provider.batchSettings
         : null;
+    final appendProvider = previous?.enabled != provider.enabled;
     final updated = [
       for (final existing in _providers)
-        existing.id == provider.id
-            ? provider
-            : batchSettings == null || existing.isCache
-            ? existing
-            : existing.copyWith(batchSettings: batchSettings),
-      if (previous == null) provider,
+        if (!appendProvider || existing.id != provider.id)
+          existing.id == provider.id
+              ? provider
+              : batchSettings == null || existing.isCache
+              ? existing
+              : existing.copyWith(batchSettings: batchSettings),
+      if (appendProvider) provider,
     ];
     await _saveProviders(
       updated,
@@ -932,14 +934,21 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  Future<void> reorderProviders(List<String> providerIds) async {
-    final byId = {for (final provider in _providers) provider.id: provider};
-    if (providerIds.length != byId.length ||
-        providerIds.toSet().length != byId.length ||
-        !byId.keys.toSet().containsAll(providerIds)) {
-      throw ArgumentError('Provider order does not match saved providers');
+  Future<void> reorderProviders(List<String> enabledProviderIds) async {
+    final enabledById = {
+      for (final provider in _providers)
+        if (provider.enabled) provider.id: provider,
+    };
+    if (enabledProviderIds.length != enabledById.length ||
+        enabledProviderIds.toSet().length != enabledById.length ||
+        !enabledProviderIds.every(enabledById.containsKey)) {
+      throw ArgumentError('Provider order does not match enabled providers');
     }
-    await _saveProviders([for (final id in providerIds) byId[id]!]);
+    await _saveProviders([
+      for (final id in enabledProviderIds) enabledById[id]!,
+      for (final provider in _providers)
+        if (!provider.enabled) provider,
+    ]);
   }
 
   Future<void> _saveProviders(
@@ -949,9 +958,12 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     String? changedCacheId,
     ({String id, bool replacesCredentials})? credentialChange,
   }) async {
+    final enabled = updated.where((provider) => provider.enabled);
     final ordered = [
-      for (final (index, provider) in updated.indexed)
+      for (final (index, provider) in enabled.indexed)
         provider.copyWith(priority: index),
+      for (final provider in updated)
+        if (!provider.enabled) provider,
     ];
     _beginProviderMutation();
     final rollback = <Future<void> Function()>[];

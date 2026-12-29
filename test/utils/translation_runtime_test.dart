@@ -1231,12 +1231,7 @@ void main() {
       for (final provider in [disabled, messages, backup]) {
         await runtime.saveProvider(provider, apiKey: 'test-key');
       }
-      await runtime.reorderProviders([
-        disabled.id,
-        messages.id,
-        primary.id,
-        backup.id,
-      ]);
+      await runtime.reorderProviders([messages.id, primary.id, backup.id]);
       await runtime.setInputScope(InputTranslationScope.allRooms);
       final room = Room(id: RoomId('!private:test'), client: fixture.client);
       final translations = Future.wait([
@@ -3014,7 +3009,7 @@ Future<void> _enableRoaming(TranslationRuntime runtime) async {
   await runtime.reorderProviders([
     _cacheProviderId,
     for (final provider in runtime.providers)
-      if (provider.id != _cacheProviderId) provider.id,
+      if (provider.enabled && provider.id != _cacheProviderId) provider.id,
   ]);
 }
 

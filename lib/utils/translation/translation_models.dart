@@ -94,7 +94,7 @@ class TranslationProviderConfig {
   final TranslationReasoningEffort reasoningEffort;
   final TranslationBatchSettings batchSettings;
   final int maxRetries;
-  final int priority;
+  final int? priority;
   final TranslationProviderPurpose purpose;
   final bool enabled;
   final bool streamResponses;
@@ -111,12 +111,13 @@ class TranslationProviderConfig {
     this.reasoningEffort = TranslationReasoningEffort.unspecified,
     this.batchSettings = TranslationBatchSettings.defaults,
     this.maxRetries = defaultMaxRetries,
-    this.priority = 0,
+    int? priority,
     this.purpose = TranslationProviderPurpose.all,
     this.enabled = true,
     this.streamResponses = defaultStreamResponses,
     this.responseTimeoutSeconds = defaultResponseTimeoutSeconds,
-  }) : _endpoint = endpoint,
+  }) : priority = enabled ? (priority ?? 0) : null,
+       _endpoint = endpoint,
        _protocol = protocol,
        _cacheConfig = null;
 
@@ -124,9 +125,10 @@ class TranslationProviderConfig {
     required this.id,
     required this.name,
     required TranslationRoamingConfig cacheConfig,
-    this.priority = 0,
+    int? priority,
     this.enabled = true,
-  }) : _cacheConfig = cacheConfig,
+  }) : priority = enabled ? (priority ?? 0) : null,
+       _cacheConfig = cacheConfig,
        _endpoint = null,
        _protocol = null,
        useFullEndpoint = false,
@@ -180,7 +182,7 @@ class TranslationProviderConfig {
   bool get isValid =>
       id.trim().isNotEmpty &&
       name.trim().isNotEmpty &&
-      priority >= 0 &&
+      (priority ?? 0) >= 0 &&
       (_cacheConfig?.hasSafeEndpoint ?? _modelIsValid);
 
   bool get _modelIsValid =>
