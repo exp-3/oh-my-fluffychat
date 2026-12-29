@@ -246,7 +246,7 @@ class SettingsTranslationProviderController
   late final TextEditingController name;
   late final TextEditingController endpoint;
   late final TextEditingController model;
-  late final TextEditingController apiKey;
+  late final TextEditingController authentication;
   late final TextEditingController maxRetries;
   late final TextEditingController responseTimeout;
   late TranslationProviderApiType apiType;
@@ -264,12 +264,12 @@ class SettingsTranslationProviderController
   bool _loadingCredentials = false;
   bool _credentialLoadFailed = false;
   bool _validationRequested = false;
-  bool _apiKeyVisible = false;
+  bool _authenticationVisible = false;
   bool _dialogOpen = false;
   bool _leaving = false;
   late final _ProviderDraftSnapshot _initialValues;
   final uploadTooltip = GlobalKey<TooltipState>();
-  String _initialApiKey = '';
+  String _initialAuthentication = '';
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _testFeedback;
 
   bool get _busy => testing || saving || deleting;
@@ -291,9 +291,10 @@ class SettingsTranslationProviderController
   );
 
   bool get _dirty =>
-      _formValues != _initialValues ||
-      apiKey.text != _initialApiKey ||
-      cache.isDirty;
+      _formValues != _initialValues || _authenticationChanged || cache.isDirty;
+
+  bool get _authenticationChanged =>
+      authentication.text != _initialAuthentication;
 
   @override
   void initState() {
@@ -306,7 +307,7 @@ class SettingsTranslationProviderController
       text: savedModel?.endpoint.toString() ?? '',
     );
     model = TextEditingController(text: existing?.model ?? '');
-    apiKey = TextEditingController();
+    authentication = TextEditingController();
     maxRetries = TextEditingController(
       text:
           (savedModel?.maxRetries ??
@@ -343,20 +344,26 @@ class SettingsTranslationProviderController
   Future<void> loadCredentials() async {
     if (!_loadingCredentials) setState(() => _loadingCredentials = true);
     try {
-      if (existing?.isCache == true) {
+      final savedCacheType = existing?.apiType.cacheType;
+      if (savedCacheType != null) {
         final value = await runtime.readCacheSecrets(providerId);
         if (!mounted) return;
-        cache.setSavedSecrets(value);
+        cache.setSavedKey(value.preSharedKey);
+        final savedAuthentication = switch (savedCacheType) {
+          TranslationRoamingType.redis => value.redisPassword,
+          TranslationRoamingType.upstash => value.restToken,
+        };
+        authentication.text = _initialAuthentication = savedAuthentication;
         _credentialLoadFailed = false;
         return;
       }
-      final value = await runtime.preferences.readApiKey(providerId);
+      final value = await runtime.preferences.readAuthentication(providerId);
       if (!mounted) return;
-      apiKey.text = value ?? '';
-      _initialApiKey = apiKey.text;
+      authentication.text = _initialAuthentication = value ?? '';
+      _credentialLoadFailed = false;
     } catch (_) {
       if (!mounted) return;
-      _credentialLoadFailed = existing?.isCache == true;
+      _credentialLoadFailed = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -381,7 +388,7 @@ class SettingsTranslationProviderController
     name.dispose();
     endpoint.dispose();
     model.dispose();
-    apiKey.dispose();
+    authentication.dispose();
     maxRetries.dispose();
     responseTimeout.dispose();
     cache.dispose();
@@ -431,11 +438,22 @@ class SettingsTranslationProviderController
         enabled &&
         cacheConfig.supportedOnPlatform &&
         (!cacheConfig.isValid ||
-            !cache.secretsFor(cacheConfig.type).isValidFor(cacheConfig))) {
+            !_cacheSecrets(cacheConfig.type).isValidFor(cacheConfig))) {
       return null;
     }
     return value;
   }
+
+  TranslationRoamingSecrets _cacheSecrets(TranslationRoamingType type) =>
+      TranslationRoamingSecrets(
+        redisPassword: type == TranslationRoamingType.redis
+            ? authentication.text
+            : '',
+        restToken: type == TranslationRoamingType.upstash
+            ? authentication.text
+            : '',
+        preSharedKey: cache.psk.text.trim(),
+      );
 
   void formChanged() {
     _clearTestFeedback();
@@ -482,12 +500,7 @@ class SettingsTranslationProviderController
       context,
       message: message,
       error: error,
-      secrets: [
-        apiKey.text,
-        cache.password.text,
-        cache.token.text,
-        cache.psk.text,
-      ],
+      secrets: [authentication.text, cache.psk.text],
     );
     _testFeedback = feedback;
     unawaited(
@@ -506,7 +519,7 @@ class SettingsTranslationProviderController
         (!isCache && _modelKeyRequired) ||
         (cacheConfig != null &&
             (!cacheConfig.isValid ||
-                !cache.secretsFor(cacheConfig.type).isValidFor(cacheConfig)))) {
+                !_cacheSecrets(cacheConfig.type).isValidFor(cacheConfig)))) {
       _showTestFeedback(message: _validationMessage);
       return;
     }
@@ -514,11 +527,11 @@ class SettingsTranslationProviderController
     try {
       switch (cacheConfig) {
         case null:
-          await runtime.testProvider(value, apiKey.text);
+          await runtime.testProvider(value, authentication.text);
         case final TranslationRoamingConfig cacheConfig:
           await runtime.testRoaming(
             cacheConfig,
-            cache.secretsFor(cacheConfig.type),
+            _cacheSecrets(cacheConfig.type),
           );
       }
       if (!mounted) return;
@@ -554,11 +567,6 @@ class SettingsTranslationProviderController
       ).showSnackBar(SnackBar(content: Text(_validationMessage)));
       return;
     }
-    final enteredApiKey = apiKey.text.trim();
-    final changedApiKey =
-        enteredApiKey.isNotEmpty && enteredApiKey != _initialApiKey.trim()
-        ? enteredApiKey
-        : null;
     setState(() => saving = true);
     try {
       if (!value.isCache &&
@@ -585,13 +593,14 @@ class SettingsTranslationProviderController
       final cacheSecrets =
           cacheType != null &&
               !_credentialLoadFailed &&
-              (value.apiType != existing?.apiType ||
-                  cache.shouldSaveSecrets(cacheType))
-          ? cache.secretsFor(cacheType)
+              (_authenticationChanged || cache.keyChanged)
+          ? _cacheSecrets(cacheType)
           : null;
       await runtime.saveProvider(
         value,
-        apiKey: value.isCache ? null : changedApiKey,
+        apiKey: !value.isCache && _authenticationChanged
+            ? authentication.text
+            : null,
         cacheSecrets: cacheSecrets,
         applyBatchSettingsToOthers:
             !value.isCache && applyBatchSettingsToOthers,
@@ -658,17 +667,19 @@ class SettingsTranslationProviderController
       (!isCache || (enabled && !unsupportedCache && !_credentialLoadFailed));
 
   bool get _modelKeyRequired =>
-      existing?.isCache != false && apiKey.text.trim().isEmpty;
+      existing?.isCache != false && authentication.text.trim().isEmpty;
 
   String get _validationMessage => isCache
       ? L10n.of(context).invalidInput
       : L10n.of(context).translationProviderIncomplete;
 
   bool get busy => _busy;
-  bool get loadingApiKey => _loadingCredentials;
+  bool get loadingCredentials => _loadingCredentials;
   bool get credentialLoadFailed => isCache && _credentialLoadFailed;
   bool get invalidCacheInput => _validationRequested && config == null;
-  bool get apiKeyVisible => _apiKeyVisible;
+  bool get authenticationVisible => _authenticationVisible;
+  bool get authenticationEnabled =>
+      !_busy && !_loadingCredentials && !credentialLoadFailed;
   bool get isCache => apiType.cacheType != null;
   bool get unsupportedCache => !supportsApiType(apiType);
   bool get cacheFieldsDisabled =>
@@ -720,6 +731,7 @@ class SettingsTranslationProviderController
     if (value == null || value == apiType) return;
     if (!supportsApiType(value) && existing?.apiType != value) return;
     apiType = value;
+    _authenticationVisible = false;
     if (isCache) cache.prepareKey();
     formChanged();
   }
@@ -751,12 +763,6 @@ class SettingsTranslationProviderController
     cache.readOnly = value;
     formChanged();
   }
-
-  void toggleCachePasswordVisibility() =>
-      setState(() => cache.passwordVisible = !cache.passwordVisible);
-
-  void toggleCacheTokenVisibility() =>
-      setState(() => cache.tokenVisible = !cache.tokenVisible);
 
   void toggleCacheKeyVisibility() =>
       setState(() => cache.pskVisible = !cache.pskVisible);
@@ -826,8 +832,8 @@ class SettingsTranslationProviderController
     formChanged();
   }
 
-  void toggleApiKeyVisibility() =>
-      setState(() => _apiKeyVisible = !_apiKeyVisible);
+  void toggleAuthenticationVisibility() =>
+      setState(() => _authenticationVisible = !_authenticationVisible);
 
   void onPopInvoked(bool didPop, Object? result) {
     if (!didPop) unawaited(requestExit());

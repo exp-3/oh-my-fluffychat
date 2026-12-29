@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'settings_translation.dart';
 import 'settings_translation_providers_view.dart';
+import 'translation_provider_authentication_field.dart';
 import 'translation_roaming_settings_view.dart';
 import 'translation_settings_layout.dart';
 
@@ -231,34 +232,7 @@ class SettingsTranslationProviderView extends StatelessWidget {
                             ? null
                             : controller.changeReasoningEffort,
                       ),
-                      TextField(
-                        controller: controller.apiKey,
-                        enabled: !busy && !controller.loadingApiKey,
-                        obscureText: !controller.apiKeyVisible,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        enableIMEPersonalizedLearning: false,
-                        decoration: InputDecoration(
-                          labelText: l10n.apiKey,
-                          helperText: controller.existing?.isCache == false
-                              ? l10n.leaveEmptyToKeepCurrent
-                              : null,
-                          suffixIcon: IconButton(
-                            tooltip: controller.apiKeyVisible
-                                ? l10n.showLess
-                                : l10n.showMore,
-                            onPressed: busy || controller.loadingApiKey
-                                ? null
-                                : controller.toggleApiKeyVisibility,
-                            icon: Icon(
-                              controller.apiKeyVisible
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                            ),
-                          ),
-                        ),
-                        onChanged: (_) => controller.formChanged(),
-                      ),
+                      TranslationProviderAuthenticationField(controller),
                     ],
                   ],
                 ),

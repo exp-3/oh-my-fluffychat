@@ -176,7 +176,10 @@ void main() {
     expect(fixture.store.getInt(_mergeWindow), 250);
     expect(fixture.store.getInt(_maxMessages), isNull);
     expect(fixture.store.getInt(_maxCharacters), isNull);
-    expect(await runtime.preferences.readApiKey('original'), 'original-key');
+    expect(
+      await runtime.preferences.readAuthentication('original'),
+      'original-key',
+    );
 
     await runtime.saveProvider(updated, applyBatchSettingsToOthers: true);
     expect(runtime.providers.single.batchSettings, shared);
@@ -210,7 +213,10 @@ void main() {
       );
       final saving = runtime.saveProvider(
         newConfig,
-        cacheSecrets: credentials.copyWith(redisPassword: 'new-password'),
+        cacheSecrets: credentials.copyWith(
+          redisPassword: 'new-password',
+          preSharedKey: 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        ),
       );
       final failure = expectLater(saving, throwsStateError);
       await gate.started.future;
@@ -225,34 +231,87 @@ void main() {
         (await runtime.readCacheSecrets('cache')).redisPassword,
         'old-password',
       );
+      expect(
+        await runtime.preferences.readCachePreSharedKey('cache'),
+        credentials.preSharedKey,
+      );
     },
   );
 
-  test('switching provider families removes the old credentials', () async {
+  test('switching type keeps auth and clears unused fields', () async {
     final fixture = await _SettingsFixture.create();
     final runtime = fixture.runtime;
-    const cache = TranslationProviderConfig.cache(
+    const redis = TranslationProviderConfig.cache(
       id: 'provider',
       name: 'Cache',
-      cacheConfig: TranslationRoamingConfig(host: 'cache.example.invalid'),
+      cacheConfig: TranslationRoamingConfig(
+        host: 'cache.example.invalid',
+        endpoint: 'https://unused.example.invalid',
+      ),
     );
+    const upstash = TranslationProviderConfig.cache(
+      id: 'provider',
+      name: 'Cache',
+      cacheConfig: TranslationRoamingConfig(
+        type: TranslationRoamingType.upstash,
+        endpoint: 'https://cache.example.invalid',
+        host: 'unused.example.invalid',
+        username: 'old-user',
+        port: 1234,
+        database: 6,
+        tls: false,
+      ),
+    );
+    const authentication = ' password-with-spaces ';
     const credentials = TranslationRoamingSecrets(
+      redisPassword: authentication,
       preSharedKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
     );
     final model = _provider('provider');
     await runtime.saveProvider(model, apiKey: 'model-key');
-    await runtime.saveProvider(cache, cacheSecrets: credentials);
-    expect(await runtime.preferences.readApiKey('provider'), isNull);
-    expect(runtime.providers.single.isCache, isTrue);
+    await runtime.saveProvider(redis.copyWith(enabled: false));
     expect(
-      (await runtime.readCacheSecrets('provider')).preSharedKey,
-      credentials.preSharedKey,
+      (await runtime.readCacheSecrets('provider')).redisPassword,
+      'model-key',
     );
 
-    await runtime.saveProvider(model, apiKey: 'next-model-key');
-    expect(await runtime.preferences.readCacheCredentials('provider'), isNull);
-    expect(await runtime.preferences.readApiKey('provider'), 'next-model-key');
+    await runtime.saveProvider(redis, cacheSecrets: credentials);
+    expect(
+      await runtime.preferences.readAuthentication('provider'),
+      authentication,
+    );
+    expect(runtime.preferences.providers.single.cacheConfig!.endpoint, isEmpty);
+    expect(fixture.store.getString(_providers), isNot(contains('"endpoint"')));
+
+    await runtime.saveProvider(upstash);
+    final upstashSecrets = await runtime.readCacheSecrets('provider');
+    expect(upstashSecrets.restToken, authentication);
+    expect(upstashSecrets.redisPassword, isEmpty);
+    expect(upstashSecrets.preSharedKey, credentials.preSharedKey);
+    final config = runtime.preferences.providers.single.cacheConfig!;
+    const defaults = TranslationRoamingConfig();
+    expect(config.endpoint, 'https://cache.example.invalid');
+    expect(config.host, isEmpty);
+    expect(config.username, isEmpty);
+    expect(config.port, defaults.port);
+    expect(config.database, defaults.database);
+    expect(config.tls, defaults.tls);
+    final savedCache = fixture.store.getString(_providers);
+    for (final field in ['host', 'username', 'port', 'database', 'tls']) {
+      expect(savedCache, isNot(contains('"$field"')));
+    }
+
+    await runtime.saveProvider(model);
+    expect(
+      await runtime.preferences.readAuthentication('provider'),
+      authentication,
+    );
+    expect(await runtime.preferences.readCachePreSharedKey('provider'), isNull);
     expect(runtime.providers.single.isCache, isFalse);
+    expect(
+      fixture.store.getString(_providers),
+      isNot(contains('cache_config')),
+    );
   });
 }
 

@@ -44,12 +44,6 @@ abstract final class TranslationRoamingPreferences {
           : '',
     );
   }
-
-  static String encodeSecrets(TranslationRoamingSecrets value) => jsonEncode({
-    'redisPassword': value.redisPassword,
-    'restToken': value.restToken,
-    'preSharedKey': value.preSharedKey.trim(),
-  });
 }
 
 class TranslationRoamingReadState {

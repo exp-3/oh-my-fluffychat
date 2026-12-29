@@ -161,7 +161,7 @@ void main() {
     final saved = runtime.providers.singleWhere(
       (provider) => provider.name == 'Saved from exit prompt',
     );
-    expect(await runtime.preferences.readApiKey(saved.id), 'test-key');
+    expect(await runtime.preferences.readAuthentication(saved.id), 'test-key');
   });
 
   testWidgets('failed exit save keeps the draft and prompts on the next back', (
@@ -189,7 +189,10 @@ void main() {
   testWidgets(
     'loading a stored key does not mark an unchanged provider dirty',
     (tester) async {
-      await runtime.preferences.writeApiKey(existing.id, 'existing-key');
+      await runtime.preferences.writeAuthentication(
+        existing.id,
+        'existing-key',
+      );
       await _showProvider(tester, providerId: existing.id);
       await _back(tester);
       expect(find.text('Saved'), findsOneWidget);
@@ -215,7 +218,7 @@ void main() {
   testWidgets('exit save during key loading reports waiting and can retry', (
     tester,
   ) async {
-    await runtime.preferences.writeApiKey(existing.id, 'existing-key');
+    await runtime.preferences.writeAuthentication(existing.id, 'existing-key');
     final secretsBefore = Map<String, String>.of(secrets.values);
     final pendingRead = secrets.pendingRead = Completer<void>();
     await _showProvider(tester, providerId: existing.id);
@@ -248,7 +251,10 @@ void main() {
     await tester.tap(find.byKey(const Key('translation_unsaved_save')));
     await tester.pumpAndSettle();
     expect(find.text('Saved'), findsOneWidget);
-    expect(await runtime.preferences.readApiKey(existing.id), 'existing-key');
+    expect(
+      await runtime.preferences.readAuthentication(existing.id),
+      'existing-key',
+    );
   });
 
   testWidgets('Anthropic selection preserves an existing provider effort', (
@@ -370,7 +376,7 @@ void main() {
     expect(saved.reasoningEffort, TranslationReasoningEffort.xhigh);
     expect(saved.enabled, isFalse);
     expect(saved.purpose, TranslationProviderPurpose.input);
-    expect(await runtime.preferences.readApiKey(saved.id), 'test-key');
+    expect(await runtime.preferences.readAuthentication(saved.id), 'test-key');
   });
 
   for (final saveFromExit in [false, true]) {
@@ -426,7 +432,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(SettingsTranslationProvider), findsOneWidget);
         expect(controller.endpoint.text, 'http://proxy.example.invalid/v1');
-        expect(controller.apiKey.text, 'test-key');
+        expect(controller.authentication.text, 'test-key');
         expect(controller.canSave, isTrue);
         expect(
           runtime.providers.map((provider) => provider.toJson()).toList(),
@@ -453,7 +459,10 @@ void main() {
           saved.requestEndpoint,
           Uri.parse('http://proxy.example.invalid/v1/chat/completions'),
         );
-        expect(await runtime.preferences.readApiKey(saved.id), 'test-key');
+        expect(
+          await runtime.preferences.readAuthentication(saved.id),
+          'test-key',
+        );
       },
     );
   }
@@ -508,7 +517,10 @@ void main() {
             .toJson(),
         savedConfig,
       );
-      expect(await runtime.preferences.readApiKey(provider.id), 'saved-key');
+      expect(
+        await runtime.preferences.readAuthentication(provider.id),
+        'saved-key',
+      );
     });
   }
 
@@ -556,7 +568,7 @@ void main() {
         expect(saved.name, 'Renamed provider');
         expect(saved.model, 'updated-model');
         expect(
-          await runtime.preferences.readApiKey(provider.id),
+          await runtime.preferences.readAuthentication(provider.id),
           'updated-key',
         );
       },

@@ -236,15 +236,21 @@ void main() {
         ]);
         expect(providers.map((provider) => provider.priority), [0, 1, 2]);
         final cache = providers.first;
-        expect(cache.cacheConfig!.toJson(), config.toJson());
+        expect(
+          cache.cacheConfig!.toJson(includeInactiveConnection: false),
+          config.toJson(includeInactiveConnection: false),
+        );
         expect(cache.isCache, isTrue);
         expect(cache.supportedPurposes, {TranslationProviderPurpose.message});
         expect(cache.enabled, config.enabled);
         final cacheSecrets = await preferences.readCacheSecrets(cacheId);
-        expect(cacheSecrets.redisPassword, 'redis-password');
-        expect(cacheSecrets.restToken, 'upstash-token');
+        final useRedis = type == TranslationRoamingType.redis;
+        final authentication = useRedis ? 'redis-password' : 'upstash-token';
+        expect(cacheSecrets.redisPassword, useRedis ? authentication : '');
+        expect(cacheSecrets.restToken, useRedis ? '' : authentication);
         expect(cacheSecrets.preSharedKey, 'stored-key');
-        expect(await preferences.readCacheCredentials(cacheId), rawCredentials);
+        expect(await preferences.readAuthentication(cacheId), authentication);
+        expect(await preferences.readCachePreSharedKey(cacheId), 'stored-key');
         expect(store.get(_providers), isNot(contains('redis-password')));
         expect(store.get(_providers), isNot(contains('upstash-token')));
         expect(store.get(_providers), isNot(contains('stored-key')));
@@ -261,25 +267,25 @@ void main() {
 
         final edited = cache.copyWith(enabled: !cache.enabled);
         await preferences.saveProviders([edited, ...providers.skip(1)]);
-        await preferences.writeCacheSecrets(
-          cacheId,
-          const TranslationRoamingSecrets(restToken: 'updated-token'),
-        );
+        await preferences.writeAuthentication(cacheId, 'updated-credential');
         await TranslationPreferences(store, secrets).migrateProviders();
         expect(preferences.providers.first.enabled, edited.enabled);
         expect(
-          (await preferences.readCacheSecrets(cacheId)).restToken,
-          'updated-token',
+          await preferences.readAuthentication(cacheId),
+          'updated-credential',
         );
+        expect(await preferences.readCachePreSharedKey(cacheId), 'stored-key');
 
-        await preferences.deleteCacheSecrets(cacheId);
+        await preferences.deleteAuthentication(cacheId);
+        await preferences.setCachePreSharedKey(cacheId, null);
         await preferences.saveProviders(providers.skip(1).toList());
         await TranslationPreferences(store, secrets).migrateProviders();
         expect(preferences.providers.map((provider) => provider.id), [
           'earlier',
           'later',
         ]);
-        expect(await preferences.readCacheCredentials(cacheId), isNull);
+        expect(await preferences.readAuthentication(cacheId), isNull);
+        expect(await preferences.readCachePreSharedKey(cacheId), isNull);
       },
     );
   }
@@ -306,7 +312,8 @@ void main() {
   test(
     'a failed legacy cache migration leaves credentials recoverable',
     () async {
-      const oldCredentials = '{"preSharedKey":"legacy-key"}';
+      const oldCredentials =
+          '{"redisPassword":"old-password","preSharedKey":"legacy-key"}';
       final store = _TestPreferences({
         TranslationRoamingPreferences.configKey: '{"enabled":true}',
       })..failNextWriteOf = _providers;
@@ -318,7 +325,8 @@ void main() {
 
       await preferences.migrateProviders();
       expect(preferences.providers, isEmpty);
-      expect(await preferences.readCacheCredentials(cacheId), isNull);
+      expect(await preferences.readAuthentication(cacheId), isNull);
+      expect(await preferences.readCachePreSharedKey(cacheId), isNull);
       expect(
         secrets.values[TranslationRoamingPreferences.secretsKey],
         oldCredentials,
@@ -326,7 +334,8 @@ void main() {
 
       await preferences.migrateProviders();
       expect(preferences.providers.single.id, cacheId);
-      expect(await preferences.readCacheCredentials(cacheId), oldCredentials);
+      expect(await preferences.readAuthentication(cacheId), 'old-password');
+      expect(await preferences.readCachePreSharedKey(cacheId), 'legacy-key');
     },
   );
 

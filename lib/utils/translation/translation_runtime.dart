@@ -324,15 +324,25 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     TranslationRoamingConfig config,
     TranslationRoamingSecrets secrets, {
     String? providerId,
-  }) =>
-      _roamingFactory?.call(config, secrets) ??
-      TranslationRoamingService(
+  }) {
+    final factory = _roamingFactory;
+    if (factory != null) return factory(config, secrets);
+    final readState = providerId == null
+        ? null
+        : preferences.cacheReadState(providerId);
+    return switch (config.type) {
+      TranslationRoamingType.redis => RedisCacheTranslationProvider(
         config: config,
         secrets: secrets,
-        readState: providerId == null
-            ? null
-            : preferences.cacheReadState(providerId),
-      );
+        readState: readState,
+      ),
+      TranslationRoamingType.upstash => UpstashCacheTranslationProvider(
+        config: config,
+        secrets: secrets,
+        readState: readState,
+      ),
+    };
+  }
 
   void _resetRoaming() {
     _roamingGeneration++;
@@ -833,19 +843,19 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> saveProvider(
-    TranslationProviderConfig provider, {
+    TranslationProviderConfig draft, {
     String? apiKey,
     TranslationRoamingSecrets? cacheSecrets,
     bool applyBatchSettingsToOthers = false,
   }) async {
+    final provider = draft.withoutUnusedFields();
     if (!provider.isValid ||
         (provider.isCache ? apiKey != null : cacheSecrets != null)) {
       throw ArgumentError('Invalid translation provider configuration');
     }
     final previous = _findProvider(provider.id);
     final config = provider.cacheConfig;
-    final switchedApiType =
-        previous != null && previous.apiType != provider.apiType;
+    final key = apiKey != null && apiKey.trim().isNotEmpty ? apiKey : null;
     final batchSettings = applyBatchSettingsToOthers && !provider.isCache
         ? provider.batchSettings
         : null;
@@ -858,7 +868,6 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
             : existing.copyWith(batchSettings: batchSettings),
       if (previous == null) provider,
     ];
-    final key = apiKey?.trim();
     await _saveProviders(
       updated,
       legacyBatchSettings: batchSettings,
@@ -867,33 +876,45 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
           if (config.enabled && config.supportedOnPlatform) {
             final credentials =
                 cacheSecrets ??
-                (switchedApiType
-                    ? const TranslationRoamingSecrets()
-                    : await readCacheSecrets(provider.id));
+                await preferences.readCacheSecrets(
+                  provider.id,
+                  type: config.type,
+                );
             if (!config.isValid || !credentials.isValidFor(config)) {
               throw ArgumentError('Invalid translation cache configuration');
             }
           }
-          if (cacheSecrets != null ||
-              (previous?.isCache == true && switchedApiType)) {
-            await _changeCacheCredentials(provider.id, cacheSecrets, rollback);
-          }
-          if (previous != null && !previous.isCache) {
-            await _changeProviderKey(provider.id, null, rollback);
-          }
+          if (cacheSecrets == null) return;
+          final auth = config.type == TranslationRoamingType.redis
+              ? cacheSecrets.redisPassword
+              : cacheSecrets.restToken;
+          await _changeProviderAuthentication(
+            provider.id,
+            auth.isEmpty ? null : auth,
+            rollback,
+          );
+          final preSharedKey = cacheSecrets.preSharedKey.trim();
+          await _changeCachePreSharedKey(
+            provider.id,
+            preSharedKey.isEmpty ? null : preSharedKey,
+            rollback,
+          );
           return;
         }
-        if (key != null && key.isNotEmpty) {
-          await _changeProviderKey(provider.id, key, rollback);
+        if (key != null) {
+          await _changeProviderAuthentication(provider.id, key, rollback);
         }
         if (previous?.isCache == true) {
-          await _changeCacheCredentials(provider.id, null, rollback);
+          await _changeCachePreSharedKey(provider.id, null, rollback);
         }
       },
       changedCacheId: provider.isCache || previous?.isCache == true
           ? provider.id
           : null,
-      credentialProviderId: provider.id,
+      credentialChange: (
+        id: provider.id,
+        replacesCredentials: key != null || cacheSecrets != null,
+      ),
     );
   }
 
@@ -902,11 +923,12 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     if (provider == null) return;
     await _saveProviders(
       _providers.where((provider) => provider.id != providerId).toList(),
-      changeCredentials: (rollback) => provider.isCache
-          ? _changeCacheCredentials(providerId, null, rollback)
-          : _changeProviderKey(providerId, null, rollback),
+      changeCredentials: (rollback) async {
+        await _changeProviderAuthentication(providerId, null, rollback);
+        await _changeCachePreSharedKey(providerId, null, rollback);
+      },
       changedCacheId: provider.isCache ? provider.id : null,
-      credentialProviderId: providerId,
+      credentialChange: (id: providerId, replacesCredentials: true),
     );
   }
 
@@ -925,7 +947,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     TranslationBatchSettings? legacyBatchSettings,
     Future<void> Function(List<Future<void> Function()>)? changeCredentials,
     String? changedCacheId,
-    String? credentialProviderId,
+    ({String id, bool replacesCredentials})? credentialChange,
   }) async {
     final ordered = [
       for (final (index, provider) in updated.indexed)
@@ -943,16 +965,16 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
         legacyBatchSettings: legacyBatchSettings,
       );
       _providers = ordered;
-      if (credentialProviderId != null && rollback.isNotEmpty) {
-        _unsafeProviderCredentials.remove(credentialProviderId);
+      if (credentialChange != null && credentialChange.replacesCredentials) {
+        _unsafeProviderCredentials.remove(credentialChange.id);
       }
     } catch (_) {
       for (final restore in rollback.reversed) {
         try {
           await restore();
         } catch (error) {
-          if (credentialProviderId != null) {
-            _unsafeProviderCredentials.add(credentialProviderId);
+          if (credentialChange != null) {
+            _unsafeProviderCredentials.add(credentialChange.id);
           }
           Logs().e(
             '[Translation] Provider credentials restore failed: ${error.runtimeType}',
@@ -966,37 +988,31 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _setProviderApiKey(String providerId, String? value) =>
+  Future<void> _setProviderAuthentication(String providerId, String? value) =>
       value == null
-      ? preferences.deleteApiKey(providerId)
-      : preferences.writeApiKey(providerId, value);
+      ? preferences.deleteAuthentication(providerId)
+      : preferences.writeAuthentication(providerId, value);
 
-  Future<void> _changeProviderKey(
+  Future<void> _changeProviderAuthentication(
     String id,
     String? value,
     List<Future<void> Function()> rollback,
   ) async {
-    final previous = await preferences.readApiKey(id);
-    rollback.add(() => _setProviderApiKey(id, previous));
-    await _setProviderApiKey(id, value);
+    final previous = await preferences.readAuthentication(id);
+    if (previous == value) return;
+    rollback.add(() => _setProviderAuthentication(id, previous));
+    await _setProviderAuthentication(id, value);
   }
 
-  Future<void> _changeCacheCredentials(
+  Future<void> _changeCachePreSharedKey(
     String id,
-    TranslationRoamingSecrets? value,
+    String? value,
     List<Future<void> Function()> rollback,
   ) async {
-    final previous = await preferences.readCacheCredentials(id);
-    rollback.add(
-      () => previous == null
-          ? preferences.deleteCacheSecrets(id)
-          : preferences.writeCacheCredentials(id, previous),
-    );
-    if (value == null) {
-      await preferences.deleteCacheSecrets(id);
-      return;
-    }
-    await preferences.writeCacheSecrets(id, value);
+    final previous = await preferences.readCachePreSharedKey(id);
+    if (previous == value) return;
+    rollback.add(() => preferences.setCachePreSharedKey(id, previous));
+    await preferences.setCachePreSharedKey(id, value);
   }
 
   Future<String?> _readProviderApiKey(
@@ -1004,7 +1020,7 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     bool Function()? isStillValid,
   }) async {
     try {
-      return await preferences.readApiKey(providerId);
+      return await preferences.readAuthentication(providerId);
     } catch (error) {
       if (isStillValid?.call() != false) {
         Logs().e('[Translation] API key read failed: ${error.runtimeType}');
@@ -1028,7 +1044,9 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
     final resolvedApiKey = enteredApiKey.isNotEmpty
         ? enteredApiKey
         : await _readProviderApiKey(provider.id);
-    if (!provider.isValid || resolvedApiKey == null || resolvedApiKey.isEmpty) {
+    if (!provider.isValid ||
+        resolvedApiKey == null ||
+        resolvedApiKey.trim().isEmpty) {
       Logs().w(
         provider.isValid
             ? '[Translation] Provider API key missing'

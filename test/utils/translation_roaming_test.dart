@@ -1224,7 +1224,11 @@ void main() {
         name: 'Cache',
         cacheConfig: config,
       );
-      await preferences.writeCacheSecrets(provider.id, _secrets);
+      await preferences.writeAuthentication(
+        provider.id,
+        _secrets.redisPassword,
+      );
+      await preferences.setCachePreSharedKey(provider.id, _psk);
       await preferences.saveProviders([provider]);
       final savedSecrets = Map<String, String>.of(secrets.values);
       final reads = secrets.reads;
@@ -1263,10 +1267,11 @@ void main() {
       expect(preferences.providers.single.cacheConfig!.keyPrefix, prefix);
     }
     expect(secrets.reads, 0);
-    await preferences.writeCacheSecrets('cache', _secrets);
+    await preferences.writeAuthentication('cache', _secrets.redisPassword);
+    await preferences.setCachePreSharedKey('cache', _psk);
     expect((await preferences.readCacheSecrets('cache')).preSharedKey, _psk);
     expect(store.getKeys(), {'chat.fluffy.translation.providers'});
-    expect(secrets.reads, 1);
+    expect(secrets.reads, 2);
     expect(_secrets.copyWith(redisPassword: _psk).isValidFor(_config), isFalse);
     await expectLater(
       preferences.saveProviders([

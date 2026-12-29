@@ -10,12 +10,17 @@ import 'translation_roaming_crypto.dart';
 import 'translation_roaming_models.dart';
 import 'translation_roaming_preferences.dart';
 import 'translation_roaming_store.dart';
-import 'translation_roaming_store_factory.dart';
+import 'translation_roaming_store_native.dart'
+    if (dart.library.js_interop) 'translation_roaming_store_web.dart';
+import 'translation_roaming_store_rest.dart';
 
 export 'translation_roaming_crypto.dart';
 export 'translation_roaming_models.dart';
 export 'translation_roaming_preferences.dart';
 export 'translation_roaming_store.dart';
+
+part 'translation_redis_cache_provider.dart';
+part 'translation_upstash_cache_provider.dart';
 
 class TranslationRoamingService {
   static const readTimeout = Duration(seconds: 2);
@@ -27,17 +32,48 @@ class TranslationRoamingService {
   final TranslationRoamingCrypto? _crypto;
   final Future<void> Function(Duration) _delay;
   final TranslationRoamingReadState _readState;
+  final TranslationRoamingStore Function(
+    TranslationRoamingConfig,
+    TranslationRoamingSecrets,
+  )
+  _createStore;
   final Map<String, Future<TranslationRoamingLookup>> _lookups = {};
   TranslationRoamingStore? _store;
   bool _disposed = false;
 
   TranslationRoamingService({
-    required this.config,
+    required TranslationRoamingConfig config,
     required TranslationRoamingSecrets secrets,
     TranslationRoamingStore? store,
     Future<void> Function(Duration)? delay,
     TranslationRoamingReadState? readState,
+  }) : this._(
+         config: config,
+         secrets: secrets,
+         store: store,
+         delay: delay,
+         readState: readState,
+         createStore: switch (config.type) {
+           TranslationRoamingType.redis =>
+             RedisCacheTranslationProvider._openStore,
+           TranslationRoamingType.upstash =>
+             UpstashCacheTranslationProvider._openStore,
+         },
+       );
+
+  TranslationRoamingService._({
+    required this.config,
+    required TranslationRoamingSecrets secrets,
+    required TranslationRoamingStore Function(
+      TranslationRoamingConfig,
+      TranslationRoamingSecrets,
+    )
+    createStore,
+    TranslationRoamingStore? store,
+    Future<void> Function(Duration)? delay,
+    TranslationRoamingReadState? readState,
   }) : _secrets = secrets,
+       _createStore = createStore,
        _crypto = secrets.decodedPreSharedKey == null
            ? null
            : TranslationRoamingCrypto(secrets.preSharedKey),
@@ -54,11 +90,7 @@ class TranslationRoamingService {
       _secrets.isValidFor(config);
 
   TranslationRoamingStore get _transport =>
-      _store ??= createTranslationRoamingStore(
-        config,
-        redisPassword: _secrets.redisPassword,
-        restToken: _secrets.restToken,
-      );
+      _store ??= _createStore(config, _secrets);
 
   Future<TranslationRoamingLookup> lookup({
     required String source,

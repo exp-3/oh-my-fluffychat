@@ -152,16 +152,19 @@ class TranslationRoamingConfig {
     retentionDays: retentionDays ?? this.retentionDays,
   );
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({bool includeInactiveConnection = true}) => {
     'enabled': enabled,
     'readOnly': readOnly,
     'type': type.name,
-    'host': host,
-    'port': port,
-    'tls': tls,
-    'username': username,
-    'database': database,
-    'endpoint': endpoint,
+    if (includeInactiveConnection || type == TranslationRoamingType.redis) ...{
+      'host': host,
+      'port': port,
+      'tls': tls,
+      'username': username,
+      'database': database,
+    },
+    if (includeInactiveConnection || type == TranslationRoamingType.upstash)
+      'endpoint': endpoint,
     'keyPrefix': keyPrefix,
     'retentionDays': retentionDays,
   };

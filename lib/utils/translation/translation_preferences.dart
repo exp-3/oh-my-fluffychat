@@ -84,9 +84,10 @@ class TranslationPreferences {
   static const _maxCharactersKey =
       'chat.fluffy.translation.batch.max_characters';
   static const _retryKey = 'chat.fluffy.translation.batch.structure_retries';
-  static const _apiKeyPrefix = 'chat.fluffy.translation.provider_api_key.';
-  static const _cacheCredentialsPrefix =
-      'chat.fluffy.translation.provider_cache_secrets.';
+  static const _authenticationPrefix =
+      'chat.fluffy.translation.provider_api_key.';
+  static const _cachePreSharedKeyPrefix =
+      'chat.fluffy.translation.provider_cache_pre_shared_key.';
 
   final SharedPreferences store;
   final TranslationSecretStore secrets;
@@ -364,8 +365,11 @@ class TranslationPreferences {
       return;
     }
 
-    final credentials = await secrets.read(
+    final encodedCredentials = await secrets.read(
       TranslationRoamingPreferences.secretsKey,
+    );
+    final credentials = TranslationRoamingPreferences.decodeSecrets(
+      encodedCredentials,
     );
     final provider = TranslationProviderConfig.cache(
       id: legacyRoamingProviderId,
@@ -394,14 +398,27 @@ class TranslationPreferences {
     final disabledKey = TranslationRoamingReadState.disabledKeyForProvider(
       legacyRoamingProviderId,
     );
-    final previousCredentials = credentials == null
+    final credential = switch (old.type) {
+      TranslationRoamingType.redis => credentials.redisPassword,
+      TranslationRoamingType.upstash => credentials.restToken,
+    };
+    final preSharedKey = credentials.preSharedKey.trim();
+    final previousCredential = credential.isEmpty
         ? null
-        : await readCacheCredentials(legacyRoamingProviderId);
-    var credentialsChanged = false;
+        : await readAuthentication(legacyRoamingProviderId);
+    final previousPreSharedKey = preSharedKey.isEmpty
+        ? null
+        : await readCachePreSharedKey(legacyRoamingProviderId);
+    var credentialChanged = false;
+    var preSharedKeyChanged = false;
     try {
-      if (credentials != null && credentials != previousCredentials) {
-        credentialsChanged = true;
-        await writeCacheCredentials(legacyRoamingProviderId, credentials);
+      if (credential.isNotEmpty && credential != previousCredential) {
+        credentialChanged = true;
+        await writeAuthentication(legacyRoamingProviderId, credential);
+      }
+      if (preSharedKey.isNotEmpty && preSharedKey != previousPreSharedKey) {
+        preSharedKeyChanged = true;
+        await setCachePreSharedKey(legacyRoamingProviderId, preSharedKey);
       }
       await _saveProviderSettings({
         if (store.get(TranslationRoamingReadState.legacyDisabledKey) == true)
@@ -410,13 +427,18 @@ class TranslationPreferences {
         _legacyRoamingMigrated: true,
       });
     } catch (_) {
-      if (credentialsChanged && !_providerRows.any(_isMigratedCacheRow)) {
-        await (previousCredentials == null
-            ? deleteCacheSecrets(legacyRoamingProviderId)
-            : writeCacheCredentials(
-                legacyRoamingProviderId,
-                previousCredentials,
-              ));
+      if (!_providerRows.any(_isMigratedCacheRow)) {
+        await Future.wait([
+          if (credentialChanged)
+            previousCredential == null
+                ? deleteAuthentication(legacyRoamingProviderId)
+                : writeAuthentication(
+                    legacyRoamingProviderId,
+                    previousCredential,
+                  ),
+          if (preSharedKeyChanged)
+            setCachePreSharedKey(legacyRoamingProviderId, previousPreSharedKey),
+        ]);
       }
       rethrow;
     }
@@ -552,23 +574,43 @@ class TranslationPreferences {
       ? store.remove(_roomLanguageKey(userId, roomId))
       : store.setString(_roomLanguageKey(userId, roomId), value.trim());
 
-  Future<String?> readApiKey(String providerId) =>
-      secrets.read('$_apiKeyPrefix$providerId');
-  Future<void> writeApiKey(String providerId, String value) =>
-      secrets.write('$_apiKeyPrefix$providerId', value);
-  Future<void> deleteApiKey(String providerId) =>
-      secrets.delete('$_apiKeyPrefix$providerId');
+  Future<String?> readAuthentication(String providerId) =>
+      secrets.read('$_authenticationPrefix$providerId');
+  Future<void> writeAuthentication(String providerId, String value) =>
+      secrets.write('$_authenticationPrefix$providerId', value);
+  Future<void> deleteAuthentication(String providerId) =>
+      secrets.delete('$_authenticationPrefix$providerId');
 
-  Future<String?> readCacheCredentials(String providerId) =>
-      secrets.read('$_cacheCredentialsPrefix$providerId');
+  Future<String?> readCachePreSharedKey(String providerId) =>
+      secrets.read('$_cachePreSharedKeyPrefix$providerId');
 
-  Future<void> writeCacheCredentials(String providerId, String value) =>
-      secrets.write('$_cacheCredentialsPrefix$providerId', value);
+  Future<void> setCachePreSharedKey(String providerId, String? value) {
+    final key = '$_cachePreSharedKeyPrefix$providerId';
+    return value == null ? secrets.delete(key) : secrets.write(key, value);
+  }
 
-  Future<TranslationRoamingSecrets> readCacheSecrets(String providerId) async {
+  Future<TranslationRoamingSecrets> readCacheSecrets(
+    String providerId, {
+    TranslationRoamingType? type,
+  }) async {
+    final cacheType =
+        type ??
+        providers
+            .where((provider) => provider.id == providerId)
+            .firstOrNull
+            ?.cacheConfig
+            ?.type;
+    if (cacheType == null) return const TranslationRoamingSecrets();
     try {
-      return TranslationRoamingPreferences.decodeSecrets(
-        await readCacheCredentials(providerId),
+      final credential = await readAuthentication(providerId) ?? '';
+      return TranslationRoamingSecrets(
+        redisPassword: cacheType == TranslationRoamingType.redis
+            ? credential
+            : '',
+        restToken: cacheType == TranslationRoamingType.upstash
+            ? credential
+            : '',
+        preSharedKey: await readCachePreSharedKey(providerId) ?? '',
       );
     } catch (_) {
       throw const TranslationRoamingException(
@@ -576,17 +618,6 @@ class TranslationPreferences {
       );
     }
   }
-
-  Future<void> writeCacheSecrets(
-    String providerId,
-    TranslationRoamingSecrets value,
-  ) => writeCacheCredentials(
-    providerId,
-    TranslationRoamingPreferences.encodeSecrets(value),
-  );
-
-  Future<void> deleteCacheSecrets(String providerId) =>
-      secrets.delete('$_cacheCredentialsPrefix$providerId');
 
   TranslationRoamingReadState cacheReadState(String providerId) =>
       _cacheReadStates.putIfAbsent(

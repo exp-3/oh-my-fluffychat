@@ -9,6 +9,7 @@ import 'package:fluffychat/widgets/settings_checkbox_list_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'settings_translation.dart';
+import 'translation_provider_authentication_field.dart';
 import 'translation_settings_layout.dart';
 
 class TranslationRoamingSettingsView extends StatelessWidget {
@@ -35,7 +36,7 @@ class TranslationRoamingSettingsView extends StatelessWidget {
             ),
           ],
           const SizedBox(height: SettingsSpacing.field),
-          if (controller.loadingApiKey)
+          if (controller.loadingCredentials)
             const LinearProgressIndicator()
           else if (controller.credentialLoadFailed)
             OutlinedButton.icon(
@@ -43,7 +44,7 @@ class TranslationRoamingSettingsView extends StatelessWidget {
               icon: const Icon(Icons.refresh),
               label: Text(l10n.tryAgain),
             ),
-          if (controller.loadingApiKey || controller.credentialLoadFailed)
+          if (controller.loadingCredentials || controller.credentialLoadFailed)
             const SizedBox(height: SettingsSpacing.field),
           if (controller.apiType == TranslationProviderApiType.redisCache)
             TranslationSettingsLayout(
@@ -69,14 +70,7 @@ class TranslationRoamingSettingsView extends StatelessWidget {
                   label: l10n.translationRoamingUsername,
                   onChanged: controller.formChanged,
                 ),
-                _CacheTextField(
-                  controller: cache.password,
-                  enabled: editable,
-                  label: l10n.password,
-                  secretVisible: cache.passwordVisible,
-                  toggleVisibility: controller.toggleCachePasswordVisibility,
-                  onChanged: controller.formChanged,
-                ),
+                TranslationProviderAuthenticationField(controller),
                 _CacheTextField(
                   controller: cache.database,
                   enabled: editable,
@@ -108,14 +102,7 @@ class TranslationRoamingSettingsView extends StatelessWidget {
                   keyboardType: TextInputType.url,
                   onChanged: controller.formChanged,
                 ),
-                _CacheTextField(
-                  controller: cache.token,
-                  enabled: editable,
-                  label: l10n.translationRoamingToken,
-                  secretVisible: cache.tokenVisible,
-                  toggleVisibility: controller.toggleCacheTokenVisibility,
-                  onChanged: controller.formChanged,
-                ),
+                TranslationProviderAuthenticationField(controller),
               ],
             ),
           const Divider(height: SettingsSpacing.section),

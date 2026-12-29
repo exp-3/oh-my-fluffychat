@@ -22,20 +22,16 @@ class CacheProviderDraft {
   final TextEditingController host;
   final TextEditingController port;
   final TextEditingController username;
-  final TextEditingController password = TextEditingController();
   final TextEditingController database;
   final TextEditingController endpoint;
-  final TextEditingController token = TextEditingController();
   final TextEditingController prefix;
   final TextEditingController psk = TextEditingController();
   final TextEditingController days;
   bool tls;
   bool readOnly;
-  bool passwordVisible = false;
-  bool tokenVisible = false;
   bool pskVisible = false;
-  TranslationRoamingSecrets _savedSecrets = const TranslationRoamingSecrets();
   late final _CacheConnectionValues _savedConnection;
+  String _savedKey = '';
   String _initialKey = '';
 
   CacheProviderDraft(TranslationRoamingConfig saved)
@@ -65,39 +61,21 @@ class CacheProviderDraft {
   );
 
   bool get isDirty =>
-      _savedConnection != _connectionValues ||
-      password.text != _savedSecrets.redisPassword ||
-      token.text.trim() != _savedSecrets.restToken.trim() ||
-      psk.text.trim() != _initialKey;
+      _savedConnection != _connectionValues || psk.text.trim() != _initialKey;
 
-  bool get hasSavedKey => _savedSecrets.preSharedKey.isNotEmpty;
+  bool get hasSavedKey => _savedKey.isNotEmpty;
+  bool get keyChanged => psk.text.trim() != _savedKey;
 
   void prepareKey() {
     if (psk.text.isNotEmpty || _initialKey.isNotEmpty) return;
     psk.text = _initialKey = TranslationRoamingCrypto.generatePreSharedKey();
   }
 
-  void setSavedSecrets(TranslationRoamingSecrets value) {
-    _savedSecrets = value;
-    password.text = value.redisPassword;
-    token.text = value.restToken;
-    psk.text = _initialKey = value.preSharedKey.trim();
+  void setSavedKey(String value) {
+    _savedKey = value.trim();
+    psk.text = _initialKey = _savedKey;
     prepareKey();
   }
-
-  TranslationRoamingSecrets secretsFor(
-    TranslationRoamingType type,
-  ) => TranslationRoamingSecrets(
-    redisPassword: type == TranslationRoamingType.redis ? password.text : '',
-    restToken: type == TranslationRoamingType.upstash ? token.text.trim() : '',
-    preSharedKey: psk.text.trim(),
-  );
-
-  bool shouldSaveSecrets(TranslationRoamingType type) =>
-      (type == TranslationRoamingType.redis
-          ? password.text != _savedSecrets.redisPassword
-          : token.text.trim() != _savedSecrets.restToken.trim()) ||
-      psk.text.trim() != _savedSecrets.preSharedKey.trim();
 
   TranslationRoamingConfig? config(
     TranslationRoamingType type, {
@@ -129,7 +107,7 @@ class CacheProviderDraft {
       username: username.text.trim(),
       database: databaseNumber,
       tls: tls,
-      endpoint: useRedis ? _saved.endpoint : endpoint.text.trim(),
+      endpoint: useRedis ? '' : endpoint.text.trim(),
       keyPrefix: prefix.text.trim(),
       retentionDays: retention,
     );
@@ -140,10 +118,8 @@ class CacheProviderDraft {
       host,
       port,
       username,
-      password,
       database,
       endpoint,
-      token,
       prefix,
       psk,
       days,

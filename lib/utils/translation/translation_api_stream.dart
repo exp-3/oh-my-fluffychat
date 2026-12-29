@@ -50,7 +50,9 @@ class _TranslationResponseTimeout {
   }
 }
 
-Stream<({String type, String data})> _translationSseEvents(
+typedef _TranslationSseEvent = ({String type, String data});
+
+Stream<_TranslationSseEvent> _translationSseEvents(
   Stream<List<int>> stream,
 ) async* {
   var type = '';
@@ -77,140 +79,25 @@ Stream<({String type, String data})> _translationSseEvents(
   }
 }
 
-Future<String> _readTranslationSse(
-  Stream<List<int>> stream,
-  TranslationProtocol protocol,
-) async {
-  final text = StringBuffer();
-  final blocks = <int, StringBuffer>{};
-  var messageFinished = false;
-  await for (final event in _translationSseEvents(stream)) {
-    if (event.type == 'ping') continue;
-    if (event.type == 'error') throw _translationStreamError;
-    if (protocol == TranslationProtocol.chatCompletions &&
-        event.data == '[DONE]') {
-      return text.toString();
-    }
-    final decoded = jsonDecode(event.data);
-    if (decoded is! Map<Object?, Object?>) {
-      throw const TranslationProtocolException('Invalid translation event');
-    }
-    final type = decoded['type'] ?? event.type;
-    if (type == 'error' || decoded['error'] != null) {
-      throw _translationStreamError;
-    }
-    switch (protocol) {
-      case TranslationProtocol.chatCompletions:
-        for (final choice in TranslationApiClient._contentBlocks(
-          decoded['choices'],
-        )) {
-          if (choice['index'] != null && choice['index'] != 0) continue;
-          final delta = choice['delta'];
-          if (delta case {
-            'refusal': final String refusal,
-          } when refusal.isNotEmpty) {
-            throw _translationStreamRefused;
-          }
-          if (delta case {'content': final String content}) {
-            text.write(content);
-          }
-          switch (choice['finish_reason']) {
-            case 'stop':
-              return text.toString();
-            case 'length':
-              throw _translationStreamTruncated;
-            case 'content_filter':
-              throw _translationStreamRefused;
-            case 'tool_calls' || 'function_call':
-              throw _translationStreamError;
-          }
-        }
-      case TranslationProtocol.responses:
-        switch (type) {
-          case 'response.completed':
-            final response = decoded['response'];
-            if (response is! Map<Object?, Object?>) {
-              throw const TranslationProtocolException(
-                'Missing completed translation response',
-              );
-            }
-            if (response['status'] case final String status
-                when status != 'completed') {
-              throw _translationStreamError;
-            }
-            for (final item in TranslationApiClient._contentBlocks(
-              response['output'],
-            )) {
-              if (TranslationApiClient._contentBlocks(
-                item['content'],
-              ).any((part) => part['type'] == 'refusal')) {
-                throw _translationStreamRefused;
-              }
-            }
-            return TranslationApiClient._responsesOutput(response);
-          case 'response.incomplete':
-            if (decoded['response'] case {
-              'incomplete_details': {'reason': 'content_filter'},
-            }) {
-              throw _translationStreamRefused;
-            }
-            throw _translationStreamTruncated;
-          case 'response.refusal.delta' || 'response.refusal.done':
-            throw _translationStreamRefused;
-          case 'response.failed':
-            throw _translationStreamError;
-        }
-      case TranslationProtocol.anthropicMessages:
-        switch (type) {
-          case 'content_block_start':
-            if (decoded case {
-              'index': final int index,
-              'content_block': {'type': 'text', 'text': final String content},
-            }) {
-              blocks[index] = StringBuffer(content);
-            }
-          case 'content_block_delta':
-            if (decoded case {
-              'index': final int index,
-              'delta': {'type': 'text_delta', 'text': final String content},
-            }) {
-              final block = blocks[index];
-              if (block == null) {
-                throw const TranslationProtocolException(
-                  'Missing translation text block',
-                );
-              }
-              block.write(content);
-            }
-          case 'message_delta':
-            if (decoded['delta'] case {'stop_reason': final String reason}) {
-              switch (reason) {
-                case 'refusal':
-                  throw _translationStreamRefused;
-                case 'max_tokens' || 'model_context_window_exceeded':
-                  throw _translationStreamTruncated;
-                case 'end_turn' || 'stop_sequence':
-                  messageFinished = true;
-                default:
-                  throw _translationStreamError;
-              }
-            }
-          case 'message_stop':
-            if (!messageFinished) {
-              throw const TranslationProtocolException(
-                'Missing translation stop reason',
-              );
-            }
-            final indices = blocks.keys.toList()..sort();
-            return indices.map((index) => blocks[index]!).join();
-        }
-    }
+({Object type, Map<Object?, Object?> data})? _decodeTranslationSseEvent(
+  _TranslationSseEvent event,
+) {
+  if (event.type == 'ping') return null;
+  if (event.type == 'error') throw _translationStreamError;
+  final decoded = jsonDecode(event.data);
+  if (decoded is! Map<Object?, Object?>) {
+    throw const TranslationProtocolException('Invalid translation event');
   }
-  throw const TranslationProtocolException(
-    'Translation stream ended before completion',
-  );
+  final type = decoded['type'] ?? event.type;
+  if (type == 'error' || decoded['error'] != null) {
+    throw _translationStreamError;
+  }
+  return (type: type, data: decoded);
 }
 
+const _translationStreamIncomplete = TranslationProtocolException(
+  'Translation stream ended before completion',
+);
 const _translationStreamError = TranslationProtocolException(
   'Translation provider reported a streaming error',
 );

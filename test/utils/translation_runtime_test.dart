@@ -1285,7 +1285,7 @@ void main() {
     );
     final runtime = fixture.runtime;
     addTearDown(runtime.dispose);
-    await runtime.preferences.deleteApiKey(_provider.id);
+    await runtime.preferences.deleteAuthentication(_provider.id);
     final backup = _otherProvider('backup');
     await runtime.saveProvider(backup, apiKey: 'test-key');
     final result = runtime.translateEvent(_event(fixture), manual: true);

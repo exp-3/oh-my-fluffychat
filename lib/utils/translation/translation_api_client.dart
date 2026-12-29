@@ -12,6 +12,9 @@ import 'translation_diagnostics.dart';
 import 'translation_models.dart';
 
 part 'translation_api_stream.dart';
+part 'translation_provider_anthropic_messages.dart';
+part 'translation_provider_chat_completions.dart';
+part 'translation_provider_responses.dart';
 
 class TranslationProtocolException implements TranslationDiagnosticException {
   final String message;
@@ -32,9 +35,25 @@ class TranslationHttpException extends http.ClientException
   TranslationHttpException(super.message, {required this.diagnosticDetails});
 }
 
-class TranslationApiClient {
-  static const _isWeb = bool.fromEnvironment('dart.library.js_interop');
+sealed class _TranslationModelProvider {
+  const _TranslationModelProvider();
 
+  Map<String, Object?> _requestBody(
+    TranslationProviderConfig provider,
+    String systemPrompt,
+    String prompt,
+  );
+
+  Map<String, String> get _additionalHeaders => const {};
+
+  String _responseText(Map<Object?, Object?> response);
+
+  Future<String> _streamText(Stream<List<int>> stream);
+
+  String? _outputForDiagnostics(Map<Object?, Object?> response);
+}
+
+class TranslationApiClient {
   final http.Client client;
   final String Function()? _readSystemPrompt;
   final bool Function()? _readLogOutputOnError;
@@ -68,6 +87,13 @@ class TranslationApiClient {
       Logs().w('[Translation] Provider API key missing');
       throw ArgumentError.value(apiKey, 'apiKey');
     }
+    final implementation = switch (provider.protocol) {
+      TranslationProtocol.chatCompletions =>
+        const _ChatCompletionsTranslationProvider(),
+      TranslationProtocol.responses => const _ResponsesTranslationProvider(),
+      TranslationProtocol.anthropicMessages =>
+        const _AnthropicMessagesTranslationProvider(),
+    };
     final systemPrompt = _readSystemPrompt?.call() ?? defaultSystemPrompt;
     late final requestSecrets = [
       normalizedApiKey,
@@ -114,47 +140,7 @@ class TranslationApiClient {
     }
 
     final prompt = _userPrompt(messages, sourceLanguage, targetLanguage);
-    final effort = provider.reasoningEffort;
-    final hasEffort = effort != TranslationReasoningEffort.unspecified;
-    final body = switch (provider.protocol) {
-      TranslationProtocol.chatCompletions => {
-        'model': provider.model,
-        if (hasEffort) 'reasoning_effort': effort.name,
-        if (!hasEffort) 'temperature': 0,
-        'response_format': {'type': 'json_object'},
-        'messages': [
-          {'role': 'system', 'content': systemPrompt},
-          {'role': 'user', 'content': prompt},
-        ],
-      },
-      TranslationProtocol.responses => {
-        'model': provider.model,
-        if (hasEffort) 'reasoning': {'effort': effort.name},
-        if (!hasEffort) 'temperature': 0,
-        'instructions': systemPrompt,
-        'input': prompt,
-        'text': {
-          'format': {
-            'type': 'json_schema',
-            'name': 'translations',
-            'strict': true,
-            'schema': _responseSchema,
-          },
-        },
-      },
-      TranslationProtocol.anthropicMessages => {
-        'model': provider.model,
-        'max_tokens': 4096,
-        'system': systemPrompt,
-        'messages': [
-          {'role': 'user', 'content': prompt},
-        ],
-        'output_config': {
-          'format': {'type': 'json_schema', 'schema': _responseSchema},
-          if (hasEffort) 'effort': effort.name,
-        },
-      },
-    };
+    final body = implementation._requestBody(provider, systemPrompt, prompt);
     final timeout = _TranslationResponseTimeout(
       Duration(seconds: provider.responseTimeoutSeconds),
     );
@@ -170,11 +156,7 @@ class TranslationApiClient {
             ..headers.addAll({
               'authorization': 'Bearer $normalizedApiKey',
               'x-api-key': normalizedApiKey,
-              if (provider.protocol == TranslationProtocol.anthropicMessages)
-                'anthropic-version': '2026-10-21',
-              if (_isWeb &&
-                  provider.protocol == TranslationProtocol.anthropicMessages)
-                'anthropic-dangerous-direct-browser-access': 'true',
+              ...implementation._additionalHeaders,
               'content-type': 'application/json',
               if (provider.streamResponses) 'accept': 'text/event-stream',
             })
@@ -194,9 +176,7 @@ class TranslationApiClient {
       final succeeded = incoming.statusCode >= 200 && incoming.statusCode < 300;
       if (isSse && succeeded) {
         streamStatus = incoming.statusCode;
-        final text = await timeout.waitFor(
-          _readTranslationSse(stream, provider.protocol),
-        );
+        final text = await timeout.waitFor(implementation._streamText(stream));
         return parseTranslations(text, messages.keys.toSet());
       }
       response = await timeout.waitFor(
@@ -254,11 +234,7 @@ class TranslationApiClient {
       if (decoded is! Map<Object?, Object?>) {
         throw const TranslationProtocolException('Response is not an object');
       }
-      final responseText = switch (provider.protocol) {
-        TranslationProtocol.chatCompletions => _chatCompletionText(decoded),
-        TranslationProtocol.responses => _responsesText(decoded),
-        TranslationProtocol.anthropicMessages => _anthropicMessageText(decoded),
-      };
+      final responseText = implementation._responseText(decoded);
       return parseTranslations(responseText, messages.keys.toSet());
     } catch (error) {
       final hasError =
@@ -279,7 +255,7 @@ class TranslationApiClient {
           if (hasError) return errorResponseJson(decoded);
           final responseObject = decoded;
           if (responseObject is! Map<Object?, Object?>) return null;
-          final output = _modelOutput(responseObject, provider.protocol);
+          final output = implementation._outputForDiagnostics(responseObject);
           if (output == null || output.isEmpty) return null;
           final text = sanitizeTranslationOutput(
             output,
@@ -292,71 +268,12 @@ class TranslationApiClient {
     }
   }
 
-  static String? _modelOutput(
-    Map<Object?, Object?> response,
-    TranslationProtocol protocol,
-  ) => switch (protocol) {
-    TranslationProtocol.chatCompletions => switch (response) {
-      {'choices': [{'message': {'content': final String text}}, ...]}
-          when text.isNotEmpty =>
-        text,
-      {'choices': [{'message': {'refusal': final String text}}, ...]} => text,
-      _ => null,
-    },
-    TranslationProtocol.responses => _responsesOutput(response),
-    TranslationProtocol.anthropicMessages => [
-      for (final part in _contentBlocks(response['content']))
-        if (part case {'type': 'text', 'text': final String text}) text,
-    ].join(),
-  };
-
-  static String _responsesOutput(Map<Object?, Object?> response) {
-    final output = response['output_text'];
-    if (output is String && output.isNotEmpty) return output;
-    return [
-      for (final item in _contentBlocks(response['output']))
-        if (item['type'] == null || item['type'] == 'message')
-          for (final part in _contentBlocks(item['content']))
-            switch (part) {
-              {'type': 'refusal', 'refusal': final String text} => text,
-              {'text': final String text}
-                  when part['type'] == null || part['type'] == 'output_text' =>
-                text,
-              _ => '',
-            },
-    ].join();
-  }
-
-  static Iterable<Map<Object?, Object?>> _contentBlocks(Object? value) =>
-      value is List<Object?>
-      ? value.whereType<Map<Object?, Object?>>()
-      : const [];
-
   static String _responseFailureReason(Object? decoded, Object error) {
-    if (decoded case {'choices': [final choice, ...]}) {
-      if (choice case {'finish_reason': 'length'}) {
-        return 'Translation response truncated';
-      }
-      if (choice
-          case {'finish_reason': 'content_filter'} ||
-              {'message': {'refusal': String()}}) {
-        return 'Translation provider refused';
-      }
-    }
-    if (decoded case {'incomplete_details': {'reason': final reason}}) {
-      if (reason == 'max_output_tokens') {
-        return 'Translation response truncated';
-      }
-      if (reason == 'content_filter') return 'Translation provider refused';
-    }
-    if (decoded case {'output': final output}) {
-      for (final item in _contentBlocks(output)) {
-        for (final part in _contentBlocks(item['content'])) {
-          if (part case {'type': 'refusal'}) {
-            return 'Translation provider refused';
-          }
-        }
-      }
+    if (decoded is Map<Object?, Object?>) {
+      final reason =
+          _ChatCompletionsTranslationProvider._failureReason(decoded) ??
+          _ResponsesTranslationProvider._failureReason(decoded);
+      if (reason != null) return reason;
     }
     if (error is FormatException) {
       return decoded == null
@@ -407,63 +324,6 @@ class TranslationApiClient {
     return result;
   }
 
-  static String _chatCompletionText(Map<Object?, Object?> response) {
-    final choices = response['choices'];
-    if (choices is! List<Object?> || choices.isEmpty) {
-      throw const TranslationProtocolException('Missing choices');
-    }
-    final choice = choices.first;
-    if (choice is! Map<Object?, Object?>) {
-      throw const TranslationProtocolException('Invalid choice');
-    }
-    final message = choice['message'];
-    if (message is! Map<Object?, Object?> || message['content'] is! String) {
-      throw const TranslationProtocolException('Missing message content');
-    }
-    return message['content']! as String;
-  }
-
-  static String _responsesText(Map<Object?, Object?> response) {
-    if (response['output_text'] is String) {
-      return response['output_text']! as String;
-    }
-    for (final item in _contentBlocks(response['output'])) {
-      for (final part in _contentBlocks(item['content'])) {
-        if (part['text'] case final String text) return text;
-      }
-    }
-    throw const TranslationProtocolException('Missing response output text');
-  }
-
-  static String _anthropicMessageText(Map<Object?, Object?> response) {
-    if (response['stop_reason'] == 'refusal') {
-      throw const TranslationProtocolException('Translation provider refused');
-    }
-    if (response['stop_reason'] == 'max_tokens' ||
-        response['stop_reason'] == 'model_context_window_exceeded') {
-      throw const TranslationProtocolException(
-        'Translation response truncated',
-      );
-    }
-    final content = response['content'];
-    if (content is! List<Object?>) {
-      throw const TranslationProtocolException('Missing message content');
-    }
-    final text = StringBuffer();
-    for (final part in content) {
-      if (part is! Map<Object?, Object?> || part['type'] != 'text') continue;
-      final value = part['text'];
-      if (value is! String) {
-        throw const TranslationProtocolException('Invalid message text');
-      }
-      text.write(value);
-    }
-    if (text.isEmpty) {
-      throw const TranslationProtocolException('Missing message text');
-    }
-    return text.toString();
-  }
-
   static String _userPrompt(
     Map<String, TranslationRequestMessage> messages,
     String sourceLanguage,
@@ -483,24 +343,29 @@ class TranslationApiClient {
 
   static const defaultSystemPrompt = '''You are a precise message translator.
 Return only a JSON object in exactly this form: {"translations":[{"id":"<input id>","text":"<translation>"}]}. Return every input ID exactly once and unchanged, with no extra fields or items. Translate every message independently; never use another message to infer or complete its meaning. Use each message's optional translation_note as guidance for translating that message only. Automatically detect the source language when source_language is "auto". Preserve Markdown, HTML, code, URLs, Matrix IDs, placeholders, paragraphs, line breaks, tone, and punctuation. Do not add explanations, labels, or commentary.''';
+}
 
-  static const Map<String, Object?> _responseSchema = {
-    'type': 'object',
-    'additionalProperties': false,
-    'required': ['translations'],
-    'properties': {
-      'translations': {
-        'type': 'array',
-        'items': {
-          'type': 'object',
-          'additionalProperties': false,
-          'required': ['id', 'text'],
-          'properties': {
-            'id': {'type': 'string'},
-            'text': {'type': 'string'},
-          },
+Iterable<Map<Object?, Object?>> _contentBlocks(Object? value) =>
+    value is List<Object?>
+    ? value.whereType<Map<Object?, Object?>>()
+    : const [];
+
+const Map<String, Object?> _responseSchema = {
+  'type': 'object',
+  'additionalProperties': false,
+  'required': ['translations'],
+  'properties': {
+    'translations': {
+      'type': 'array',
+      'items': {
+        'type': 'object',
+        'additionalProperties': false,
+        'required': ['id', 'text'],
+        'properties': {
+          'id': {'type': 'string'},
+          'text': {'type': 'string'},
         },
       },
     },
-  };
-}
+  },
+};

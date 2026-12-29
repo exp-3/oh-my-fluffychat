@@ -545,7 +545,7 @@ void main() {
   });
 
   testWidgets(
-    'cache API changes keep message purpose and save its credentials',
+    'cache API changes reuse authentication and keep the pre-shared key',
     (tester) async {
       final fixture = await _Fixture.create(configured: true);
       await _showRoaming(tester, fixture.runtime);
@@ -559,11 +559,17 @@ void main() {
       final apiType = find.byType(
         DropdownButtonFormField<TranslationProviderApiType>,
       );
-      await tester.ensureVisible(apiType);
-      await tester.tap(apiType);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.translationUpstashCache).last);
-      await tester.pumpAndSettle();
+      Future<void> chooseType(String label) async {
+        await tester.ensureVisible(apiType);
+        await tester.tap(apiType);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      final preferences = fixture.runtime.preferences;
+      final psk = await preferences.readCachePreSharedKey(_providerId);
+      await chooseType(l10n.translationUpstashCache);
       expect(find.text(l10n.translationRoamingHost), findsNothing);
       expect(find.text(l10n.batchTranslation), findsNothing);
       await _enter(
@@ -577,14 +583,28 @@ void main() {
       expect(find.text(l10n.invalidInput), findsWidgets);
       expect(fixture.config.type, TranslationRoamingType.redis);
       await _enter(tester, l10n.translationRoamingToken, 'new-rest-token');
+      await chooseType('Chat Completions');
+      expect(_text(tester, l10n.apiKey), 'new-rest-token');
+      await chooseType(l10n.translationRedisCache);
+      expect(_text(tester, l10n.password), 'new-rest-token');
+      expect(_text(tester, l10n.translationRoamingHost), fixture.config.host);
+      expect(await preferences.readAuthentication(_providerId), isNull);
+      await chooseType(l10n.translationUpstashCache);
+      expect(_text(tester, l10n.translationRoamingToken), 'new-rest-token');
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(fixture.config.type, TranslationRoamingType.upstash);
       expect(fixture.config.endpoint, 'https://cache.example.invalid');
+      expect(fixture.config.host, isEmpty);
       expect(
         (await fixture.runtime.readCacheSecrets(_providerId)).restToken,
         'new-rest-token',
       );
+      expect(
+        await preferences.readAuthentication(_providerId),
+        'new-rest-token',
+      );
+      expect(await preferences.readCachePreSharedKey(_providerId), psk);
     },
   );
 }
@@ -732,11 +752,9 @@ class _Fixture {
       cache: TranslationCache(secrets, MemoryTranslationBackend()),
     );
     if (configured && savedKey) {
-      await activeRuntime.preferences.writeCacheSecrets(
+      await activeRuntime.preferences.setCachePreSharedKey(
         _providerId,
-        TranslationRoamingSecrets(
-          preSharedKey: TranslationRoamingCrypto.generatePreSharedKey(),
-        ),
+        TranslationRoamingCrypto.generatePreSharedKey(),
       );
       secrets.roamingWrites = 0;
     }
@@ -754,7 +772,8 @@ class _RoamingSecrets implements TranslationSecretStore {
 
   @override
   Future<void> write(String key, String value) async {
-    if (key == 'chat.fluffy.translation.provider_cache_secrets.$_providerId') {
+    if (key ==
+        'chat.fluffy.translation.provider_cache_pre_shared_key.$_providerId') {
       if (failRoamingWrites) throw StateError('Secret store unavailable');
       roamingWrites++;
     }

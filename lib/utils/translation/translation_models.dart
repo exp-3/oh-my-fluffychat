@@ -196,6 +196,31 @@ class TranslationProviderConfig {
       responseTimeoutSeconds >= minResponseTimeoutSeconds &&
       responseTimeoutSeconds <= maxResponseTimeoutSeconds;
 
+  TranslationProviderConfig withoutUnusedFields() {
+    final cache = _cacheConfig;
+    if (cache == null) return this;
+    const defaults = TranslationRoamingConfig();
+    final activeConfig = switch (cache.type) {
+      TranslationRoamingType.redis => cache.copyWith(
+        endpoint: defaults.endpoint,
+      ),
+      TranslationRoamingType.upstash => cache.copyWith(
+        host: defaults.host,
+        port: defaults.port,
+        tls: defaults.tls,
+        username: defaults.username,
+        database: defaults.database,
+      ),
+    };
+    return TranslationProviderConfig.cache(
+      id: id,
+      name: name,
+      cacheConfig: activeConfig,
+      priority: priority,
+      enabled: enabled,
+    );
+  }
+
   TranslationProviderConfig copyWith({
     TranslationBatchSettings? batchSettings,
     int? maxRetries,
@@ -241,7 +266,7 @@ class TranslationProviderConfig {
     'enabled': enabled,
     if (_cacheConfig case final TranslationRoamingConfig cache) ...{
       'api_type': apiType.name,
-      'cache_config': cache.toJson()
+      'cache_config': cache.toJson(includeInactiveConnection: false)
         ..remove('type')
         ..remove('enabled'),
     } else ...{
