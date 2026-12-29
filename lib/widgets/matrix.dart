@@ -374,7 +374,8 @@ class MatrixState extends State<Matrix> {
       _registerSubs(c.clientName);
     }
 
-    if (PlatformInfos.isDesktop && widget.clients.isNotEmpty) {
+    if ((PlatformInfos.isWindows || PlatformInfos.isMacOS) &&
+        widget.clients.isNotEmpty) {
       try {
         final details = await FlutterLocalNotificationsPlugin()
             .getNotificationAppLaunchDetails();

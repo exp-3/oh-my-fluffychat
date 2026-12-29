@@ -9,7 +9,10 @@ const msc4193SpoilerKey = 'page.codeberg.everypizza.msc4193.spoiler';
 
 extension Msc4193SpoilerEventExtension on Event {
   bool get isMsc4193Spoiler {
-    return {MessageTypes.Image, MessageTypes.Video}.contains(messageType) &&
-        content.containsKey(msc4193SpoilerKey);
+    if (!{MessageTypes.Image, MessageTypes.Video}.contains(messageType)) {
+      return false;
+    }
+    final spoiler = content[msc4193SpoilerKey];
+    return spoiler != null && spoiler != false;
   }
 }

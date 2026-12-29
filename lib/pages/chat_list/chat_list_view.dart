@@ -91,6 +91,7 @@ class ChatListView extends StatelessWidget {
                         : null,
                     child: MediaQuery.removePadding(
                       context: context,
+                      removeTop: oneColumnSpacesMode,
                       removeLeft: oneColumnSpacesMode && !isRtl,
                       removeRight: oneColumnSpacesMode && isRtl,
                       child: ChatListViewBody(controller),

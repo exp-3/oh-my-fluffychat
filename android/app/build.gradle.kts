@@ -29,14 +29,14 @@ val excludedAndroidAbis = supportedAndroidAbis
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4") // For flutter_local_notifications // Workaround for: https://github.com/MaikuB/flutter_local_notifications/issues/2286
-    implementation("androidx.core:core-ktx:1.17.0") // For Android Auto
+    implementation("androidx.core:core-ktx:1.20.0") // For Android Auto
 }
 
 
 // Workaround for https://pub.dev/packages/unifiedpush#the-build-fails-because-of-duplicate-classes
 configurations.all {
     // Use the latest version published: https://central.sonatype.com/artifact/com.google.crypto.tink/tink-android
-    val tink = "com.google.crypto.tink:tink-android:1.23.0"
+    val tink = "com.google.crypto.tink:tink-android:1.24.0"
     // You can also use the library declaration catalog
     // val tink = libs.google.tink
     resolutionStrategy {

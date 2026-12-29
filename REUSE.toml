@@ -36,8 +36,8 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = [
     "assets/sounds/**"
 ]
-SPDX-FileCopyrightText = "Pixabay"
-SPDX-License-Identifier = "CC-BY-4.0"
+SPDX-FileCopyrightText = "Pixabay contributors"
+SPDX-License-Identifier = "LicenseRef-Pixabay-Content-License"
 
 [[annotations]]
 path = [

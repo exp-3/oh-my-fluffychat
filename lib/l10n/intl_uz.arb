@@ -2641,9 +2641,6 @@
     "logs": "Jurnallar",
     "advancedConfigs": "Kengaytirilgan konfiguratsiyalar",
     "advancedConfigurations": "Kengaytirilgan sozlamalar",
-    "@mute": {
-        "description": "This should be a very short string because there is not much space in the button!"
-    },
     "chatSearchSearching": "Xabarlar qidirilmoqda…",
     "chatSearchPaused": "Xabarlarni qidirish vaqtincha to‘xtatildi",
     "chatSearchFailed": "Xabarlarni qidirish muvaffaqiyatsiz tugadi",

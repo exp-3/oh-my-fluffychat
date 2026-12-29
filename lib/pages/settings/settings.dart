@@ -32,10 +32,18 @@ class SettingsController extends State<Settings> {
   Future<Profile>? profileFuture;
   bool profileUpdated = false;
 
-  void updateProfile() => setState(() {
-    profileUpdated = true;
-    profileFuture = null;
-  });
+  void updateProfile() {
+    if (!mounted) return;
+    final client = Matrix.of(context).client;
+    setState(() {
+      profileUpdated = true;
+      // Bypass the profile cache before the next sync marks it outdated.
+      profileFuture = client.getProfileFromUserId(
+        client.userID!,
+        maxCacheAge: Duration.zero,
+      );
+    });
+  }
 
   Future<void> setDisplaynameAction() async {
     final l10n = L10n.of(context);

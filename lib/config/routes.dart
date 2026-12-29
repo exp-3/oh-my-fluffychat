@@ -39,6 +39,7 @@ import 'package:fluffychat/pages/settings_translation/translation_roaming_upload
 import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
+import 'package:fluffychat/widgets/back_gesture_page.dart';
 import 'package:fluffychat/widgets/config_viewer.dart';
 import 'package:fluffychat/widgets/layouts/empty_page.dart';
 import 'package:fluffychat/widgets/layouts/two_column_layout.dart';
@@ -649,7 +650,7 @@ abstract class AppRoutes {
     }
     return FluffyThemes.isColumnMode(context)
         ? noTransitionPageBuilder(context, state, child)
-        : MaterialPage(
+        : BackGesturePage(
             key: state.pageKey,
             restorationId: state.pageKey.value,
             child: child,
