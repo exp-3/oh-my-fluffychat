@@ -10,8 +10,11 @@ import 'package:fluffychat/utils/translation/translation_api_client.dart';
 import 'package:fluffychat/utils/translation/translation_cache.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
+import 'package:fluffychat/utils/translation/translation_provider_clipboard.dart';
 import 'package:fluffychat/utils/translation/translation_roaming_models.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
+import 'package:fluffychat/widgets/settings_checkbox_list_tile.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -714,6 +717,356 @@ void main() {
     expect(tile.trailing, isNull);
     expect(tile.onTap, isNotNull);
   });
+
+  testWidgets('row menu disables and re-enables a saved provider', (
+    tester,
+  ) async {
+    final provider = _clipboardProvider;
+    await runtime.saveProvider(provider);
+    addTearDown(() => runtime.deleteProvider(provider.id));
+    await _showProvider(tester, showList: true);
+    final row = find.text(provider.name);
+    await tester.scrollUntilVisible(row, 200);
+    final l10n = L10n.of(tester.element(row));
+
+    await tester.longPress(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.translationDisableProvider));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.disabledTranslationProviders), findsOneWidget);
+    expect(runtime.providers.last.id, provider.id);
+    expect(runtime.providers.last.enabled, isFalse);
+
+    await tester.scrollUntilVisible(row, 200);
+    await tester.tap(
+      row,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.translationEnableProvider), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    Focus.of(tester.element(row)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.translationEnableProvider), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.translationEnableProvider));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.enabledTranslationProviders), findsOneWidget);
+    expect(
+      runtime.providers.lastWhere((value) => value.enabled).id,
+      provider.id,
+    );
+  });
+
+  for (final fromList in [true, false]) {
+    testWidgets(
+      'delete from ${fromList ? 'list' : 'editor'} waits three seconds',
+      (tester) async {
+        final provider = _clipboardProvider.copyWith(enabled: false);
+        await runtime.saveProvider(provider, apiKey: 'key-to-delete');
+        addTearDown(() => runtime.deleteProvider(provider.id));
+        await _showProvider(
+          tester,
+          showList: fromList,
+          providerId: provider.id,
+        );
+        final l10n = L10n.of(tester.element(find.byType(Scaffold).last));
+
+        Future<void> startDelete() async {
+          if (fromList) {
+            final row = find.text(provider.name);
+            await tester.scrollUntilVisible(row, 200);
+            await tester.longPress(row);
+            await tester.pumpAndSettle();
+          }
+          final delete = find.text(l10n.deleteTranslationProvider);
+          await tester.ensureVisible(delete);
+          await tester.tap(delete);
+          await tester.pumpAndSettle();
+        }
+
+        await startDelete();
+        final countdown = find.widgetWithText(
+          TextButton,
+          l10n.translationDeleteProviderCountdown(3),
+        );
+        expect(tester.widget<TextButton>(countdown).onPressed, isNull);
+        await tester.tap(find.text(l10n.cancel));
+        await tester.pumpAndSettle();
+        expect(
+          runtime.providers.any((value) => value.id == provider.id),
+          isTrue,
+        );
+
+        await startDelete();
+        await tester.pump(const Duration(seconds: 2));
+        expect(
+          find.text(l10n.translationDeleteProviderCountdown(1)),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.delete), findsNothing);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.text(l10n.delete));
+        await tester.pumpAndSettle();
+        expect(
+          runtime.providers.any((value) => value.id == provider.id),
+          isFalse,
+        );
+        expect(
+          await runtime.preferences.readAuthentication(provider.id),
+          isNull,
+        );
+        expect(find.text(l10n.deleteTranslationProvider), findsNothing);
+        if (!fromList) expect(find.text('Saved'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('export sheet reads credentials only when checked', (
+    tester,
+  ) async {
+    final provider = _clipboardProvider;
+    await runtime.saveProvider(provider, apiKey: 'exported-api-key');
+    addTearDown(() => runtime.deleteProvider(provider.id));
+    String? copied;
+    _mockProviderClipboard(tester, onCopy: (text) => copied = text);
+    await _showProvider(tester, showList: true);
+    final row = find.text(provider.name);
+    await tester.scrollUntilVisible(row, 200);
+    final l10n = L10n.of(tester.element(row));
+    final initialReads = secrets.readCount;
+
+    for (final includeSecrets in [false, true]) {
+      await tester.longPress(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.translationExportProviderConfig));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(secrets.readCount, initialReads);
+      final checkbox = find.byType(SettingsCheckboxListTile);
+      expect(tester.widget<SettingsCheckboxListTile>(checkbox).value, isFalse);
+      if (includeSecrets) {
+        await tester.tap(
+          find.text(l10n.translationExportProviderIncludeSecrets),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text(l10n.copyToClipboard));
+      await tester.pumpAndSettle();
+      final imported = TranslationProviderClipboard.tryDecode(copied)!;
+      expect(imported.provider.name, provider.name);
+      expect(imported.authentication, includeSecrets ? 'exported-api-key' : '');
+      expect(secrets.readCount, initialReads + (includeSecrets ? 1 : 0));
+      expect(find.byType(BottomSheet), findsNothing);
+    }
+  });
+
+  for (final includeSecrets in [false, true]) {
+    testWidgets(
+      'clipboard import fills a new draft (credentials: $includeSecrets)',
+      (tester) async {
+        final transfer = TranslationProviderClipboard(
+          provider: existing.copyWith(
+            purpose: TranslationProviderPurpose.input,
+            maxRetries: 1,
+            responseTimeoutSeconds: 30,
+            streamResponses: false,
+          ),
+          authentication: includeSecrets ? 'imported-api-key' : '',
+        );
+        var reads = 0;
+        _mockProviderClipboard(
+          tester,
+          onRead: () async {
+            reads++;
+            return transfer.encode();
+          },
+        );
+        await _showProvider(tester, showList: true);
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pumpAndSettle();
+        final editor = find.byType(SettingsTranslationProvider);
+        final controller = tester.state<SettingsTranslationProviderController>(
+          editor,
+        );
+        final l10n = L10n.of(tester.element(editor));
+        expect(
+          find.text(l10n.translationImportProviderConfirm(existing.name)),
+          findsOneWidget,
+        );
+        expect(controller.name.text, isEmpty);
+        await tester.tap(find.text(l10n.importNow));
+        await tester.pumpAndSettle();
+        expect(reads, 1);
+        expect(controller.providerId, isNot(existing.id));
+        expect(
+          controller.apiType,
+          TranslationProviderApiType.anthropicMessages,
+        );
+        expect(controller.displayedPurpose, TranslationProviderPurpose.input);
+        expect(controller.reasoningEffort, existing.reasoningEffort);
+        expect(find.text('Anthropic Messages'), findsOneWidget);
+        expect(find.text(l10n.inputTranslation), findsOneWidget);
+        expect(controller.endpoint.text, existing.endpoint.toString());
+        expect(controller.name.text, existing.name);
+        expect(controller.authentication.text, transfer.authentication);
+        expect(controller.canSave, includeSecrets);
+        expect(
+          runtime.providers.any((value) => value.id == controller.providerId),
+          isFalse,
+        );
+        await _back(tester);
+        expect(find.text(l10n.translationUnsavedChanges), findsOneWidget);
+        await tester.tap(find.byKey(const Key('translation_unsaved_discard')));
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsTranslationProviders), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('clipboard import can be cancelled', (tester) async {
+    _mockProviderClipboard(
+      tester,
+      onRead: () async {
+        return TranslationProviderClipboard(provider: existing).encode();
+      },
+    );
+    await _showProvider(tester);
+    final editor = find.byType(SettingsTranslationProvider);
+    final l10n = L10n.of(tester.element(editor));
+    await tester.tap(find.text(l10n.cancel));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.importNow), findsNothing);
+    expect(find.text(existing.name), findsNothing);
+  });
+
+  testWidgets('imported cache key is saved as a new credential', (
+    tester,
+  ) async {
+    const config = TranslationRoamingConfig(
+      enabled: true,
+      type: TranslationRoamingType.upstash,
+      endpoint: 'https://clipboard-cache.example.invalid',
+      keyPrefix: 'clipboard-test',
+      retentionDays: 12,
+      readOnly: true,
+    );
+    const provider = TranslationProviderConfig.cache(
+      id: 'clipboard-cache-source',
+      name: 'Clipboard cache',
+      cacheConfig: config,
+    );
+    const preSharedKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    _mockProviderClipboard(
+      tester,
+      onRead: () async {
+        return const TranslationProviderClipboard(
+          provider: provider,
+          authentication: 'imported-upstash-token',
+          preSharedKey: preSharedKey,
+        ).encode();
+      },
+    );
+
+    await _showProvider(tester);
+    final editor = find.byType(SettingsTranslationProvider);
+    final l10n = L10n.of(tester.element(editor));
+    await tester.tap(find.text(l10n.importNow));
+    await tester.pumpAndSettle();
+    final controller = tester.state<SettingsTranslationProviderController>(
+      editor,
+    );
+    final id = controller.providerId;
+    expect(controller.cache.hasSavedKey, isFalse);
+    expect(controller.cache.psk.text, preSharedKey);
+
+    try {
+      await tester.tap(find.widgetWithText(FilledButton, l10n.save));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved'), findsOneWidget);
+      final saved = runtime.providers.singleWhere((value) => value.id == id);
+      expect(saved.cacheConfig?.toJson(), config.toJson());
+      final credentials = await runtime.readCacheSecrets(id);
+      expect(credentials.restToken, 'imported-upstash-token');
+      expect(credentials.preSharedKey, preSharedKey);
+    } finally {
+      await runtime.deleteProvider(id);
+    }
+  });
+
+  testWidgets(
+    'clipboard read that finishes after an edit leaves the draft alone',
+    (tester) async {
+      final pending = Completer<String?>();
+      _mockProviderClipboard(tester, onRead: () => pending.future);
+      await _showProvider(tester);
+      await tester.enterText(find.byType(TextField).first, 'My draft');
+      pending.complete(
+        TranslationProviderClipboard(provider: existing).encode(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('My draft'), findsOneWidget);
+    },
+  );
+
+  testWidgets('clipboard read failure leaves the new form available', (
+    tester,
+  ) async {
+    _mockProviderClipboard(
+      tester,
+      onRead: () async {
+        throw PlatformException(code: 'clipboard-not-allowed');
+      },
+    );
+    await _showProvider(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'My draft');
+    expect(find.text('My draft'), findsOneWidget);
+  });
+}
+
+final _clipboardProvider = TranslationProviderConfig(
+  id: 'clipboard-source',
+  name: 'Clipboard provider',
+  endpoint: Uri.parse('https://clipboard.example.invalid/v1'),
+  protocol: TranslationProtocol.chatCompletions,
+  model: 'clipboard-model',
+);
+
+void _mockProviderClipboard(
+  WidgetTester tester, {
+  Future<String?> Function()? onRead,
+  ValueChanged<String>? onCopy,
+}) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    switch (call.method) {
+      case 'Clipboard.getData':
+        final text = await onRead?.call();
+        return text == null ? null : {'text': text};
+      case 'Clipboard.setData':
+        final args = call.arguments as Map<Object?, Object?>;
+        onCopy?.call(args['text']! as String);
+        return null;
+      default:
+        return null;
+    }
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
 }
 
 Future<void> _back(WidgetTester tester, {bool systemBack = false}) async {
@@ -764,8 +1117,11 @@ Future<void> _showProvider(
         routes: [
           GoRoute(
             path: 'edit',
-            builder: (_, _) =>
-                SettingsTranslationProvider(providerId: providerId),
+            builder: (_, state) => SettingsTranslationProvider(
+              providerId: providerId ?? state.uri.queryParameters['id'],
+              clipboardRead:
+                  state.extra as Future<TranslationProviderClipboard?>?,
+            ),
           ),
         ],
       ),
@@ -806,9 +1162,11 @@ class _ProviderSecrets implements TranslationSecretStore {
   final values = <String, String>{};
   bool failWrites = false;
   Completer<void>? pendingRead;
+  int readCount = 0;
 
   @override
   Future<String?> read(String key) async {
+    readCount++;
     await pendingRead?.future;
     return values[key];
   }

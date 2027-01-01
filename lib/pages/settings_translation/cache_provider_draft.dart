@@ -77,6 +77,18 @@ class CacheProviderDraft {
     prepareKey();
   }
 
+  void fillConnection(TranslationRoamingConfig config) {
+    host.text = config.host;
+    port.text = config.port.toString();
+    username.text = config.username;
+    database.text = config.database.toString();
+    endpoint.text = config.endpoint;
+    prefix.text = config.keyPrefix;
+    days.text = config.retentionDays.toString();
+    tls = config.tls;
+    readOnly = config.readOnly;
+  }
+
   TranslationRoamingConfig? config(
     TranslationRoamingType type, {
     required bool enabled,

@@ -118,6 +118,7 @@
     "disabledTranslationProviders": "Disabled providers",
     "translationProviderEnabled": "Provider enabled",
     "translationEnableProvider": "Enable provider",
+    "translationDisableProvider": "Disable provider",
     "translationProviderDisabled": "Provider disabled",
     "translationProviderPurpose": "Provider purpose",
     "translationPurposeAll": "All purposes",
@@ -132,6 +133,34 @@
     "addTranslationProvider": "Add translation provider",
     "editTranslationProvider": "Edit translation provider",
     "deleteTranslationProvider": "Delete provider",
+    "translationDeleteProviderConfirm": "Delete {provider} and its saved credentials?",
+    "@translationDeleteProviderConfirm": {
+        "placeholders": {
+            "provider": {
+                "type": "String"
+            }
+        }
+    },
+    "translationDeleteProviderCountdown": "Delete ({seconds})",
+    "@translationDeleteProviderCountdown": {
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
+    "translationExportProviderConfig": "Export configuration",
+    "translationExportProviderIncludeSecretsPrompt": "Include credentials in the exported configuration?",
+    "translationExportProviderIncludeSecrets": "Include credentials",
+    "translationImportProviderConfig": "Import provider configuration",
+    "translationImportProviderConfirm": "Import the configuration for {provider} from the clipboard?",
+    "@translationImportProviderConfirm": {
+        "placeholders": {
+            "provider": {
+                "type": "String"
+            }
+        }
+    },
     "providerName": "Provider name",
     "translationEndpoint": "API endpoint",
     "translationEndpointIsComplete": "This is a complete API endpoint",

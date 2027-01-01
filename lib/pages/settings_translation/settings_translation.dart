@@ -7,8 +7,10 @@ import 'dart:async';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/translation/translation_languages.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
+import 'package:fluffychat/utils/translation/translation_provider_clipboard.dart';
 import 'package:fluffychat/utils/translation/translation_roaming.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +23,7 @@ import 'settings_translation_batch_view.dart';
 import 'settings_translation_provider_view.dart';
 import 'settings_translation_providers.dart';
 import 'settings_translation_view.dart';
+import 'translation_provider_delete_dialog.dart';
 import 'translation_test_feedback.dart';
 import 'translation_unsaved_changes_dialog.dart';
 
@@ -229,8 +232,14 @@ typedef _ProviderDraftSnapshot = ({
 class SettingsTranslationProvider extends StatefulWidget {
   final String? providerId;
   final TranslationRuntime? runtime;
+  final Future<TranslationProviderClipboard?>? clipboardRead;
 
-  const SettingsTranslationProvider({this.providerId, this.runtime, super.key});
+  const SettingsTranslationProvider({
+    this.providerId,
+    this.runtime,
+    this.clipboardRead,
+    super.key,
+  });
 
   @override
   State<SettingsTranslationProvider> createState() =>
@@ -267,6 +276,7 @@ class SettingsTranslationProviderController
   bool _authenticationVisible = false;
   bool _dialogOpen = false;
   bool _leaving = false;
+  bool _hasEditedDraft = false;
   late final _ProviderDraftSnapshot _initialValues;
   final uploadTooltip = GlobalKey<TooltipState>();
   String _initialAuthentication = '';
@@ -338,7 +348,97 @@ class SettingsTranslationProviderController
     if (existing != null) {
       _loadingCredentials = true;
       unawaited(loadCredentials());
+      return;
     }
+    if (widget.providerId != null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_offerClipboardImport());
+    });
+  }
+
+  bool get _canOfferClipboardImport =>
+      mounted &&
+      !_leaving &&
+      !_busy &&
+      !_dialogOpen &&
+      !_hasEditedDraft &&
+      _isCurrentPage;
+
+  bool get _isCurrentPage {
+    var route = ModalRoute.of(context);
+    if (route == null) return false;
+    while (route != null) {
+      final navigator = route.navigator;
+      if (!route.isCurrent || navigator == null) return false;
+      route = ModalRoute.of(navigator.context);
+    }
+    return true;
+  }
+
+  Future<void> _offerClipboardImport() async {
+    if (!_canOfferClipboardImport) return;
+    final clipboardRead =
+        widget.clipboardRead ?? TranslationProviderClipboard.read();
+    final clipboard = await clipboardRead;
+    if (!mounted || clipboard == null || !_canOfferClipboardImport) return;
+    final provider = clipboard.provider;
+    final l10n = L10n.of(context);
+    if (!supportsApiType(provider.apiType)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.translationRoamingWebUnsupported)),
+      );
+      return;
+    }
+    _dialogOpen = true;
+    final bool? accepted;
+    try {
+      accepted = await showAdaptiveDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog.adaptive(
+          title: Text(l10n.translationImportProviderConfig),
+          scrollable: true,
+          content: Text(l10n.translationImportProviderConfirm(provider.name)),
+          actions: [
+            AdaptiveDialogAction(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l10n.cancel),
+            ),
+            AdaptiveDialogAction(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l10n.importNow),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
+    if (accepted != true || !_canOfferClipboardImport) return;
+    _fillClipboardDraft(clipboard);
+    formChanged();
+  }
+
+  void _fillClipboardDraft(TranslationProviderClipboard clipboard) {
+    final provider = clipboard.provider;
+    name.text = provider.name;
+    enabled = provider.enabled;
+    apiType = provider.apiType;
+    authentication.text = clipboard.authentication;
+    final cacheConfig = provider.cacheConfig;
+    if (cacheConfig != null) {
+      cache.fillConnection(cacheConfig);
+      cache.psk.text = clipboard.preSharedKey;
+      return;
+    }
+    endpoint.text = provider.endpoint.toString();
+    model.text = provider.model;
+    maxRetries.text = provider.maxRetries.toString();
+    responseTimeout.text = provider.responseTimeoutSeconds.toString();
+    reasoningEffort = provider.reasoningEffort;
+    purpose = provider.purpose;
+    batchSettings = provider.batchSettings;
+    streamResponses = provider.streamResponses;
+    useFullEndpoint = provider.useFullEndpoint;
   }
 
   Future<void> loadCredentials() async {
@@ -456,6 +556,7 @@ class SettingsTranslationProviderController
       );
 
   void formChanged() {
+    _hasEditedDraft = true;
     _clearTestFeedback();
     setState(() {});
   }
@@ -619,23 +720,19 @@ class SettingsTranslationProviderController
 
   Future<void> delete() async {
     final provider = existing;
-    if (provider == null || _busy || _dialogOpen) return;
+    if (provider == null || _busy || _dialogOpen || _leaving) return;
     final l10n = L10n.of(context);
     _dialogOpen = true;
-    final OkCancelResult? result;
+    final bool confirmed;
     try {
-      result = await showOkCancelAlertDialog(
-        context: context,
-        title: l10n.deleteTranslationProvider,
-        message: l10n.areYouSure,
-        okLabel: l10n.delete,
-        cancelLabel: l10n.cancel,
-        isDestructive: true,
+      confirmed = await confirmTranslationProviderDeletion(
+        context,
+        provider.name,
       );
     } finally {
       _dialogOpen = false;
     }
-    if (result != OkCancelResult.ok || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() => deleting = true);
     try {
       await runtime.deleteProvider(provider.id);

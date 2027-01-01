@@ -38,6 +38,7 @@ import 'package:fluffychat/pages/settings_translation/settings_translation_provi
 import 'package:fluffychat/pages/settings_translation/translation_roaming_upload_page.dart';
 import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
 import 'package:fluffychat/utils/translation/translation_preferences.dart';
+import 'package:fluffychat/utils/translation/translation_provider_clipboard.dart';
 import 'package:fluffychat/utils/translation/translation_runtime.dart';
 import 'package:fluffychat/widgets/back_gesture_page.dart';
 import 'package:fluffychat/widgets/config_viewer.dart';
@@ -338,6 +339,12 @@ abstract class AppRoutes {
                                       ),
                                       providerId:
                                           state.uri.queryParameters['id'],
+                                      clipboardRead: switch (state.extra) {
+                                        Future<TranslationProviderClipboard?>
+                                        read =>
+                                          read,
+                                        _ => null,
+                                      },
                                     ),
                                   ),
                               routes: [

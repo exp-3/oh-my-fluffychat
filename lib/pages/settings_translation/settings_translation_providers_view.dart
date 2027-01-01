@@ -3,9 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/position_from_build_context.dart';
 import 'package:fluffychat/utils/translation/translation_models.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/layouts/settings_spacing.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'settings_translation_providers.dart';
@@ -161,25 +164,51 @@ class _ProviderTile extends StatelessWidget {
     final status = provider.enabled
         ? l10n.translationProviderEnabled
         : l10n.translationProviderDisabled;
-    return ListTile(
-      title: Text(provider.name),
-      subtitle: Text(details, semanticsLabel: '$details · $status'),
-      onTap: controller.saving
-          ? null
-          : () => controller.openProvider(provider.id),
-      trailing: index == null
-          ? null
-          : ReorderableDragStartListener(
-              index: index,
-              enabled: !controller.saving,
-              child: Tooltip(
-                message: l10n.translationProviderReorder,
-                child: const SizedBox.square(
-                  dimension: 48,
-                  child: Icon(Icons.drag_handle),
-                ),
+    final saving = controller.saving;
+    Future<void> openMenu() =>
+        controller.showProviderMenu(provider.id, context.position);
+
+    return CallbackShortcuts(
+      bindings: saving
+          ? const {}
+          : {
+              const SingleActivator(
+                LogicalKeyboardKey.contextMenu,
+                includeRepeats: false,
+              ): openMenu,
+              const SingleActivator(
+                LogicalKeyboardKey.f10,
+                shift: true,
+                includeRepeats: false,
+              ): openMenu,
+            },
+      child: GestureDetector(
+        onSecondaryTapUp: kIsWeb || saving
+            ? null
+            : (details) => controller.showProviderMenu(
+                provider.id,
+                context.positionAt(details.globalPosition),
               ),
-            ),
+        child: ListTile(
+          title: Text(provider.name),
+          subtitle: Text(details, semanticsLabel: '$details · $status'),
+          onTap: saving ? null : () => controller.openProvider(provider.id),
+          onLongPress: saving ? null : openMenu,
+          trailing: index == null
+              ? null
+              : ReorderableDragStartListener(
+                  index: index,
+                  enabled: !saving,
+                  child: Tooltip(
+                    message: l10n.translationProviderReorder,
+                    child: const SizedBox.square(
+                      dimension: 48,
+                      child: Icon(Icons.drag_handle),
+                    ),
+                  ),
+                ),
+        ),
+      ),
     );
   }
 }

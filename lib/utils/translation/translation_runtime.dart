@@ -303,6 +303,28 @@ class TranslationRuntime extends ChangeNotifier with WidgetsBindingObserver {
   Future<TranslationRoamingSecrets> readCacheSecrets(String providerId) =>
       preferences.readCacheSecrets(providerId);
 
+  Future<({String authentication, String preSharedKey})>
+  readProviderExportCredentials(TranslationProviderConfig provider) async {
+    final revision = _revision;
+    bool canRead() =>
+        !_disposed &&
+        !_providerMutationInProgress &&
+        !_unsafeProviderCredentials.contains(provider.id) &&
+        identical(_findProvider(provider.id), provider) &&
+        _revision == revision;
+
+    if (!canRead()) throw TranslationProviderUnavailable();
+    final authentication = await preferences.readAuthentication(provider.id);
+    final preSharedKey = provider.isCache
+        ? await preferences.readCachePreSharedKey(provider.id)
+        : null;
+    if (!canRead()) throw TranslationProviderUnavailable();
+    return (
+      authentication: authentication ?? '',
+      preSharedKey: preSharedKey ?? '',
+    );
+  }
+
   Future<void> testRoaming(
     TranslationRoamingConfig config,
     TranslationRoamingSecrets secrets,
