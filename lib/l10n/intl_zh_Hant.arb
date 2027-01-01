@@ -36,6 +36,7 @@
     "databaseRecoveryPreserved": "本機資料庫及現有加密金鑰均已保留。請先排除存取權限或執行環境問題，再重試。",
     "databaseRecoveryKeyUnavailable": "無法讀取資料庫金鑰",
     "databaseRecoverySecureStorageUnavailable": "安全儲存空間無法使用",
+    "databaseKeyStorageUnavailable": "使用者資料仍會加密，但目前的系統無法安全地儲存金鑰",
     "databaseRecoverySecureStorageUnavailableBody": "無法初始化或存取安全儲存空間。請檢查系統鑰匙圈是否已解鎖、應用程式是否具有存取權限，以及應用程式資料目錄是否可寫入。排除問題後重試；重設資料庫無法解決此問題。",
     "databaseRecoveryKeyUnavailableBody": "無法取得開啟既有加密資料庫所需的金鑰。請檢查系統安全儲存空間是否已解鎖，以及應用程式是否仍有存取權限。恢復存取後重試；重設資料庫無法復原原有金鑰。",
     "databaseRecoveryOpenFailed": "無法開啟本機資料庫",
